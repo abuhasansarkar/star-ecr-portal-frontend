@@ -1,26 +1,109 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
+  color-scheme: light dark;
+
   --background: #ffffff;
-  --foreground: #171717;
+  --background-subtle: #f8fafc;
+  --card: #ffffff;
+  --card-hover: #f1f5f9;
+  --foreground: #0f172a;
+  --foreground-muted: #64748b;
+  --foreground-subtle: #94a3b8;
+  --border: #e2e8f0;
+  --border-subtle: #f1f5f9;
+  
+  --primary: #0f172a;
+  --primary-foreground: #ffffff;
+  --primary-hover: #1e293b;
+
+  --accent: #4f46e5;
+  --accent-foreground: #ffffff;
+  --accent-subtle: #eef2ff;
+
+  --success: #10b981;
+  --success-subtle: #ecfdf5;
+  --success-foreground: #065f46;
+
+  --error: #ef4444;
+  --error-subtle: #fef2f2;
+  --error-foreground: #991b1b;
+
+  --warning: #f59e0b;
+  --warning-subtle: #fffbeb;
+  --warning-foreground: #92400e;
 }
 
-@theme inline {
+.dark {
+  --background: #09090b;
+  --background-subtle: #121215;
+  --card: #18181b;
+  --card-hover: #27272a;
+  --foreground: #f4f4f5;
+  --foreground-muted: #a1a1aa;
+  --foreground-subtle: #71717a;
+  --border: #27272a;
+  --border-subtle: #1f1f23;
+
+  --primary: #f4f4f5;
+  --primary-foreground: #09090b;
+  --primary-hover: #e4e4e7;
+
+  --accent: #6366f1;
+  --accent-foreground: #ffffff;
+  --accent-subtle: #1e1b4b;
+
+  --success: #10b981;
+  --success-subtle: rgba(16, 185, 129, 0.12);
+  --success-foreground: #6ee7b7;
+
+  --error: #f43f5e;
+  --error-subtle: rgba(244, 63, 94, 0.12);
+  --error-foreground: #fda4af;
+
+  --warning: #f59e0b;
+  --warning-subtle: rgba(245, 158, 11, 0.12);
+  --warning-foreground: #fcd34d;
+}
+
+@theme {
   --color-background: var(--background);
+  --color-background-subtle: var(--background-subtle);
+  --color-card: var(--card);
+  --color-card-hover: var(--card-hover);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
+  --color-foreground-muted: var(--foreground-muted);
+  --color-foreground-subtle: var(--foreground-subtle);
+  --color-border: var(--border);
+  --color-border-subtle: var(--border-subtle);
+  
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-hover: var(--primary-hover);
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent-subtle: var(--accent-subtle);
+
+  --color-success: var(--success);
+  --color-success-subtle: var(--success-subtle);
+  --color-success-foreground: var(--success-foreground);
+
+  --color-error: var(--error);
+  --color-error-subtle: var(--error-subtle);
+  --color-error-foreground: var(--error-foreground);
+
+  --color-warning: var(--warning);
+  --color-warning-subtle: var(--warning-subtle);
+  --color-warning-foreground: var(--warning-foreground);
 }
 
 body {
-  background: var(--background);
+  background-color: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-geist-sans, var(--font-sans, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif));
+  min-height: 100vh;
+  transition: background-color 0.2s ease, color 0.2s ease;
 }
