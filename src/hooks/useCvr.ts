@@ -2,7 +2,8 @@
 
 import { useCallback, useState } from "react";
 import { CvrLookupResult } from "@/types/api";
-import { api, ApiError } from "@/lib/api";
+import { api } from "@/lib/api";
+import { getErrorMessage } from "@/utils/format";
 
 interface UseCvrReturn {
   lookupCvr: (cvr: string) => Promise<CvrLookupResult>;
@@ -15,7 +16,7 @@ export function useCvr(): UseCvrReturn {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const clearError = () => setError(null);
+  const clearError = useCallback(() => setError(null), []);
 
   const lookupCvr = useCallback(async (cvr: string): Promise<CvrLookupResult> => {
     setError(null);
@@ -23,8 +24,8 @@ export function useCvr(): UseCvrReturn {
     try {
       const response = await api.cvr.lookup(cvr);
       return response.data;
-    } catch (err: any) {
-      const msg = err instanceof ApiError ? err.message : "Failed to lookup CVR";
+    } catch (err: unknown) {
+      const msg = getErrorMessage(err, "Failed to lookup CVR");
       setError(msg);
       throw err;
     } finally {

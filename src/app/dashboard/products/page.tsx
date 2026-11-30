@@ -1,0 +1,1043 @@
+"use client";
+
+import React, { useCallback, useEffect, useState } from "react";
+import { ApiError, api } from "@/lib/api";
+import { formatDkk, getErrorMessage, parseMoneyInput } from "@/utils/format";
+import ToastBanner, { type ToastMessage } from "@/components/ui/ToastBanner";
+import ModalDrawer from "@/components/ui/ModalDrawer";
+import ProductFormDrawer from "@/components/catalog/ProductFormDrawer";
+import type {
+  Branch,
+  BulkUpdateOperation,
+  Product,
+  ProductCategory,
+  ProductListResponse,
+  ProductPayload,
+  ProductSyncDeltaResponse,
+  RegisterSyncStatus,
+  RevenueAccount,
+  TaxRate,
+} from "@/types/api";
+
+export default function ProductsCatalogPage() {
+  const [data, setData] = useState<ProductListResponse | null>(null);
+  const [categories, setCategories] = useState<ProductCategory[]>([]);
+  const [taxes, setTaxes] = useState<TaxRate[]>([]);
+  const [revenueAccounts, setRevenueAccounts] = useState<RevenueAccount[]>([]);
+  const [branches, setBranches] = useState<Branch[]>([]);
+  const [syncStatus, setSyncStatus] = useState<RegisterSyncStatus | null>(null);
+
+  const [q, setQ] = useState("");
+  const [categoryId, setCategoryId] = useState("");
+  const [starredOnly, setStarredOnly] = useState(false);
+  const [lowMarginOnly, setLowMarginOnly] = useState(false);
+  const [includeInactive, setIncludeInactive] = useState(false);
+  const [sortBy, setSortBy] = useState<"sequence" | "name" | "barcode" | "salePrice" | "purchasePrice" | "updatedAt">("sequence");
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
+  const [page, setPage] = useState(1);
+
+  const [loading, setLoading] = useState(true);
+  const [toast, setToast] = useState<ToastMessage | null>(null);
+
+  // Inline edits keyed by productId
+  const [inlineDrafts, setInlineDrafts] = useState<
+    Record<string, { salePrice: string; purchasePrice: string; sequence: string }>
+  >({});
+  const [savingId, setSavingId] = useState<string | null>(null);
+
+  // Selection & Bulk Update
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [bulkType, setBulkType] = useState<BulkUpdateOperation["type"]>("sale_price_percent");
+  const [bulkValue, setBulkValue] = useState("10");
+  const [bulkSelectId, setBulkSelectId] = useState("");
+  const [bulkBool, setBulkBool] = useState(true);
+  const [bulkBusy, setBulkBusy] = useState(false);
+
+  // Drawer & Delta Sync Modal
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [syncModalOpen, setSyncModalOpen] = useState(false);
+  const [sinceVersion, setSinceVersion] = useState("0");
+  const [deltaResult, setDeltaResult] = useState<ProductSyncDeltaResponse | null>(null);
+
+  const loadMeta = useCallback(async () => {
+    try {
+      const [catRes, taxRes, acctRes, branchRes, regRes] = await Promise.all([
+        api.categories.list({ includeInactive: true }),
+        api.taxes.list(),
+        api.revenueAccounts.list(),
+        api.branches.list(),
+        api.registers.syncStatus(),
+      ]);
+      setCategories(catRes.data || []);
+      setTaxes(taxRes.data || []);
+      setRevenueAccounts(acctRes.data || []);
+      setBranches(branchRes.data || []);
+      setSyncStatus(regRes.data || null);
+    } catch {
+      // ignore meta errors here; product call shows main feedback
+    }
+  }, []);
+
+  const loadProducts = useCallback(async () => {
+    try {
+      const res = await api.products.list({
+        q: q.trim() || undefined,
+        categoryId: categoryId || undefined,
+        starredOnly: starredOnly || undefined,
+        lowMarginOnly: lowMarginOnly || undefined,
+        includeInactive: includeInactive || undefined,
+        sortBy,
+        sortDir,
+        page,
+        limit: 50,
+      });
+      setData(res.data);
+
+      const drafts: Record<string, { salePrice: string; purchasePrice: string; sequence: string }> = {};
+      for (const item of res.data.items) {
+        drafts[item.id] = {
+          salePrice: item.salePrice.toFixed(2),
+          purchasePrice: item.purchasePrice.toFixed(2),
+          sequence: String(item.sequence),
+        };
+      }
+      setInlineDrafts(drafts);
+      setSelectedIds([]);
+    } catch (err: unknown) {
+      setToast({ type: "error", message: getErrorMessage(err, "Failed to load catalog.") });
+    } finally {
+      setLoading(false);
+    }
+  }, [q, categoryId, starredOnly, lowMarginOnly, includeInactive, sortBy, sortDir, page]);
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([
+      api.categories.list({ includeInactive: true }),
+      api.taxes.list(),
+      api.revenueAccounts.list(),
+      api.branches.list(),
+      api.registers.syncStatus(),
+    ])
+      .then(([catRes, taxRes, acctRes, branchRes, regRes]) => {
+        if (!active) return;
+        setCategories(catRes.data || []);
+        setTaxes(taxRes.data || []);
+        setRevenueAccounts(acctRes.data || []);
+        setBranches(branchRes.data || []);
+        setSyncStatus(regRes.data || null);
+      })
+      .catch(() => {
+        // ignore meta errors here; product call shows main feedback
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    api.products
+      .list({
+        q: q.trim() || undefined,
+        categoryId: categoryId || undefined,
+        starredOnly: starredOnly || undefined,
+        lowMarginOnly: lowMarginOnly || undefined,
+        includeInactive: includeInactive || undefined,
+        sortBy,
+        sortDir,
+        page,
+        limit: 50,
+      })
+      .then((res) => {
+        if (!active) return;
+        setData(res.data);
+        const drafts: Record<string, { salePrice: string; purchasePrice: string; sequence: string }> = {};
+        for (const item of res.data.items) {
+          drafts[item.id] = {
+            salePrice: item.salePrice.toFixed(2),
+            purchasePrice: item.purchasePrice.toFixed(2),
+            sequence: String(item.sequence),
+          };
+        }
+        setInlineDrafts(drafts);
+        setSelectedIds([]);
+      })
+      .catch((err: unknown) => {
+        if (active) {
+          setToast({ type: "error", message: getErrorMessage(err, "Failed to load catalog.") });
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [q, categoryId, starredOnly, lowMarginOnly, includeInactive, sortBy, sortDir, page]);
+
+  const handleUndo = async () => {
+    try {
+      const res = await api.products.undo();
+      setToast({
+        type: "info",
+        message: `Reverted "${res.data.revertedAction}" on ${res.data.affectedIds.length} product(s).`,
+      });
+      await Promise.all([loadProducts(), loadMeta()]);
+    } catch (err: unknown) {
+      setToast({ type: "error", message: getErrorMessage(err, "Nothing to undo.") });
+    }
+  };
+
+  const handleInlinePatch = async (product: Product, patch: Partial<ProductPayload>) => {
+    setSavingId(product.id);
+    try {
+      await api.products.update(product.id, {
+        ...patch,
+        version: product.version,
+      });
+      setToast({
+        type: "success",
+        message: `Updated ${product.name}`,
+        actionLabel: "Undo",
+        onAction: handleUndo,
+      });
+      await Promise.all([loadProducts(), loadMeta()]);
+    } catch (err: unknown) {
+      const statusCode = err instanceof ApiError ? err.statusCode : undefined;
+      setToast({
+        type: "error",
+        message: getErrorMessage(err, "Update failed."),
+        actionLabel: statusCode === 409 ? "Refresh" : undefined,
+        onAction: statusCode === 409 ? () => loadProducts() : undefined,
+      });
+    } finally {
+      setSavingId(null);
+    }
+  };
+
+  const handleInlineBlur = (product: Product, field: "salePrice" | "purchasePrice" | "sequence") => {
+    const draft = inlineDrafts[product.id];
+    if (!draft) return;
+
+    if (field === "sequence") {
+      const rawSeq = draft.sequence.trim();
+      const parsedSeq = Number(rawSeq);
+      if (!rawSeq || !Number.isFinite(parsedSeq) || parsedSeq < 0) {
+        setInlineDrafts((prev) => ({
+          ...prev,
+          [product.id]: { ...draft, sequence: String(product.sequence) },
+        }));
+        return;
+      }
+      const nextSeq = Math.trunc(parsedSeq);
+      if (nextSeq === product.sequence) return;
+      handleInlinePatch(product, { sequence: nextSeq });
+      return;
+    }
+
+    const parsed = parseMoneyInput(draft[field]);
+    if (parsed === null || parsed < 0) {
+      setInlineDrafts((prev) => ({
+        ...prev,
+        [product.id]: { ...draft, [field]: product[field].toFixed(2) },
+      }));
+      return;
+    }
+    if (Math.abs(parsed - product[field]) < 0.0001) return;
+    handleInlinePatch(product, { [field]: parsed });
+  };
+
+  const handleSeedDemo = async () => {
+    try {
+      await api.products.seedDemo();
+      setToast({ type: "success", message: "Demo catalog & POS fixtures seeded." });
+      await Promise.all([loadProducts(), loadMeta()]);
+    } catch (err: unknown) {
+      setToast({ type: "error", message: getErrorMessage(err, "Demo seed failed.") });
+    }
+  };
+
+  const handleBulkSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (selectedIds.length === 0) return;
+
+    let operation: BulkUpdateOperation;
+    switch (bulkType) {
+      case "sale_price_percent":
+        operation = { type: "sale_price_percent", percent: Number(bulkValue) };
+        break;
+      case "purchase_price_percent":
+        operation = { type: "purchase_price_percent", percent: Number(bulkValue) };
+        break;
+      case "sale_price_fixed":
+        operation = { type: "sale_price_fixed", salePrice: bulkValue };
+        break;
+      case "category":
+        if (!bulkSelectId) return;
+        operation = { type: "category", categoryId: bulkSelectId };
+        break;
+      case "tax":
+        operation = { type: "tax", taxId: bulkSelectId || null };
+        break;
+      case "revenue_account":
+        operation = { type: "revenue_account", revenueAccountId: bulkSelectId || null };
+        break;
+      case "is_tax_inclusive":
+        operation = { type: "is_tax_inclusive", isTaxInclusive: bulkBool };
+        break;
+      case "is_starred":
+        operation = { type: "is_starred", isStarred: bulkBool };
+        break;
+      case "is_active":
+        operation = { type: "is_active", isActive: bulkBool };
+        break;
+    }
+
+    setBulkBusy(true);
+    try {
+      const res = await api.products.bulkUpdate(selectedIds, operation);
+      setToast({
+        type: "success",
+        message: `Bulk updated ${res.data.updatedCount} product(s).`,
+        actionLabel: "Undo Bulk Change",
+        onAction: handleUndo,
+      });
+      await Promise.all([loadProducts(), loadMeta()]);
+    } catch (err: unknown) {
+      setToast({ type: "error", message: getErrorMessage(err, "Bulk update failed.") });
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+
+  const runSyncDelta = async () => {
+    try {
+      const res = await api.products.syncDelta(Number(sinceVersion) || 0, 200);
+      setDeltaResult(res.data);
+    } catch (err: unknown) {
+      setToast({ type: "error", message: getErrorMessage(err, "Delta sync check failed.") });
+    }
+  };
+
+  const items = data?.items || [];
+  const allChecked = items.length > 0 && selectedIds.length === items.length;
+
+  return (
+    <div className="p-4 sm:p-6 lg:p-8 space-y-5 max-w-[1440px] mx-auto">
+      <ToastBanner toast={toast} onDismiss={() => setToast(null)} />
+
+      {/* Top KPI Cards */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="rounded-2xl border border-border bg-card p-4 shadow-xs">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-foreground-muted">
+            Total Active Items
+          </div>
+          <div className="mt-1 text-2xl font-extrabold text-foreground">
+            {data?.summary.totalActiveItems ?? 0}
+          </div>
+          <div className="text-xs text-foreground-subtle mt-0.5">
+            {data?.pagination.total ?? 0} matching current filter
+          </div>
+        </div>
+
+        <div className="rounded-2xl border border-border bg-card p-4 shadow-xs">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-foreground-muted">
+            Avg Ex-VAT Margin
+          </div>
+          <div className="mt-1 text-2xl font-extrabold text-foreground">
+            {data?.summary.avgGrossMargin ?? 0}%
+          </div>
+          <div className="text-xs text-foreground-subtle mt-0.5">Low-margin alert below 60%</div>
+        </div>
+
+        <div className="rounded-2xl border border-border bg-card p-4 shadow-xs">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-foreground-muted">
+            Quick-Keys Assigned
+          </div>
+          <div className="mt-1 text-2xl font-extrabold text-foreground">
+            {data?.summary.starredCount ?? 0} / {data?.summary.quickKeyLimit ?? 20}
+          </div>
+          <div className="text-xs text-foreground-subtle mt-0.5">Starred POS terminal buttons</div>
+        </div>
+
+        <div className="rounded-2xl border border-border bg-card p-4 shadow-xs">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-foreground-muted">
+            Register Sync Rate
+          </div>
+          <div className="mt-1 text-2xl font-extrabold text-foreground">
+            {syncStatus ? `${syncStatus.syncRatePct}%` : "100%"}
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setSyncModalOpen(true);
+              runSyncDelta();
+            }}
+            className="mt-0.5 text-xs font-semibold text-accent hover:underline"
+          >
+            Inspect Delta Feed (v{syncStatus?.latestCatalogVersion ?? 0}) →
+          </button>
+        </div>
+      </div>
+
+      {/* Category Filter Pills */}
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={() => {
+            setCategoryId("");
+            setPage(1);
+          }}
+          className={`rounded-full px-3.5 py-1.5 text-xs font-semibold border transition-colors ${categoryId === ""
+            ? "border-accent bg-accent text-white"
+            : "border-border bg-card text-foreground-muted hover:bg-card-hover hover:text-foreground"
+            }`}
+        >
+          All Categories ({data?.summary.totalActiveItems ?? 0})
+        </button>
+        {(data?.categoryCounts || []).map((c) => (
+          <button
+            key={c.id}
+            type="button"
+            onClick={() => {
+              setCategoryId(c.id);
+              setPage(1);
+            }}
+            className={`rounded-full px-3.5 py-1.5 text-xs font-semibold border transition-colors ${categoryId === c.id
+              ? "border-accent bg-accent text-white"
+              : "border-border bg-card text-foreground-muted hover:bg-card-hover hover:text-foreground"
+              }`}
+          >
+            {c.name} ({c.count})
+          </button>
+        ))}
+      </div>
+
+      {/* Action & Filter Toolbar */}
+      <div className="rounded-2xl border border-border bg-card p-4 shadow-xs space-y-3">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2.5 flex-1">
+            <input
+              type="search"
+              value={q}
+              onChange={(e) => {
+                setQ(e.target.value);
+                setPage(1);
+              }}
+              placeholder="Search name, barcode, code or description..."
+              className="w-full sm:w-64 rounded-xl border border-border bg-background px-3.5 py-2 text-xs text-foreground focus:border-accent focus:outline-none"
+            />
+
+            <select
+              aria-label="Filter by category"
+              value={categoryId}
+              onChange={(e) => {
+                setCategoryId(e.target.value);
+                setPage(1);
+              }}
+              className="rounded-xl border border-border bg-background px-3 py-2 text-xs font-semibold text-foreground focus:border-accent focus:outline-none"
+            >
+              <option value="">All Categories ({data?.summary.totalActiveItems ?? 0})</option>
+              {categories.map((c) => {
+                const count =
+                  data?.categoryCounts.find((cc) => cc.id === c.id)?.count ?? c.productCount ?? 0;
+                return (
+                  <option key={c.id} value={c.id}>
+                    {c.name} ({count}){!c.isActive ? " — Inactive" : ""}
+                  </option>
+                );
+              })}
+            </select>
+
+            <label className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-background-subtle px-3 py-2 text-xs font-semibold text-foreground cursor-pointer">
+              <input
+                type="checkbox"
+                checked={starredOnly}
+                onChange={(e) => {
+                  setStarredOnly(e.target.checked);
+                  setPage(1);
+                }}
+                className="accent-accent"
+              />
+              Starred
+            </label>
+
+            <label className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-background-subtle px-3 py-2 text-xs font-semibold text-foreground cursor-pointer">
+              <input
+                type="checkbox"
+                checked={lowMarginOnly}
+                onChange={(e) => {
+                  setLowMarginOnly(e.target.checked);
+                  setPage(1);
+                }}
+                className="accent-warning"
+              />
+              Low Margin (&lt;60%)
+            </label>
+
+            <label className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-background-subtle px-3 py-2 text-xs font-semibold text-foreground cursor-pointer">
+              <input
+                type="checkbox"
+                checked={includeInactive}
+                onChange={(e) => {
+                  setIncludeInactive(e.target.checked);
+                  setPage(1);
+                }}
+                className="accent-accent"
+              />
+              Include Inactive
+            </label>
+
+            <select
+              value={`${sortBy}:${sortDir}`}
+              onChange={(e) => {
+                const [by, dir] = e.target.value.split(":") as [typeof sortBy, typeof sortDir];
+                setSortBy(by);
+                setSortDir(dir);
+              }}
+              className="rounded-xl border border-border bg-background px-3 py-2 text-xs font-semibold text-foreground focus:border-accent focus:outline-none"
+            >
+              <option value="sequence:asc">Sort: Sequence (Asc)</option>
+              <option value="name:asc">Sort: Name (A–Z)</option>
+              <option value="barcode:asc">Sort: Barcode</option>
+              <option value="salePrice:desc">Sort: Price (High–Low)</option>
+              <option value="salePrice:asc">Sort: Price (Low–High)</option>
+              <option value="updatedAt:desc">Sort: Recently Updated</option>
+            </select>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={handleUndo}
+              className="rounded-xl border border-border bg-background px-3.5 py-2 text-xs font-semibold text-foreground hover:bg-card-hover transition-colors"
+            >
+              ↶ Undo Last
+            </button>
+            <button
+              type="button"
+              onClick={handleSeedDemo}
+              className="rounded-xl border border-border bg-background px-3.5 py-2 text-xs font-semibold text-foreground hover:bg-card-hover transition-colors"
+            >
+              Seed Demo
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setEditingProduct(null);
+                setDrawerOpen(true);
+              }}
+              className="rounded-xl bg-accent px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-accent/90 transition-colors"
+            >
+              + New Product
+            </button>
+          </div>
+        </div>
+
+        {/* Sticky Bulk Update Bar */}
+        {selectedIds.length > 0 && (
+          <form
+            onSubmit={handleBulkSubmit}
+            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-accent/40 bg-accent-subtle px-4 py-2.5"
+          >
+            <div className="text-xs font-bold text-foreground">
+              {selectedIds.length} product(s) selected
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                value={bulkType}
+                onChange={(e) => setBulkType(e.target.value as BulkUpdateOperation["type"])}
+                className="rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs font-semibold text-foreground"
+              >
+                <option value="sale_price_percent">Sale Price (% Change)</option>
+                <option value="sale_price_fixed">Sale Price (Fixed DKK)</option>
+                <option value="purchase_price_percent">Purchase Price (% Change)</option>
+                <option value="category">Assign Category</option>
+                <option value="tax">Assign Tax</option>
+                <option value="revenue_account">Assign Revenue Account</option>
+                <option value="is_tax_inclusive">Set Tax Inclusive</option>
+                <option value="is_starred">Set POS Starred</option>
+                <option value="is_active">Set Active Status</option>
+              </select>
+
+              {(bulkType === "sale_price_percent" ||
+                bulkType === "purchase_price_percent" ||
+                bulkType === "sale_price_fixed") && (
+                  <input
+                    type="number"
+                    min={bulkType === "sale_price_fixed" ? 0 : -99}
+                    step={bulkType === "sale_price_fixed" ? "0.01" : "0.1"}
+                    value={bulkValue}
+                    onChange={(e) => setBulkValue(e.target.value)}
+                    placeholder={bulkType === "sale_price_fixed" ? "49.00" : "10"}
+                    className="w-24 rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs font-mono text-foreground"
+                  />
+                )}
+
+              {bulkType === "category" && (
+                <select
+                  value={bulkSelectId}
+                  onChange={(e) => setBulkSelectId(e.target.value)}
+                  className="rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs text-foreground"
+                >
+                  <option value="">Select category...</option>
+                  {categories.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+
+              {bulkType === "tax" && (
+                <select
+                  value={bulkSelectId}
+                  onChange={(e) => setBulkSelectId(e.target.value)}
+                  className="rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs text-foreground"
+                >
+                  <option value="">Default 25% Moms</option>
+                  {taxes.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name} ({t.rate}%)
+                    </option>
+                  ))}
+                </select>
+              )}
+
+              {bulkType === "revenue_account" && (
+                <select
+                  value={bulkSelectId}
+                  onChange={(e) => setBulkSelectId(e.target.value)}
+                  className="rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs text-foreground"
+                >
+                  <option value="">Unassigned</option>
+                  {revenueAccounts.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.code} · {a.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+
+              {(bulkType === "is_tax_inclusive" ||
+                bulkType === "is_starred" ||
+                bulkType === "is_active") && (
+                  <select
+                    value={bulkBool ? "true" : "false"}
+                    onChange={(e) => setBulkBool(e.target.value === "true")}
+                    className="rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs text-foreground"
+                  >
+                    <option value="true">True / Enabled</option>
+                    <option value="false">False / Disabled</option>
+                  </select>
+                )}
+
+              <button
+                type="submit"
+                disabled={bulkBusy}
+                className="rounded-lg bg-accent px-3 py-1.5 text-xs font-bold text-white hover:bg-accent/90 disabled:opacity-50"
+              >
+                {bulkBusy ? "Applying..." : "Apply Bulk"}
+              </button>
+            </div>
+          </form>
+        )}
+      </div>
+
+      {/* Spreadsheet Table */}
+      <div className="rounded-2xl border border-border bg-card shadow-xs overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr className="border-b border-border bg-background-subtle text-[11px] font-bold uppercase tracking-wider text-foreground-muted">
+                <th className="p-3 w-10">
+                  <input
+                    type="checkbox"
+                    checked={allChecked}
+                    onChange={(e) =>
+                      setSelectedIds(e.target.checked ? items.map((p) => p.id) : [])
+                    }
+                    className="accent-accent"
+                  />
+                </th>
+                <th className="p-3 w-16">Seq</th>
+                <th className="p-3">Barcode</th>
+                <th className="p-3">Product</th>
+                <th className="p-3">Category</th>
+                <th className="p-3">Sale Price</th>
+                <th className="p-3">Purchase</th>
+                <th className="p-3">Tax / Incl.</th>
+                <th className="p-3">Margin</th>
+                <th className="p-3 text-center">POS ★</th>
+                <th className="p-3 text-center">Active</th>
+                <th className="p-3 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {loading ? (
+                <tr>
+                  <td colSpan={12} className="p-10 text-center text-foreground-muted">
+                    Loading products catalog...
+                  </td>
+                </tr>
+              ) : items.length === 0 ? (
+                <tr>
+                  <td colSpan={12} className="p-10 text-center space-y-2">
+                    <div className="text-sm font-bold text-foreground">No products match this view</div>
+                    <div className="text-xs text-foreground-muted">
+                      Click &quot;+ New Product&quot; or &quot;Seed Demo&quot; to populate your POS catalog.
+                    </div>
+                  </td>
+                </tr>
+              ) : (
+                items.map((p) => {
+                  const draft = inlineDrafts[p.id] || {
+                    salePrice: p.salePrice.toFixed(2).replace(".", ","),
+                    purchasePrice: p.purchasePrice.toFixed(2).replace(".", ","),
+                    sequence: String(p.sequence),
+                  };
+                  const busy = savingId === p.id;
+
+                  return (
+                    <tr
+                      key={p.id}
+                      className={`hover:bg-background-subtle/70 transition-colors ${!p.isActive ? "opacity-60" : ""
+                        }`}
+                    >
+                      <td className="p-3">
+                        <input
+                          type="checkbox"
+                          checked={selectedIds.includes(p.id)}
+                          onChange={(e) =>
+                            setSelectedIds((prev) =>
+                              e.target.checked ? [...prev, p.id] : prev.filter((id) => id !== p.id)
+                            )
+                          }
+                          className="accent-accent"
+                        />
+                      </td>
+
+                      <td className="p-3">
+                        <input
+                          type="number"
+                          min={0}
+                          step={1}
+                          value={draft.sequence}
+                          disabled={busy}
+                          onChange={(e) =>
+                            setInlineDrafts((prev) => ({
+                              ...prev,
+                              [p.id]: { ...draft, sequence: e.target.value },
+                            }))
+                          }
+                          onBlur={() => handleInlineBlur(p, "sequence")}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+                          }}
+                          className="w-16 rounded-lg border border-border bg-background px-2 py-1 font-mono text-foreground focus:border-accent focus:outline-none"
+                        />
+                      </td>
+
+                      <td className="p-3 font-mono font-medium text-foreground">{p.barcode}</td>
+
+                      <td className="p-3 min-w-[200px]">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingProduct(p);
+                            setDrawerOpen(true);
+                          }}
+                          className="font-bold text-foreground hover:text-accent text-left"
+                        >
+                          {p.name}
+                        </button>
+                        {p.description && (
+                          <div className="text-[11px] text-foreground-muted truncate max-w-[240px]">
+                            {p.description}
+                          </div>
+                        )}
+                      </td>
+
+                      <td className="p-3">
+                        <select
+                          aria-label={`Category for ${p.name}`}
+                          value={p.categoryId}
+                          disabled={busy}
+                          onChange={(e) => {
+                            const nextCategoryId = e.target.value;
+                            if (nextCategoryId && nextCategoryId !== p.categoryId) {
+                              handleInlinePatch(p, { categoryId: nextCategoryId });
+                            }
+                          }}
+                          className="min-w-[155px] w-full rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs font-medium text-foreground focus:border-accent focus:outline-none disabled:opacity-50"
+                        >
+                          {!categories.some((c) => c.id === p.categoryId) && p.category && (
+                            <option value={p.categoryId}>{p.category.name}</option>
+                          )}
+                          {categories.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.name}{!c.isActive ? " (Inactive)" : ""}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+
+                      <td className="p-3">
+                        <input
+                          type="number"
+                          min={0}
+                          step="0.01"
+                          value={draft.salePrice}
+                          disabled={busy}
+                          onChange={(e) =>
+                            setInlineDrafts((prev) => ({
+                              ...prev,
+                              [p.id]: { ...draft, salePrice: e.target.value },
+                            }))
+                          }
+                          onBlur={() => handleInlineBlur(p, "salePrice")}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+                          }}
+                          className="w-24 rounded-lg border border-border bg-background px-2.5 py-1 font-mono font-semibold text-foreground focus:border-accent focus:outline-none"
+                        />
+                      </td>
+
+                      <td className="p-3">
+                        <input
+                          type="number"
+                          min={0}
+                          step="0.01"
+                          value={draft.purchasePrice}
+                          disabled={busy}
+                          onChange={(e) =>
+                            setInlineDrafts((prev) => ({
+                              ...prev,
+                              [p.id]: { ...draft, purchasePrice: e.target.value },
+                            }))
+                          }
+                          onBlur={() => handleInlineBlur(p, "purchasePrice")}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+                          }}
+                          className="w-24 rounded-lg border border-border bg-background px-2.5 py-1 font-mono text-foreground focus:border-accent focus:outline-none"
+                        />
+                      </td>
+
+                      <td className="p-3">
+                        <div className="flex items-center gap-1.5">
+                          <select
+                            aria-label={`Tax for ${p.name}`}
+                            value={p.taxId || ""}
+                            disabled={busy}
+                            onChange={(e) => {
+                              const nextTaxId = e.target.value || null;
+                              if (nextTaxId !== (p.taxId || null)) {
+                                const matched = taxes.find((t) => t.id === nextTaxId);
+                                handleInlinePatch(p, {
+                                  taxId: nextTaxId,
+                                  ...(matched ? { taxRate: matched.rate } : {}),
+                                });
+                              }
+                            }}
+                            className="w-28 rounded-lg border border-border bg-background px-2 py-1 text-xs font-mono text-foreground focus:border-accent focus:outline-none disabled:opacity-50"
+                          >
+                            {!p.taxId && <option value="">{p.taxRate}% Custom</option>}
+                            {taxes.map((t) => (
+                              <option key={t.id} value={t.id}>
+                                {t.rate}% {t.code || t.name}
+                              </option>
+                            ))}
+                          </select>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => handleInlinePatch(p, { isTaxInclusive: !p.isTaxInclusive })}
+                            title="Toggle tax-inclusive pricing"
+                            className="rounded-lg border border-border bg-background-subtle px-2 py-1 text-[10px] font-bold text-foreground-muted hover:text-foreground"
+                          >
+                            {p.isTaxInclusive ? "Incl" : "Excl"}
+                          </button>
+                        </div>
+                      </td>
+
+                      <td className="p-3">
+                        <span
+                          className={`inline-flex rounded-full px-2.5 py-0.5 font-mono font-bold ${p.isLowMargin
+                            ? "bg-warning-subtle text-warning-foreground"
+                            : "bg-success-subtle text-success-foreground"
+                            }`}
+                        >
+                          {p.grossMarginPct.toFixed(1)}%
+                        </span>
+                      </td>
+
+                      <td className="p-3 text-center">
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => handleInlinePatch(p, { isStarred: !p.isStarred })}
+                          title="Toggle POS quick-key star"
+                          className={`text-base transition-transform hover:scale-110 ${p.isStarred ? "text-warning" : "text-foreground-subtle"
+                            }`}
+                        >
+                          {p.isStarred ? "★" : "☆"}
+                        </button>
+                      </td>
+
+                      <td className="p-3 text-center">
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => handleInlinePatch(p, { isActive: !p.isActive })}
+                          className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase ${p.isActive
+                            ? "bg-success-subtle text-success-foreground"
+                            : "bg-background-subtle text-foreground-muted border border-border"
+                            }`}
+                        >
+                          {p.isActive ? "Active" : "Paused"}
+                        </button>
+                      </td>
+
+                      <td className="p-3 text-right">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingProduct(p);
+                            setDrawerOpen(true);
+                          }}
+                          className="rounded-lg border border-border bg-background px-2.5 py-1 text-xs font-semibold text-foreground hover:bg-card-hover"
+                        >
+                          Edit
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Pagination */}
+        {data && data.pagination.totalPages > 1 && (
+          <div className="flex items-center justify-between border-t border-border px-4 py-3 text-xs">
+            <span className="text-foreground-muted">
+              Page {data.pagination.page} of {data.pagination.totalPages} ({data.pagination.total} items)
+            </span>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                disabled={page <= 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                className="rounded-lg border border-border px-3 py-1 font-semibold disabled:opacity-40"
+              >
+                Previous
+              </button>
+              <button
+                type="button"
+                disabled={page >= data.pagination.totalPages}
+                onClick={() => setPage((p) => p + 1)}
+                className="rounded-lg border border-border px-3 py-1 font-semibold disabled:opacity-40"
+              >
+                Next
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Create / Edit Product Drawer */}
+      <ProductFormDrawer
+        open={drawerOpen}
+        onClose={() => setDrawerOpen(false)}
+        product={editingProduct}
+        categories={categories}
+        taxes={taxes}
+        revenueAccounts={revenueAccounts}
+        branches={branches}
+        defaultCategoryId={categoryId || undefined}
+        onSaved={(saved, isNew) => {
+          setToast({
+            type: "success",
+            message: `${isNew ? "Created" : "Updated"} "${saved.name}" (${formatDkk(saved.salePrice)})`,
+            actionLabel: "Undo",
+            onAction: handleUndo,
+          });
+          loadProducts();
+          loadMeta();
+        }}
+        onDeleted={(_id, hard) => {
+          setToast({
+            type: "info",
+            message: hard ? "Product permanently deleted." : "Product soft-deleted.",
+            actionLabel: hard ? undefined : "Undo",
+            onAction: hard ? undefined : handleUndo,
+          });
+          loadProducts();
+          loadMeta();
+        }}
+      />
+
+      {/* Delta Sync Modal */}
+      <ModalDrawer
+        open={syncModalOpen}
+        onClose={() => setSyncModalOpen(false)}
+        title="POS Catalog Delta Sync Feed"
+        subtitle="Verify incremental updates returned to terminals (/api/v1/products/sync)"
+        variant="modal"
+        size="lg"
+      >
+        <div className="space-y-4 text-xs">
+          <div className="flex items-center gap-2">
+            <label className="font-semibold text-foreground">Since Version:</label>
+            <input
+              type="number"
+              min={0}
+              value={sinceVersion}
+              onChange={(e) => setSinceVersion(e.target.value)}
+              className="w-24 rounded-lg border border-border bg-background px-2.5 py-1.5 font-mono"
+            />
+            <button
+              type="button"
+              onClick={runSyncDelta}
+              className="rounded-lg bg-accent px-3 py-1.5 font-semibold text-white"
+            >
+              Fetch Delta
+            </button>
+          </div>
+
+          {deltaResult && (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between text-foreground-muted">
+                <span>
+                  Returned <strong className="text-foreground">{deltaResult.items.length}</strong> changed SKU(s)
+                </span>
+                <span className="font-mono">latestVersion = {deltaResult.latestVersion}</span>
+              </div>
+              <div className="max-h-72 overflow-y-auto divide-y divide-border rounded-xl border border-border">
+                {deltaResult.items.map((item) => (
+                  <div key={item.id} className="flex items-center justify-between px-3 py-2">
+                    <div>
+                      <span className="font-semibold text-foreground">{item.name}</span>
+                      <span className="ml-2 font-mono text-foreground-muted">#{item.barcode}</span>
+                      {item.deletedAt && (
+                        <span className="ml-2 rounded bg-error-subtle px-1.5 py-0.5 text-[10px] font-bold text-error">
+                          SOFT DELETED
+                        </span>
+                      )}
+                    </div>
+                    <span className="font-mono text-foreground-muted">v{item.version}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      </ModalDrawer>
+    </div>
+  );
+}

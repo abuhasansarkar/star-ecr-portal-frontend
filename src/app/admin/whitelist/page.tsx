@@ -1,8 +1,8 @@
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
-import Link from "next/link";
-import { api, ApiError } from "@/lib/api";
+import { api } from "@/lib/api";
+import { getErrorMessage } from "@/utils/format";
 import { CryptoWhitelistItem } from "@/types/api";
 
 export default function WhitelistPage() {
@@ -30,21 +30,34 @@ export default function WhitelistPage() {
 
   // Fetch list
   const fetchWhitelist = useCallback(async () => {
-    setIsLoadingList(true);
     setListError(null);
     try {
       const res = await api.whitelist.list();
       setItems(res.data || []);
-    } catch (err: any) {
-      setListError(err?.message || "Failed to load whitelist entries.");
+    } catch (err: unknown) {
+      setListError(getErrorMessage(err, "Failed to load whitelist entries."));
     } finally {
       setIsLoadingList(false);
     }
   }, []);
 
   useEffect(() => {
-    fetchWhitelist();
-  }, [fetchWhitelist]);
+    let active = true;
+    api.whitelist
+      .list()
+      .then((res) => {
+        if (active) setItems(res.data || []);
+      })
+      .catch((err: unknown) => {
+        if (active) setListError(getErrorMessage(err, "Failed to load whitelist entries."));
+      })
+      .finally(() => {
+        if (active) setIsLoadingList(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Handle checking
   const handleCheck = async (e: React.FormEvent) => {
@@ -58,8 +71,8 @@ export default function WhitelistPage() {
     try {
       const res = await api.whitelist.check(checkEmail.trim());
       setCheckResult(res.data);
-    } catch (err: any) {
-      setCheckError(err?.message || "Error checking email status.");
+    } catch (err: unknown) {
+      setCheckError(getErrorMessage(err, "Error checking email status."));
     } finally {
       setIsChecking(false);
     }
@@ -88,9 +101,8 @@ export default function WhitelistPage() {
       setNewMerchantName("");
       setNewNotes("");
       await fetchWhitelist();
-    } catch (err: any) {
-      const msg = err instanceof ApiError ? err.message : "Failed to add merchant to whitelist.";
-      setAddError(msg);
+    } catch (err: unknown) {
+      setAddError(getErrorMessage(err, "Failed to add merchant to whitelist."));
     } finally {
       setIsSubmitting(false);
     }

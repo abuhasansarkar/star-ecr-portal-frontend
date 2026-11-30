@@ -8,7 +8,8 @@ import {
   OtpType,
   CryptoWhitelistCheckResult,
 } from "../types/api";
-import { api, ApiError } from "../lib/api";
+import { api } from "../lib/api";
+import { getErrorMessage } from "../utils/format";
 
 interface AuthContextType {
   user: User | null;
@@ -28,6 +29,31 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+async function fetchCurrentSessionState(): Promise<{ user: User | null; session: Session | null }> {
+  try {
+    const sessionRes = await api.auth.getSession();
+    if (!sessionRes || !sessionRes.user) {
+      return { user: null, session: null };
+    }
+
+    try {
+      const profileRes = await api.profile.getMe();
+      if (profileRes?.data?.user) {
+        return {
+          user: profileRes.data.user,
+          session: profileRes.data.session || sessionRes.session,
+        };
+      }
+    } catch {
+      // Fallback to basic session data if /me has a transient failure
+    }
+
+    return { user: sessionRes.user, session: sessionRes.session };
+  } catch {
+    return { user: null, session: null };
+  }
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [session, setSession] = useState<Session | null>(null);
@@ -37,49 +63,39 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const clearError = useCallback(() => setError(null), []);
 
   const refreshUser = useCallback(async () => {
+    setIsLoading(true);
     try {
-      setIsLoading(true);
-      // 1. Check active session via native Better Auth (returns 200 with null when not signed in)
-      const sessionRes = await api.auth.getSession();
-      if (!sessionRes || !sessionRes.user) {
-        setUser(null);
-        setSession(null);
-        return;
-      }
-
-      // 2. If authenticated, fetch full merchant profile with Danish CVR company data
-      try {
-        const profileRes = await api.profile.getMe();
-        if (profileRes?.data?.user) {
-          setUser(profileRes.data.user);
-          setSession(profileRes.data.session || sessionRes.session);
-          return;
-        }
-      } catch {
-        // Fallback to basic session data if /me has a transient failure
-      }
-
-      setUser(sessionRes.user);
-      setSession(sessionRes.session);
-    } catch {
-      setUser(null);
-      setSession(null);
+      const state = await fetchCurrentSessionState();
+      setUser(state.user);
+      setSession(state.session);
     } finally {
       setIsLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    refreshUser();
-  }, [refreshUser]);
+    let active = true;
+    fetchCurrentSessionState()
+      .then((state) => {
+        if (!active) return;
+        setUser(state.user);
+        setSession(state.session);
+      })
+      .finally(() => {
+        if (active) setIsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const signIn = async (email: string, password: string) => {
     setError(null);
     try {
       await api.auth.signIn(email, password);
       await refreshUser();
-    } catch (err: any) {
-      const msg = err instanceof ApiError ? err.message : "Failed to sign in";
+    } catch (err: unknown) {
+      const msg = getErrorMessage(err, "Failed to sign in");
       setError(msg);
       throw err;
     }
@@ -89,24 +105,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setError(null);
     try {
       await api.auth.signOut();
+    } catch {
+      // Clear local auth state cleanly even if the backend request fails
+    } finally {
       setUser(null);
       setSession(null);
-    } catch (err: any) {
-      const msg = err instanceof ApiError ? err.message : "Failed to sign out";
-      setError(msg);
-      throw err;
     }
   };
 
   const signUp = async (data: MerchantSignupRequest) => {
     setError(null);
     try {
-      const response = await api.merchant.signup(data);
-      if (response?.data?.user) {
-        setUser(response.data.user);
-      }
-    } catch (err: any) {
-      const msg = err instanceof ApiError ? err.message : "Failed to sign up";
+      // Do not populate `user` in auth state until email OTP verification succeeds
+      await api.merchant.signup(data);
+    } catch (err: unknown) {
+      const msg = getErrorMessage(err, "Failed to sign up");
       setError(msg);
       throw err;
     }
@@ -116,8 +129,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setError(null);
     try {
       await api.otp.send(email, type);
-    } catch (err: any) {
-      const msg = err instanceof ApiError ? err.message : "Failed to send OTP";
+    } catch (err: unknown) {
+      const msg = getErrorMessage(err, "Failed to send OTP");
       setError(msg);
       throw err;
     }
@@ -128,8 +141,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       await api.otp.verify(email, otp);
       await refreshUser();
-    } catch (err: any) {
-      const msg = err instanceof ApiError ? err.message : "Failed to verify OTP";
+    } catch (err: unknown) {
+      const msg = getErrorMessage(err, "Failed to verify OTP");
       setError(msg);
       throw err;
     }
@@ -139,8 +152,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setError(null);
     try {
       await api.otp.resetPasswordWithOtp(email, otp, password);
-    } catch (err: any) {
-      const msg = err instanceof ApiError ? err.message : "Failed to reset password";
+    } catch (err: unknown) {
+      const msg = getErrorMessage(err, "Failed to reset password");
       setError(msg);
       throw err;
     }
@@ -151,8 +164,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       const res = await api.whitelist.check(email);
       return res.data;
-    } catch (err: any) {
-      const msg = err instanceof ApiError ? err.message : "Failed to check crypto whitelist";
+    } catch (err: unknown) {
+      const msg = getErrorMessage(err, "Failed to check crypto whitelist");
       setError(msg);
       throw err;
     }

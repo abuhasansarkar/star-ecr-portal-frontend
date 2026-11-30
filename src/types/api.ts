@@ -112,7 +112,390 @@ export interface MerchantProfileResponse {
 
 export interface HealthCheckResponse {
   status: string;
+  database?: string;
   uptime: number;
   timestamp: string;
 }
+
+// ==========================================
+// Quick Catalog, Categories, Taxes & Accounts
+// ==========================================
+
+export interface ProductCategory {
+  id: string;
+  branchId?: string | null;
+  categoryCode?: string | null;
+  name: string;
+  slug: string;
+  icon?: string | null;
+  sequence: number;
+  isActive: boolean;
+  productCount?: number;
+  createdAt?: string;
+  updatedAt?: string;
+  products?: Product[];
+}
+
+export interface CategoryProductsResponse {
+  category: ProductCategory;
+  items: Product[];
+}
+
+export interface TaxRate {
+  id: string;
+  name: string;
+  code?: string | null;
+  rate: number;
+  validFrom?: string | null;
+  validTo?: string | null;
+  isDefault: boolean;
+  isActive: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface RevenueAccount {
+  id: string;
+  code: string;
+  name: string;
+  isDefault: boolean;
+  isActive: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface Product {
+  id: string;
+  branchId?: string | null;
+  productCode?: string | null;
+  barcode: string;
+  name: string;
+  unit: string;
+  sequence: number;
+  description: string;
+  currency: string;
+  salePrice: number;
+  purchasePrice: number;
+  taxRate: number;
+  isTaxInclusive: boolean;
+  isStarred: boolean;
+  isActive: boolean;
+  categoryId: string;
+  category?: { id: string; name: string; slug: string; icon?: string | null } | null;
+  taxId?: string | null;
+  tax?: { id: string; name: string; code?: string | null; rate: number } | null;
+  revenueAccountId?: string | null;
+  revenueAccount?: { id: string; code: string; name: string } | null;
+  netPrice: number;
+  grossPrice: number;
+  grossMarginPct: number;
+  isLowMargin: boolean;
+  version: number;
+  syncedAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  deletedAt?: string | null;
+}
+
+export interface PaginationMeta {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+}
+
+export interface ProductListSummary {
+  totalActiveItems: number;
+  avgGrossMargin: number;
+  starredCount: number;
+  quickKeyLimit: number;
+}
+
+export interface CategoryCountSummary {
+  id: string;
+  name: string;
+  slug: string;
+  sequence: number;
+  count: number;
+}
+
+export interface ProductListResponse {
+  items: Product[];
+  pagination: PaginationMeta;
+  summary: ProductListSummary;
+  categoryCounts: CategoryCountSummary[];
+}
+
+export interface ProductListParams {
+  q?: string;
+  branchId?: string;
+  categoryId?: string;
+  starredOnly?: boolean;
+  lowMarginOnly?: boolean;
+  maxMargin?: number;
+  includeInactive?: boolean;
+  sortBy?: "sequence" | "name" | "barcode" | "salePrice" | "purchasePrice" | "updatedAt";
+  sortDir?: "asc" | "desc";
+  page?: number;
+  limit?: number;
+}
+
+export interface ProductPayload {
+  branchId?: string | null;
+  productCode?: string | null;
+  barcode: string;
+  name: string;
+  unit?: string;
+  sequence?: number;
+  description?: string;
+  salePrice: number | string;
+  purchasePrice: number | string;
+  categoryId: string;
+  taxId?: string | null;
+  taxRate?: number | string;
+  revenueAccountId?: string | null;
+  isTaxInclusive?: boolean;
+  isStarred?: boolean;
+  isActive?: boolean;
+  version?: number;
+}
+
+export type BulkUpdateOperation =
+  | { type: "sale_price_percent"; percent: number }
+  | { type: "sale_price_fixed"; salePrice: number | string }
+  | { type: "purchase_price_percent"; percent: number }
+  | { type: "category"; categoryId: string }
+  | { type: "tax"; taxId?: string | null; taxRate?: number | string }
+  | { type: "revenue_account"; revenueAccountId: string | null }
+  | { type: "is_tax_inclusive"; isTaxInclusive: boolean }
+  | { type: "is_starred"; isStarred: boolean }
+  | { type: "is_active"; isActive: boolean };
+
+export interface ProductPriceHistoryItem {
+  id: number;
+  productId: string;
+  validFrom: string;
+  validTo: string | null;
+  priceExVat: number;
+  priceInclVat: number;
+  createdAt: string;
+}
+
+export interface ProductSyncDeltaResponse {
+  items: Product[];
+  sinceVersion: number;
+  latestVersion: number;
+  hasMore: boolean;
+}
+
+// ==========================================
+// Branches, Registers, Staff, Shifts, Ledger & Compliance
+// ==========================================
+
+export interface Branch {
+  id: string;
+  merchantId: string;
+  name: string;
+  addressStreet?: string | null;
+  addressPostal?: string | null;
+  addressCity?: string | null;
+  phone?: string | null;
+  timeZone: string;
+  active: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PosRegister {
+  id: string;
+  merchantId: string;
+  branchId?: string | null;
+  name: string;
+  terminalId: string;
+  serialNumber?: string | null;
+  model?: string | null;
+  saftVersion: string;
+  status: "online" | "offline" | "syncing";
+  lastSyncedVersion: number;
+  pendingQueueCount: number;
+  lastHeartbeatAt: string;
+}
+
+export interface RegisterSyncStatus {
+  totalRegisters: number;
+  syncedRegisters: number;
+  syncRatePct: number;
+  queuedChanges: number;
+  latestCatalogVersion: number;
+  registers: PosRegister[];
+}
+
+export interface PosRole {
+  id: string;
+  merchantId: string;
+  name: string;
+  permissionsBlob: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PosStaffAccount {
+  id: string;
+  merchantId: string;
+  branchId?: string | null;
+  roleId?: string | null;
+  username: string;
+  active: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PosStaffSession {
+  id: string;
+  merchantId: string;
+  staffUserId: string;
+  deviceId?: string | null;
+  loginTime: string;
+  logoutTime?: string | null;
+}
+
+export interface PaymentMethod {
+  id: string;
+  merchantId: string;
+  code: string;
+  description: string;
+  isDigital: boolean;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CashDrawerShift {
+  id: string;
+  branchId?: string | null;
+  staffUserId?: string | null;
+  deviceId?: string | null;
+  startTime: string;
+  endTime?: string | null;
+  openingFloat: number;
+  closingCashCounted?: number | null;
+  cashDifference?: number | null;
+}
+
+export interface PosTransactionLine {
+  id: string;
+  sequenceNo: number;
+  productId?: string | null;
+  productCode?: string | null;
+  productName: string;
+  quantity: number;
+  unitPriceExVat: number;
+  lineDiscount: number;
+  lineNetAmount: number;
+  lineVatRate: number;
+  lineVatAmount: number;
+  lineGrossAmount: number;
+}
+
+export interface PosTransactionPayment {
+  id: string;
+  paymentMethodId?: string | null;
+  amount: number;
+  currency: string;
+  externalReference?: string | null;
+  isChange: boolean;
+}
+
+export interface PosTransaction {
+  id: string;
+  branchId?: string | null;
+  deviceId?: string | null;
+  staffUserId?: string | null;
+  shiftId?: string | null;
+  staffSessionId?: string | null;
+  receiptNumber: number;
+  transactionDatetime: string;
+  netAmount: number;
+  totalVatAmount: number;
+  grossAmount: number;
+  status: "completed" | "refunded" | "voided";
+  originalTransactionId?: string | null;
+  customerReference?: string | null;
+  isTraining: boolean;
+  createdAt: string;
+  lines?: PosTransactionLine[];
+  payments?: PosTransactionPayment[];
+}
+
+export interface TransactionListResponse {
+  items: PosTransaction[];
+  pagination: PaginationMeta;
+  summary: {
+    transactionCount: number;
+    totalNetAmount: number;
+    totalVatAmount: number;
+    totalGrossAmount: number;
+  };
+}
+
+export interface ElectronicJournalEvent {
+  id: number;
+  merchantId: string;
+  branchId?: string | null;
+  deviceId?: string | null;
+  staffUserId?: string | null;
+  staffSessionId?: string | null;
+  eventDatetime: string;
+  eventType: string;
+  transactionId?: string | null;
+  data: string;
+}
+
+export interface SaftExportRecord {
+  id: string;
+  merchantId: string;
+  branchId?: string | null;
+  deviceId?: string | null;
+  exportType: "PERIODIC" | "ANNUAL" | "AUDIT";
+  saftVersion: string;
+  periodStart: string;
+  periodEnd: string;
+  generatedAt: string;
+  fileHash: string;
+  filePath: string;
+  summaryJson: {
+    saftVersion: string;
+    currency: string;
+    transactionCount: number;
+    netAmount: number;
+    vatAmount: number;
+    grossAmount: number;
+  };
+}
+
+export interface ConfigAuditLog {
+  id: number;
+  merchantId: string;
+  actorUserId?: string | null;
+  entityType: string;
+  entityId: string;
+  action: string;
+  oldValues?: string | null;
+  newValues?: string | null;
+  createdAt: string;
+}
+
+export interface OutboundSyncItem {
+  id: number;
+  merchantId: string;
+  entityType: string;
+  entityId: string;
+  operation: string;
+  payload: string;
+  status: "pending" | "sent" | "failed";
+  retryCount: number;
+  sentAt?: string | null;
+  createdAt: string;
+}
+
 

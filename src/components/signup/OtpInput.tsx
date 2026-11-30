@@ -5,6 +5,7 @@ import React, { useState, useEffect, useRef } from "react";
 interface OtpInputProps {
   onVerify: (otp: string) => void;
   onResend?: () => void;
+  onEditEmail?: () => void;
   canResend?: boolean;
   resendCountdown?: number;
   isLoading?: boolean;
@@ -12,9 +13,17 @@ interface OtpInputProps {
   email?: string;
 }
 
+function maskEmail(email: string): string {
+  const [local, domain] = email.split("@");
+  if (!local || !domain) return email;
+  if (local.length <= 2) return `${local[0] || "*"}•••@${domain}`;
+  return `${local[0]}${"•".repeat(Math.min(8, local.length - 1))}@${domain}`;
+}
+
 export default function OtpInput({
   onVerify,
   onResend,
+  onEditEmail,
   canResend = false,
   resendCountdown = 0,
   isLoading = false,
@@ -24,12 +33,11 @@ export default function OtpInput({
   const [digits, setDigits] = useState<string[]>(["", "", "", "", "", ""]);
   const inputRefs = useRef<(HTMLInputElement | null)[]>([]);
   const [focusedIndex, setFocusedIndex] = useState(0);
+  const [pasteNotice, setPasteNotice] = useState<string | null>(null);
   const lastSubmittedRef = useRef<string>("");
 
   useEffect(() => {
-    if (inputRefs.current[focusedIndex]) {
-      inputRefs.current[focusedIndex]?.focus();
-    }
+    inputRefs.current[focusedIndex]?.focus();
   }, [focusedIndex]);
 
   const handleChange = (index: number, value: string) => {
@@ -37,7 +45,7 @@ export default function OtpInput({
     const newDigits = [...digits];
     newDigits[index] = value;
     setDigits(newDigits);
-    lastSubmittedRef.current = ""; // Reset on edit
+    lastSubmittedRef.current = "";
 
     if (value && index < 5) {
       setFocusedIndex(index + 1);
@@ -54,18 +62,33 @@ export default function OtpInput({
     }
   };
 
+  const applyPastedDigits = (raw: string) => {
+    const clean = raw.replace(/\D/g, "").slice(0, 6);
+    if (!clean) return;
+    const padded = Array.from({ length: 6 }, (_, idx) => clean[idx] || "");
+    setDigits(padded);
+    lastSubmittedRef.current = "";
+    setFocusedIndex(Math.min(5, clean.length));
+  };
+
   const handlePaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
     e.preventDefault();
-    const pasted = e.clipboardData.getData("text").replace(/\D/g, "").slice(0, 6);
-    if (pasted.length === 6) {
-      const newDigits = pasted.split("");
-      setDigits(newDigits);
-      lastSubmittedRef.current = "";
-      setFocusedIndex(5);
+    applyPastedDigits(e.clipboardData.getData("text"));
+  };
+
+  const handlePasteButton = async () => {
+    try {
+      const clip = await navigator.clipboard.readText();
+      applyPastedDigits(clip);
+      setPasteNotice(null);
+    } catch {
+      setPasteNotice("Press Ctrl+V / Cmd+V inside the first box to paste.");
     }
   };
 
-  const isComplete = digits.every((d) => d.length === 1);
+  const filledCount = digits.filter((d) => d.length === 1).length;
+  const remaining = 6 - filledCount;
+  const isComplete = filledCount === 6;
   const currentOtp = digits.join("");
 
   useEffect(() => {
@@ -82,89 +105,112 @@ export default function OtpInput({
     }
   };
 
-  const handleClear = () => {
-    setDigits(["", "", "", "", "", ""]);
-    lastSubmittedRef.current = "";
-    setFocusedIndex(0);
-  };
+  const formattedCountdown = `00:${String(Math.max(0, resendCountdown)).padStart(2, "0")}`;
 
   return (
-    <div className="space-y-4">
-      <div className="text-center">
-        <p className="text-sm text-foreground-muted mb-1">
-          Enter the 6-digit code sent to
-        </p>
-        {email && <p className="font-mono text-foreground font-semibold">{email}</p>}
-      </div>
-
-      <div className="flex items-center justify-center gap-2" role="group" aria-label="OTP code input">
-        {digits.map((digit, index) => (
-          <input
-            key={index}
-            ref={(el) => {
-              inputRefs.current[index] = el;
-            }}
-            type="text"
-            inputMode="numeric"
-            value={digit}
-            onChange={(e) => handleChange(index, e.target.value)}
-            onKeyDown={(e) => handleKeyDown(index, e)}
-            onPaste={handlePaste}
-            onFocus={() => setFocusedIndex(index)}
-            disabled={isLoading}
-            maxLength={1}
-            autoComplete="one-time-code"
-            className={`w-11 sm:w-12 h-12 text-center text-2xl font-bold rounded-xl border-2 bg-background text-foreground transition-all focus:outline-none focus:ring-2 focus:ring-accent/20 focus:border-accent ${
-              digit ? "border-accent text-accent" : "border-border"
-            } ${isLoading ? "opacity-50 cursor-not-allowed" : ""}`}
-            aria-label={`Digit ${index + 1}`}
-          />
-        ))}
-      </div>
-
-      {error && (
-        <p className="text-center text-sm text-error font-medium" role="alert">
-          {error}
-        </p>
-      )}
-
-      {/* Manual verification button */}
-      {isComplete && (
-        <div className="pt-1">
-          <button
-            type="button"
-            onClick={handleManualSubmit}
-            disabled={isLoading}
-            className="w-full rounded-xl bg-accent py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-accent/90 disabled:opacity-50 transition-colors"
-          >
-            {isLoading ? "Verifying..." : "Verify Code →"}
-          </button>
+    <div className="space-y-5">
+      {email && (
+        <div className="flex justify-center">
+          <div className="inline-flex items-center gap-2 rounded-full border border-border bg-background-subtle px-3.5 py-1.5 text-xs font-mono text-foreground">
+            <span className="text-foreground-subtle">@</span>
+            <span title={email}>{maskEmail(email)}</span>
+            {onEditEmail && (
+              <button
+                type="button"
+                onClick={onEditEmail}
+                title="Change email address"
+                className="text-foreground-muted hover:text-accent transition-colors"
+              >
+                ✎
+              </button>
+            )}
+          </div>
         </div>
       )}
 
-      <div className="flex items-center justify-center gap-4 text-sm text-foreground-muted">
+      <div className="space-y-2">
+        <div className="flex items-center justify-between text-xs">
+          <span className="font-semibold text-foreground-muted">Verification code (6 digits)</span>
+          <button
+            type="button"
+            onClick={handlePasteButton}
+            className="inline-flex items-center gap-1 font-semibold text-accent hover:underline"
+          >
+            <span>Paste code</span>
+          </button>
+        </div>
+
+        <div className="grid grid-cols-6 gap-2 sm:gap-2.5" role="group" aria-label="OTP code input">
+          {digits.map((digit, index) => (
+            <input
+              key={index}
+              ref={(el) => {
+                inputRefs.current[index] = el;
+              }}
+              type="text"
+              inputMode="numeric"
+              value={digit}
+              onChange={(e) => handleChange(index, e.target.value)}
+              onKeyDown={(e) => handleKeyDown(index, e)}
+              onPaste={handlePaste}
+              onFocus={() => setFocusedIndex(index)}
+              disabled={isLoading}
+              maxLength={1}
+              autoComplete="one-time-code"
+              className={`h-13 sm:h-14 w-full text-center text-xl sm:text-2xl font-mono font-bold rounded-xl border bg-background text-foreground transition-all focus:outline-none focus:ring-2 focus:ring-accent/30 focus:border-accent ${
+                digit ? "border-accent text-foreground" : "border-border text-foreground-subtle"
+              } ${isLoading ? "opacity-50 cursor-not-allowed" : ""}`}
+              aria-label={`Digit ${index + 1}`}
+            />
+          ))}
+        </div>
+
+        <div className="flex items-center justify-between text-[11px] text-foreground-subtle">
+          <span>Auto-submits when complete</span>
+          <span className="font-semibold text-accent">
+            {isComplete ? "Ready to verify" : `${remaining} digit${remaining === 1 ? "" : "s"} remaining`}
+          </span>
+        </div>
+
+        {pasteNotice && <p className="text-[11px] text-foreground-muted text-center">{pasteNotice}</p>}
+      </div>
+
+      {error && (
+        <div
+          className="rounded-xl border border-error/30 bg-error-subtle px-3.5 py-2.5 text-center text-xs text-error-foreground font-medium"
+          role="alert"
+        >
+          {error}
+        </div>
+      )}
+
+      <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-background-subtle px-4 py-3 text-xs">
+        <div>
+          <div className="font-semibold text-foreground">Didn&apos;t receive the email?</div>
+          <div className="text-[11px] text-foreground-subtle">Check your spam folder</div>
+        </div>
         <button
           type="button"
           onClick={onResend}
           disabled={!canResend || isLoading}
-          className="text-primary font-medium hover:underline disabled:opacity-50 disabled:cursor-not-allowed transition-opacity"
+          className="rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-mono font-semibold text-foreground hover:bg-card-hover disabled:opacity-50 disabled:cursor-not-allowed transition-colors shrink-0"
         >
-          {canResend ? "Resend code" : `Resend in ${resendCountdown}s`}
-        </button>
-        <span className="text-foreground-muted/50">|</span>
-        <button
-          type="button"
-          onClick={handleClear}
-          disabled={isLoading}
-          className="text-foreground-muted hover:text-foreground transition-colors"
-        >
-          Clear
+          {canResend ? "Resend code" : `Resend in ${formattedCountdown}`}
         </button>
       </div>
 
-      <div className="text-center text-xs text-foreground-muted">
-        <p>Code expires in 15 minutes. Check server console if email is delayed.</p>
-      </div>
+      <button
+        type="button"
+        onClick={handleManualSubmit}
+        disabled={!isComplete || isLoading}
+        className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-accent px-6 text-sm font-bold text-white shadow-sm hover:bg-accent/90 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+      >
+        {isLoading ? "Verifying code..." : "Verify & Continue →"}
+      </button>
+
+      <p className="text-center text-[11px] text-foreground-subtle">
+        Verification codes expire after 15 minutes.
+      </p>
     </div>
   );
 }

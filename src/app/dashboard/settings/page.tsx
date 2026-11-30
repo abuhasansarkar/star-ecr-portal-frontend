@@ -2,18 +2,28 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useAuth } from "@/hooks";
 import ThemeToggle from "@/components/ThemeToggle";
 import { API_BASE_URL } from "@/lib/api";
 
 export default function SettingsPage() {
-  const { user, session, signOut } = useAuth();
+  const router = useRouter();
+  const { session, signOut } = useAuth();
   const [copied, setCopied] = useState(false);
 
   const copyEndpoint = () => {
-    navigator.clipboard.writeText(API_BASE_URL);
+    navigator.clipboard.writeText(API_BASE_URL).catch(() => {});
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
+  };
+
+  const handleTerminateSession = async () => {
+    try {
+      await signOut();
+    } finally {
+      router.push("/login");
+    }
   };
 
   return (
@@ -49,7 +59,7 @@ export default function SettingsPage() {
               </div>
             </div>
             <button
-              onClick={() => signOut()}
+              onClick={handleTerminateSession}
               className="rounded-xl border border-error/30 bg-error-subtle px-4 py-2 text-xs font-semibold text-error hover:bg-error/20 transition-colors shrink-0"
             >
               Terminate Session

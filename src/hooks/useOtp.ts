@@ -1,9 +1,9 @@
 "use client";
 
-import { useCallback, useState } from "react";
-import { api, ApiError } from "@/lib/api";
-
-type OtpType = "sign-in" | "email-verification" | "forget-password" | "change-email";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { api } from "@/lib/api";
+import { getErrorMessage } from "@/utils/format";
+import type { OtpType } from "@/types/api";
 
 interface UseOtpReturn {
   sendOtp: (email: string, type: OtpType) => Promise<void>;
@@ -23,16 +23,27 @@ export function useOtp(): UseOtpReturn {
   const [error, setError] = useState<string | null>(null);
   const [canResend, setCanResend] = useState(false);
   const [resendCountdown, setResendCountdown] = useState(0);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  const clearError = () => setError(null);
+  const clearError = useCallback(() => setError(null), []);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) clearInterval(timerRef.current);
+    };
+  }, []);
 
   const startResendTimer = useCallback(() => {
+    if (timerRef.current) clearInterval(timerRef.current);
     setCanResend(false);
     setResendCountdown(60);
-    const timer = setInterval(() => {
+    timerRef.current = setInterval(() => {
       setResendCountdown((prev) => {
         if (prev <= 1) {
-          clearInterval(timer);
+          if (timerRef.current) {
+            clearInterval(timerRef.current);
+            timerRef.current = null;
+          }
           setCanResend(true);
           return 0;
         }
@@ -41,28 +52,31 @@ export function useOtp(): UseOtpReturn {
     }, 1000);
   }, []);
 
-  const sendOtp = useCallback(async (email: string, type: OtpType) => {
-    setError(null);
-    setIsLoading(true);
-    try {
-      await api.otp.send(email, type);
-      startResendTimer();
-    } catch (err: any) {
-      const msg = err instanceof ApiError ? err.message : "Failed to send OTP";
-      setError(msg);
-      throw err;
-    } finally {
-      setIsLoading(false);
-    }
-  }, [startResendTimer]);
+  const sendOtp = useCallback(
+    async (email: string, type: OtpType) => {
+      setError(null);
+      setIsLoading(true);
+      try {
+        await api.otp.send(email, type);
+        startResendTimer();
+      } catch (err: unknown) {
+        const msg = getErrorMessage(err, "Failed to send OTP");
+        setError(msg);
+        throw err;
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [startResendTimer]
+  );
 
   const verifyOtp = useCallback(async (email: string, otp: string) => {
     setError(null);
     setIsLoading(true);
     try {
       await api.otp.verify(email, otp);
-    } catch (err: any) {
-      const msg = err instanceof ApiError ? err.message : "Failed to verify OTP";
+    } catch (err: unknown) {
+      const msg = getErrorMessage(err, "Failed to verify OTP");
       setError(msg);
       throw err;
     } finally {
@@ -76,8 +90,8 @@ export function useOtp(): UseOtpReturn {
     try {
       const res = await api.otp.verifyResetCode(email, otp);
       return res?.data?.valid ?? true;
-    } catch (err: any) {
-      const msg = err instanceof ApiError ? err.message : "Invalid or expired verification code";
+    } catch (err: unknown) {
+      const msg = getErrorMessage(err, "Invalid or expired verification code");
       setError(msg);
       throw err;
     } finally {
@@ -90,8 +104,8 @@ export function useOtp(): UseOtpReturn {
     setIsLoading(true);
     try {
       await api.otp.resetPasswordWithOtp(email, otp, password);
-    } catch (err: any) {
-      const msg = err instanceof ApiError ? err.message : "Failed to reset password";
+    } catch (err: unknown) {
+      const msg = getErrorMessage(err, "Failed to reset password");
       setError(msg);
       throw err;
     } finally {

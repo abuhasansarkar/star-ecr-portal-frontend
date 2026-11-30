@@ -1,29 +1,38 @@
 "use client";
 
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/hooks";
+import { api } from "@/lib/api";
+import { formatDateTime, formatDkk, getErrorMessage } from "@/utils/format";
+import ToastBanner, { type ToastMessage } from "@/components/ui/ToastBanner";
+import type {
+  CashDrawerShift,
+  ProductListResponse,
+  RegisterSyncStatus,
+  TransactionListResponse,
+} from "@/types/api";
 
 function StatCard({
   label,
   value,
   sub,
+  href,
   icon,
   accent = false,
 }: {
   label: string;
   value: string;
   sub?: string;
+  href?: string;
   icon: React.ReactNode;
   accent?: boolean;
 }) {
-  return (
+  const card = (
     <div
       className={`rounded-2xl border p-5 shadow-xs flex items-start gap-4 transition-all hover:shadow-sm ${
-        accent
-          ? "border-accent/40 bg-accent/5"
-          : "border-border bg-card"
+        accent ? "border-accent/40 bg-accent/5" : "border-border bg-card"
       }`}
     >
       <div
@@ -40,14 +49,14 @@ function StatCard({
       </div>
     </div>
   );
+
+  return href ? <Link href={href}>{card}</Link> : card;
 }
 
 function InfoRow({ label, value, mono = false }: { label: string; value: string; mono?: boolean }) {
   return (
     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 py-3 border-b border-border last:border-0">
-      <span className="text-xs font-semibold uppercase tracking-wider text-foreground-muted">
-        {label}
-      </span>
+      <span className="text-xs font-semibold uppercase tracking-wider text-foreground-muted">{label}</span>
       <span className={`text-sm text-foreground ${mono ? "font-mono font-medium" : "font-semibold"}`}>
         {value || "—"}
       </span>
@@ -57,14 +66,78 @@ function InfoRow({ label, value, mono = false }: { label: string; value: string;
 
 export default function DashboardPage() {
   const router = useRouter();
-  const { user, session, isLoading, signOut } = useAuth();
+  const { user, isLoading, signOut } = useAuth();
 
-  // Hard-enforce CVR: Google OAuth users without a CVR must complete onboarding first
+  const [catalog, setCatalog] = useState<ProductListResponse | null>(null);
+  const [txData, setTxData] = useState<TransactionListResponse | null>(null);
+  const [regStatus, setRegStatus] = useState<RegisterSyncStatus | null>(null);
+  const [shifts, setShifts] = useState<CashDrawerShift[]>([]);
+  const [loadingOps, setLoadingOps] = useState(true);
+  const [seeding, setSeeding] = useState(false);
+  const [toast, setToast] = useState<ToastMessage | null>(null);
+
   useEffect(() => {
     if (!isLoading && user && !user.cvr) {
       router.replace("/onboarding/cvr");
     }
   }, [user, isLoading, router]);
+
+  const fetchMetrics = async () => {
+    const [prodRes, txRes, regRes, shiftRes] = await Promise.all([
+      api.products.list({ limit: 5 }),
+      api.transactions.list({ limit: 5 }),
+      api.registers.syncStatus(),
+      api.shifts.list(),
+    ]);
+    return {
+      catalog: prodRes.data,
+      txData: txRes.data,
+      regStatus: regRes.data,
+      shifts: shiftRes.data || [],
+    };
+  };
+
+  useEffect(() => {
+    if (!user?.cvr) return;
+    let active = true;
+    fetchMetrics()
+      .then((res) => {
+        if (!active) return;
+        setCatalog(res.catalog);
+        setTxData(res.txData);
+        setRegStatus(res.regStatus);
+        setShifts(res.shifts);
+      })
+      .catch(() => {
+        // Non-fatal on overview load
+      })
+      .finally(() => {
+        if (active) setLoadingOps(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [user?.cvr]);
+
+  const handleSeedDemo = async () => {
+    setSeeding(true);
+    try {
+      await api.products.seedDemo();
+      setToast({
+        type: "success",
+        message: "Demo categories, products, registers, staff & sample transactions seeded.",
+      });
+      const res = await fetchMetrics();
+      setCatalog(res.catalog);
+      setTxData(res.txData);
+      setRegStatus(res.regStatus);
+      setShifts(res.shifts);
+    } catch (err: unknown) {
+      setToast({ type: "error", message: getErrorMessage(err, "Demo seed failed.") });
+    } finally {
+      setSeeding(false);
+    }
+  };
 
   if (isLoading) {
     return (
@@ -81,26 +154,15 @@ export default function DashboardPage() {
     return (
       <div className="flex flex-1 items-center justify-center min-h-[60vh] px-4">
         <div className="max-w-md w-full rounded-2xl border border-border bg-card p-8 text-center space-y-4 shadow-sm">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-warning-subtle text-warning">
-            <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-            </svg>
-          </div>
           <h2 className="text-xl font-bold text-foreground">Authentication Required</h2>
           <p className="text-sm text-foreground-muted">
-            Please sign in to access your Danish CVR records, transaction history, and settlement controls.
+            Please sign in to access your Danish CVR records, catalog, POS terminals, and SAF-T reports.
           </p>
           <div className="flex justify-center gap-3 pt-2">
-            <Link
-              href="/login"
-              className="rounded-xl bg-accent px-5 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-accent/90 transition-colors"
-            >
+            <Link href="/login" className="rounded-xl bg-accent px-5 py-2.5 text-sm font-semibold text-white shadow-xs">
               Sign In
             </Link>
-            <Link
-              href="/signup"
-              className="rounded-xl border border-border bg-card px-5 py-2.5 text-sm font-semibold text-foreground hover:bg-card-hover transition-colors"
-            >
+            <Link href="/signup" className="rounded-xl border border-border bg-card px-5 py-2.5 text-sm font-semibold text-foreground">
               Create Account
             </Link>
           </div>
@@ -111,33 +173,12 @@ export default function DashboardPage() {
 
   const isCrypto = user.cvr === "00000000";
   const hasCvr = Boolean(user.cvr);
+  const openShiftsCount = shifts.filter((s) => !s.endTime).length;
+  const activeProductsCount = catalog?.summary.totalActiveItems ?? 0;
 
   return (
     <div className="p-4 sm:p-6 lg:p-8 space-y-6 max-w-7xl mx-auto">
-      {/* Onboarding Pending Alert: users are redirected to /onboarding/cvr before reaching here,
-           but keep a soft fallback in case the redirect is delayed */}
-      {!hasCvr && (
-        <div className="rounded-2xl border border-warning/40 bg-gradient-to-r from-warning-subtle/80 to-card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xs">
-          <div className="flex items-start gap-3.5">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-warning/20 text-warning text-lg">
-              ⚠️
-            </div>
-            <div>
-              <h3 className="text-sm font-bold text-foreground">CVR Onboarding Required</h3>
-              <p className="text-xs text-foreground-muted mt-0.5 max-w-xl">
-                Your Google account is authenticated but no Danish CVR number is attached yet.
-                You must link a CVR number to activate your merchant account.
-              </p>
-            </div>
-          </div>
-          <Link
-            href="/onboarding/cvr"
-            className="rounded-xl bg-accent px-4 py-2 text-xs font-semibold text-white hover:bg-accent/90 transition-colors text-center shrink-0 shadow-xs"
-          >
-            Link CVR Now →
-          </Link>
-        </div>
-      )}
+      <ToastBanner toast={toast} onDismiss={() => setToast(null)} />
 
       {/* Welcome Merchant Banner */}
       <div className="rounded-2xl border border-border bg-gradient-to-r from-accent/10 via-card to-card p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-5 shadow-xs">
@@ -148,40 +189,42 @@ export default function DashboardPage() {
             </h2>
             <span
               className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold border ${
-                !hasCvr
-                  ? "border-warning/40 bg-warning-subtle text-warning-foreground"
-                  : isCrypto
+                !hasCvr || isCrypto
                   ? "border-warning/40 bg-warning-subtle text-warning-foreground"
                   : "border-success/40 bg-success-subtle text-success-foreground"
               }`}
             >
-              <span
-                className={`h-2 w-2 rounded-full ${
-                  !hasCvr ? "bg-warning" : isCrypto ? "bg-warning" : "bg-success"
-                }`}
-              />
+              <span className={`h-2 w-2 rounded-full ${!hasCvr || isCrypto ? "bg-warning" : "bg-success"}`} />
               {!hasCvr ? "Pending CVR Link" : isCrypto ? "Crypto-Only Merchant" : "Danish Virk Verified"}
             </span>
           </div>
 
           <p className="text-xs sm:text-sm text-foreground-muted mt-1.5">
             Authenticated as <span className="font-semibold text-foreground">{user.email}</span>
-            {user.role && <span className="ml-2 uppercase tracking-wider text-[10px] bg-background-subtle border border-border px-2 py-0.5 rounded font-mono font-medium text-foreground-muted">{user.role}</span>}
+            {user.role && (
+              <span className="ml-2 uppercase tracking-wider text-[10px] bg-background-subtle border border-border px-2 py-0.5 rounded font-mono font-medium text-foreground-muted">
+                {user.role}
+              </span>
+            )}
           </p>
         </div>
 
         <div className="flex items-center gap-2.5 flex-wrap">
+          {activeProductsCount === 0 && !loadingOps && (
+            <button
+              type="button"
+              onClick={handleSeedDemo}
+              disabled={seeding}
+              className="rounded-xl bg-accent px-4 py-2 text-xs font-semibold text-white hover:bg-accent/90 transition-colors shadow-xs disabled:opacity-50"
+            >
+              {seeding ? "Seeding..." : "Seed Demo POS Data"}
+            </button>
+          )}
           <Link
-            href="/dashboard/company"
+            href="/dashboard/products"
             className="rounded-xl border border-border bg-card px-4 py-2 text-xs font-semibold text-foreground hover:bg-card-hover transition-colors shadow-xs"
           >
-            Company Profile
-          </Link>
-          <Link
-            href="/admin/whitelist"
-            className="rounded-xl border border-border bg-card px-4 py-2 text-xs font-semibold text-foreground hover:bg-card-hover transition-colors shadow-xs"
-          >
-            Crypto Whitelist
+            Open Quick Catalog
           </Link>
           <button
             onClick={async () => {
@@ -195,35 +238,30 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {/* KPI Stats Grid */}
+      {/* Live Operations KPI Grid */}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
-          label="CVR Registration"
-          value={user.cvr || "Not Linked"}
-          sub={hasCvr ? (isCrypto ? "Bypass Authorized" : "Erhvervsstyrelsen Virk") : "Action required"}
-          accent={hasCvr && !isCrypto}
+          label="Active Catalog Items"
+          value={String(activeProductsCount)}
+          sub={
+            catalog
+              ? `${catalog.summary.starredCount}/${catalog.summary.quickKeyLimit} quick-keys • Avg ${catalog.summary.avgGrossMargin}% margin`
+              : "Loading catalog..."
+          }
+          href="/dashboard/products"
+          accent
           icon={
             <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
+              <path strokeLinecap="round" strokeLinejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
             </svg>
           }
         />
 
         <StatCard
-          label="Security & Verification"
-          value={user.emailVerified ? "Verified ✓" : "Pending OTP"}
-          sub={user.emailVerified ? "Email confirmed" : "Verification link sent"}
-          icon={
-            <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
-            </svg>
-          }
-        />
-
-        <StatCard
-          label="Payment Rails"
-          value={isCrypto ? "Crypto Only" : "Card & Crypto"}
-          sub={isCrypto ? "CVR 00000000 Whitelist" : "DKK & Global Settlements"}
+          label="Gross Sales Volume"
+          value={txData ? formatDkk(txData.summary.totalGrossAmount) : "0,00 DKK"}
+          sub={txData ? `${txData.summary.transactionCount} receipts • ${formatDkk(txData.summary.totalVatAmount)} VAT` : "Loading sales..."}
+          href="/dashboard/payments"
           icon={
             <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />
@@ -232,35 +270,110 @@ export default function DashboardPage() {
         />
 
         <StatCard
-          label="Active Session"
-          value={session?.id ? "Live Session" : "Active Cookie"}
-          sub="PostgreSQL HTTP-only"
+          label="Register Sync Rate"
+          value={regStatus ? `${regStatus.syncRatePct}%` : "100%"}
+          sub={
+            regStatus
+              ? `${regStatus.syncedRegisters}/${regStatus.totalRegisters} terminals • v${regStatus.latestCatalogVersion}`
+              : "Checking terminals..."
+          }
+          href="/dashboard/operations"
           icon={
             <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+              <path strokeLinecap="round" strokeLinejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+            </svg>
+          }
+        />
+
+        <StatCard
+          label="Cash Drawer Shifts"
+          value={`${openShiftsCount} Open`}
+          sub={`${shifts.length} total recorded shifts`}
+          href="/dashboard/operations"
+          icon={
+            <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
             </svg>
           }
         />
       </div>
 
-      {/* Two Column Detail Cards */}
+      {/* Live Feed: Recent Receipts & Category Breakdown */}
       <div className="grid gap-6 lg:grid-cols-2">
-        {/* Company Registration Card */}
+        <div className="rounded-2xl border border-border bg-card p-6 shadow-xs space-y-4">
+          <div className="flex items-center justify-between border-b border-border pb-3">
+            <h3 className="text-base font-bold text-foreground">Recent POS Receipts</h3>
+            <Link href="/dashboard/payments" className="text-xs font-semibold text-accent hover:underline">
+              View All →
+            </Link>
+          </div>
+          {txData && txData.items.length > 0 ? (
+            <div className="divide-y divide-border">
+              {txData.items.map((tx) => (
+                <div key={tx.id} className="flex items-center justify-between py-3 text-xs">
+                  <div>
+                    <div className="font-bold text-foreground font-mono">Receipt #{tx.receiptNumber}</div>
+                    <div className="text-foreground-muted">{formatDateTime(tx.transactionDatetime)}</div>
+                  </div>
+                  <div className="text-right">
+                    <div className="font-mono font-bold text-foreground">{formatDkk(tx.grossAmount)}</div>
+                    <span
+                      className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                        tx.status === "refunded"
+                          ? "bg-warning-subtle text-warning-foreground"
+                          : "bg-success-subtle text-success-foreground"
+                      }`}
+                    >
+                      {tx.status}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="text-xs text-foreground-muted py-4">No POS transactions recorded yet.</p>
+          )}
+        </div>
+
+        <div className="rounded-2xl border border-border bg-card p-6 shadow-xs space-y-4">
+          <div className="flex items-center justify-between border-b border-border pb-3">
+            <h3 className="text-base font-bold text-foreground">Catalog Categories</h3>
+            <Link href="/dashboard/categories" className="text-xs font-semibold text-accent hover:underline">
+              Manage Categories →
+            </Link>
+          </div>
+          {catalog && catalog.categoryCounts.length > 0 ? (
+            <div className="grid gap-2.5 sm:grid-cols-2">
+              {catalog.categoryCounts.map((cat) => (
+                <Link
+                  key={cat.id}
+                  href={`/dashboard/products?categoryId=${cat.id}`}
+                  className="flex items-center justify-between rounded-xl border border-border bg-background-subtle px-4 py-3 text-xs hover:border-accent/40 transition-colors"
+                >
+                  <span className="font-semibold text-foreground truncate">{cat.name}</span>
+                  <span className="rounded-lg bg-card border border-border px-2 py-0.5 font-mono font-bold text-foreground-muted">
+                    {cat.count}
+                  </span>
+                </Link>
+              ))}
+            </div>
+          ) : (
+            <p className="text-xs text-foreground-muted py-4">No product categories created yet.</p>
+          )}
+        </div>
+      </div>
+
+      {/* Company & Account Cards */}
+      <div className="grid gap-6 lg:grid-cols-2">
         <div className="rounded-2xl border border-border bg-card p-6 shadow-xs space-y-4">
           <div className="flex items-center justify-between pb-3 border-b border-border">
-            <h3 className="text-base font-bold text-foreground flex items-center gap-2">
-              <svg className="h-5 w-5 text-accent" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
-              </svg>
-              Registered Company Profile
-            </h3>
+            <h3 className="text-base font-bold text-foreground">Registered Company Profile</h3>
             {hasCvr && (
               <span className="font-mono text-xs text-foreground bg-background-subtle border border-border px-2.5 py-1 rounded-lg">
                 CVR {user.cvr}
               </span>
             )}
           </div>
-
           <div>
             <InfoRow label="Company Legal Name" value={user.companyName || (hasCvr ? "N/A" : "Pending Registration")} />
             <InfoRow
@@ -273,67 +386,44 @@ export default function DashboardPage() {
                   : "N/A"
               }
             />
-            <InfoRow label="Postal Code & City" value={user.postCode || user.city ? `${user.postCode || ""} ${user.city || ""}`.trim() : "N/A"} />
-            <InfoRow label="Danish Virk Status" value={hasCvr ? (isCrypto ? "Crypto Whitelist Bypass" : "Normal (Active)") : "Not Linked"} />
+            <InfoRow
+              label="Postal Code & City"
+              value={user.postCode || user.city ? `${user.postCode || ""} ${user.city || ""}`.trim() : "N/A"}
+            />
           </div>
         </div>
 
-        {/* Account Credentials Card */}
         <div className="rounded-2xl border border-border bg-card p-6 shadow-xs space-y-4">
           <div className="flex items-center justify-between pb-3 border-b border-border">
-            <h3 className="text-base font-bold text-foreground flex items-center gap-2">
-              <svg className="h-5 w-5 text-accent" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
-              </svg>
-              Account & Credentials
-            </h3>
-            <span
-              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                user.emailVerified
-                  ? "bg-success-subtle text-success-foreground border border-success/30"
-                  : "bg-warning-subtle text-warning-foreground border border-warning/30"
-              }`}
-            >
-              <span className={`h-1.5 w-1.5 rounded-full ${user.emailVerified ? "bg-success" : "bg-warning"}`} />
+            <h3 className="text-base font-bold text-foreground">Account & Compliance Quick Links</h3>
+            <span className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold bg-success-subtle text-success-foreground border border-success/30">
+              <span className="h-1.5 w-1.5 rounded-full bg-success" />
               {user.emailVerified ? "Verified" : "Pending OTP"}
             </span>
           </div>
-
           <div>
             <InfoRow label="Authorized Contact" value={user.name || "Merchant Admin"} />
             <InfoRow label="Registered Email" value={user.email} mono />
-            <InfoRow label="User Role" value={user.role || "merchant"} />
-            <InfoRow label="Authentication Engine" value="Better Auth + PostgreSQL Drizzle" />
-          </div>
-        </div>
-      </div>
-
-      {/* Feature Capabilities */}
-      <div className="rounded-2xl border border-border bg-card p-6 shadow-xs">
-        <h3 className="text-base font-bold text-foreground mb-4">Enterprise Merchant Capabilities</h3>
-        <div className="grid gap-4 sm:grid-cols-3">
-          <div className="rounded-xl border border-border bg-background-subtle p-5 space-y-2 hover:border-accent/30 transition-colors">
-            <div className="text-2xl">🏛️</div>
-            <div className="font-bold text-sm text-foreground">Official Virk CVR Sync</div>
-            <p className="text-xs text-foreground-muted leading-relaxed">
-              Real-time API sync with Erhvervsstyrelsen registry ensuring 100% active corporate compliance.
-            </p>
-          </div>
-
-          <div className="rounded-xl border border-border bg-background-subtle p-5 space-y-2 hover:border-accent/30 transition-colors">
-            <div className="text-2xl">⚡</div>
-            <div className="font-bold text-sm text-foreground">Instant Crypto Onboarding</div>
-            <p className="text-xs text-foreground-muted leading-relaxed">
-              Approved crypto firms can register with CVR 00000000 bypass under administrative whitelist rules.
-            </p>
-          </div>
-
-          <div className="rounded-xl border border-border bg-background-subtle p-5 space-y-2 hover:border-accent/30 transition-colors">
-            <div className="text-2xl">🛡️</div>
-            <div className="font-bold text-sm text-foreground">One Account Per Company</div>
-            <p className="text-xs text-foreground-muted leading-relaxed">
-              Strict database-enforced unique CVR constraints prevent duplicate business registrations.
-            </p>
+            <div className="pt-3 flex flex-wrap gap-2">
+              <Link
+                href="/dashboard/compliance"
+                className="rounded-xl border border-border bg-background-subtle px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-card-hover"
+              >
+                SAF-T Exports &amp; Journal →
+              </Link>
+              <Link
+                href="/dashboard/staff"
+                className="rounded-xl border border-border bg-background-subtle px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-card-hover"
+              >
+                Staff PIN Accounts →
+              </Link>
+              <Link
+                href="/dashboard/accounting"
+                className="rounded-xl border border-border bg-background-subtle px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-card-hover"
+              >
+                Moms &amp; Revenue Accounts →
+              </Link>
+            </div>
           </div>
         </div>
       </div>

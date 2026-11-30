@@ -8,16 +8,65 @@ import {
   MerchantSignupRequest,
   OtpType,
   MerchantProfileResponse,
+  User,
+  Session,
+  Product,
+  ProductListResponse,
+  ProductListParams,
+  ProductPayload,
+  BulkUpdateOperation,
+  ProductPriceHistoryItem,
+  ProductSyncDeltaResponse,
+  ProductCategory,
+  CategoryProductsResponse,
+  TaxRate,
+  RevenueAccount,
+  RegisterSyncStatus,
+  PosRegister,
+  Branch,
+  PosRole,
+  PosStaffAccount,
+  PosStaffSession,
+  PaymentMethod,
+  CashDrawerShift,
+  PosTransaction,
+  TransactionListResponse,
+  ElectronicJournalEvent,
+  SaftExportRecord,
+  ConfigAuditLog,
+  OutboundSyncItem,
 } from "../types/api";
+import { buildQueryString } from "../utils/format";
 
-export const API_BASE_URL =
+const CONFIGURED_API_URL =
   process.env.NEXT_PUBLIC_API_URL?.replace(/\/+$/, "") || "http://localhost:5000";
+
+export function getApiBaseUrl(): string {
+  if (typeof window === "undefined") {
+    return CONFIGURED_API_URL;
+  }
+  try {
+    const configured = new URL(CONFIGURED_API_URL);
+    const currentHost = window.location.hostname;
+    const isLoopbackConfigured =
+      configured.hostname === "localhost" || configured.hostname === "127.0.0.1";
+    const isBrowserHostDifferent = Boolean(currentHost) && currentHost !== configured.hostname;
+    if (isLoopbackConfigured && isBrowserHostDifferent) {
+      return `${configured.protocol}//${currentHost}:${configured.port || "5000"}`;
+    }
+  } catch {
+    // Keep configured URL
+  }
+  return CONFIGURED_API_URL;
+}
+
+export const API_BASE_URL = CONFIGURED_API_URL;
 
 export class ApiError extends Error {
   statusCode: number;
-  errors?: any[];
+  errors?: unknown[];
 
-  constructor(statusCode: number, message: string, errors?: any[]) {
+  constructor(statusCode: number, message: string, errors?: unknown[]) {
     super(message);
     this.name = "ApiError";
     this.statusCode = statusCode;
@@ -29,7 +78,9 @@ async function request<T>(
   endpoint: string,
   options: RequestInit = {}
 ): Promise<T> {
-  const url = endpoint.startsWith("http") ? endpoint : `${API_BASE_URL}${endpoint}`;
+  const baseUrl = getApiBaseUrl();
+  const url = endpoint.startsWith("http") ? endpoint : `${baseUrl}${endpoint}`;
+  const method = (options.method || "GET").toUpperCase();
 
   const headers: Record<string, string> = {
     Accept: "application/json",
@@ -40,27 +91,59 @@ async function request<T>(
     headers["Content-Type"] = "application/json";
   }
 
-  const response = await fetch(url, {
-    ...options,
-    headers,
-    credentials: "include", // Required for Better Auth session cookies
-  });
+  const executeFetch = () =>
+    fetch(url, {
+      ...options,
+      headers,
+      credentials: "include", // Required for Better Auth session cookies
+    });
 
-  let data: any;
+  let response: Response;
+  try {
+    response = await executeFetch();
+  } catch (err: unknown) {
+    if (method === "GET") {
+      await new Promise((r) => setTimeout(r, 250));
+      try {
+        response = await executeFetch();
+      } catch {
+        throw new ApiError(
+          0,
+          `Unable to reach the StarPay API server at ${baseUrl}. Please verify the backend is running.`
+        );
+      }
+    } else {
+      const detail =
+        err instanceof Error && err.message && err.message !== "Failed to fetch"
+          ? err.message
+          : `Unable to reach the StarPay API server at ${baseUrl}. Please verify the backend is running.`;
+      throw new ApiError(0, detail);
+    }
+  }
+
+  let data: unknown = null;
   const contentType = response.headers.get("content-type") || "";
   if (contentType.includes("application/json")) {
-    data = await response.json();
+    data = await response.json().catch(() => null);
   } else {
-    data = await response.text();
+    data = await response.text().catch(() => "");
   }
 
   if (!response.ok) {
+    const parsed =
+      typeof data === "object" && data !== null
+        ? (data as {
+            message?: string;
+            error?: { message?: string } | string;
+            errors?: unknown[];
+          })
+        : null;
     const errorMessage =
-      data?.message ||
-      data?.error?.message ||
-      (typeof data?.error === "string" ? data.error : null) ||
-      (typeof data === "string" ? data : `Request failed with status ${response.status}`);
-    throw new ApiError(response.status, errorMessage, data?.errors);
+      parsed?.message ||
+      (typeof parsed?.error === "object" && parsed.error !== null ? parsed.error.message : null) ||
+      (typeof parsed?.error === "string" ? parsed.error : null) ||
+      (typeof data === "string" && data ? data : `Request failed with status ${response.status}`);
+    throw new ApiError(response.status, errorMessage, parsed?.errors);
   }
 
   return data as T;
@@ -108,7 +191,7 @@ export const api = {
   // 4. Merchant Registration & Onboarding
   merchant: {
     signup: (data: MerchantSignupRequest) =>
-      request<ApiResponse<{ user: any; message?: string }>>("/api/v1/auth/signup-merchant", {
+      request<ApiResponse<{ user: User; message?: string }>>("/api/v1/auth/signup-merchant", {
         method: "POST",
         body: JSON.stringify(data),
       }),
@@ -121,7 +204,7 @@ export const api = {
       postCode?: string;
       city?: string;
     }) =>
-      request<ApiResponse<{ user: any }>>("/api/v1/auth/complete-google-onboarding", {
+      request<ApiResponse<{ user: User }>>("/api/v1/auth/complete-google-onboarding", {
         method: "POST",
         body: JSON.stringify(data),
       }),
@@ -159,12 +242,12 @@ export const api = {
   // 7. Better Auth Native Endpoints
   auth: {
     signIn: (email: string, password: string) =>
-      request<{ session?: any; user?: any; token?: string }>("/api/auth/sign-in/email", {
+      request<{ session?: Session; user?: User; token?: string }>("/api/auth/sign-in/email", {
         method: "POST",
         body: JSON.stringify({ email, password }),
       }),
     getSession: () =>
-      request<{ session: any; user: any } | null>("/api/auth/get-session"),
+      request<{ session: Session; user: User } | null>("/api/auth/get-session"),
     signOut: () =>
       request<{ success: boolean }>("/api/auth/sign-out", {
         method: "POST",
@@ -176,17 +259,17 @@ export const api = {
         body: JSON.stringify({ provider, callbackURL }),
       }),
     nativeSendOtp: (email: string, type: string) =>
-      request<any>("/api/auth/email-otp/send-verification-otp", {
+      request<unknown>("/api/auth/email-otp/send-verification-otp", {
         method: "POST",
         body: JSON.stringify({ email, type }),
       }),
     nativeVerifyOtp: (email: string, otp: string) =>
-      request<any>("/api/auth/email-otp/verify-email", {
+      request<unknown>("/api/auth/email-otp/verify-email", {
         method: "POST",
         body: JSON.stringify({ email, otp }),
       }),
     nativeResetPasswordOtp: (email: string, otp: string, password: string) =>
-      request<any>("/api/auth/email-otp/reset-password", {
+      request<unknown>("/api/auth/email-otp/reset-password", {
         method: "POST",
         body: JSON.stringify({ email, otp, password }),
       }),
@@ -195,6 +278,407 @@ export const api = {
       request<ApiResponse<{ alreadyRegistered: boolean; companyName: string | null }>>(
         `/api/v1/auth/check-cvr?cvr=${encodeURIComponent(cvr)}`
       ),
+  },
+
+  // 8. Quick Catalog & Products
+  products: {
+    list: (params: ProductListParams = {}) =>
+      request<ApiResponse<ProductListResponse>>(
+        `/api/v1/products${buildQueryString(params as Record<string, string | number | boolean | undefined | null>)}`
+      ),
+    get: (id: string) => request<ApiResponse<Product>>(`/api/v1/products/${id}`),
+    priceHistory: (id: string) =>
+      request<ApiResponse<ProductPriceHistoryItem[]>>(`/api/v1/products/${id}/price-history`),
+    create: (data: ProductPayload) =>
+      request<ApiResponse<Product>>("/api/v1/products", {
+        method: "POST",
+        body: JSON.stringify(data),
+      }),
+    update: (id: string, data: Partial<ProductPayload>) =>
+      request<ApiResponse<Product>>(`/api/v1/products/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify(data),
+      }),
+    bulkUpdate: (productIds: string[], operation: BulkUpdateOperation) =>
+      request<ApiResponse<{ updatedCount: number; updatedIds: string[] }>>("/api/v1/products/bulk-update", {
+        method: "POST",
+        body: JSON.stringify({ productIds, operation }),
+      }),
+    undo: () =>
+      request<ApiResponse<{ revertedLogId: number; revertedAction: string; affectedIds: string[] }>>(
+        "/api/v1/products/undo",
+        { method: "POST", body: JSON.stringify({}) }
+      ),
+    remove: (id: string, hard = false) =>
+      request<ApiResponse<{ deleted: boolean; hard: boolean; id: string }>>(
+        `/api/v1/products/${id}?hard=${hard ? "true" : "false"}`,
+        { method: "DELETE" }
+      ),
+    syncDelta: (sinceVersion = 0, limit = 200) =>
+      request<ApiResponse<ProductSyncDeltaResponse>>(
+        `/api/v1/products/sync${buildQueryString({ sinceVersion, limit })}`
+      ),
+    seedDemo: () =>
+      request<ApiResponse<Record<string, unknown>>>("/api/v1/products/seed-demo", {
+        method: "POST",
+        body: JSON.stringify({}),
+      }),
+  },
+
+  // 9. Categories & Multi-Product Batching
+  categories: {
+    list: (params: { includeProducts?: boolean; includeInactive?: boolean } = {}) =>
+      request<ApiResponse<ProductCategory[]>>(
+        `/api/v1/categories${buildQueryString(params as Record<string, string | number | boolean | undefined | null>)}`
+      ),
+    create: (data: {
+      branchId?: string | null;
+      categoryCode?: string | null;
+      name: string;
+      icon?: string;
+      sequence?: number;
+      isActive?: boolean;
+    }) =>
+      request<ApiResponse<ProductCategory>>("/api/v1/categories", {
+        method: "POST",
+        body: JSON.stringify(data),
+      }),
+    update: (
+      id: string,
+      data: Partial<{
+        branchId: string | null;
+        categoryCode: string | null;
+        name: string;
+        icon: string | null;
+        sequence: number;
+        isActive: boolean;
+      }>
+    ) =>
+      request<ApiResponse<ProductCategory>>(`/api/v1/categories/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify(data),
+      }),
+    remove: (id: string) =>
+      request<ApiResponse<{ deleted: boolean; id: string }>>(`/api/v1/categories/${id}`, {
+        method: "DELETE",
+      }),
+    listProducts: (categoryId: string, includeInactive = false) =>
+      request<ApiResponse<CategoryProductsResponse>>(
+        `/api/v1/categories/${categoryId}/products?includeInactive=${includeInactive ? "true" : "false"}`
+      ),
+    batchCreateProducts: (categoryId: string, products: Omit<ProductPayload, "categoryId">[]) =>
+      request<ApiResponse<Product[]>>(`/api/v1/categories/${categoryId}/products`, {
+        method: "POST",
+        body: JSON.stringify({ products }),
+      }),
+  },
+
+  // 10. Taxes (Moms) & Revenue Accounts
+  taxes: {
+    list: () => request<ApiResponse<TaxRate[]>>("/api/v1/taxes"),
+    create: (data: {
+      name: string;
+      code?: string;
+      rate: number | string;
+      validFrom?: string | null;
+      validTo?: string | null;
+      isDefault?: boolean;
+      isActive?: boolean;
+    }) =>
+      request<ApiResponse<TaxRate>>("/api/v1/taxes", {
+        method: "POST",
+        body: JSON.stringify(data),
+      }),
+    update: (
+      id: string,
+      data: Partial<{
+        name: string;
+        code: string | null;
+        rate: number | string;
+        validFrom: string | null;
+        validTo: string | null;
+        isDefault: boolean;
+        isActive: boolean;
+      }>
+    ) =>
+      request<ApiResponse<TaxRate>>(`/api/v1/taxes/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify(data),
+      }),
+    remove: (id: string) =>
+      request<ApiResponse<{ deleted: boolean; id: string }>>(`/api/v1/taxes/${id}`, {
+        method: "DELETE",
+      }),
+  },
+
+  revenueAccounts: {
+    list: () => request<ApiResponse<RevenueAccount[]>>("/api/v1/revenue-accounts"),
+    create: (data: { code: string; name: string; isDefault?: boolean; isActive?: boolean }) =>
+      request<ApiResponse<RevenueAccount>>("/api/v1/revenue-accounts", {
+        method: "POST",
+        body: JSON.stringify(data),
+      }),
+    update: (
+      id: string,
+      data: Partial<{ code: string; name: string; isDefault: boolean; isActive: boolean }>
+    ) =>
+      request<ApiResponse<RevenueAccount>>(`/api/v1/revenue-accounts/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify(data),
+      }),
+    remove: (id: string) =>
+      request<ApiResponse<{ deleted: boolean; id: string }>>(`/api/v1/revenue-accounts/${id}`, {
+        method: "DELETE",
+      }),
+  },
+
+  // 11. POS Registers & Sync Health
+  registers: {
+    syncStatus: () => request<ApiResponse<RegisterSyncStatus>>("/api/v1/registers/sync-status"),
+    heartbeat: (data: {
+      branchId?: string | null;
+      terminalId: string;
+      name?: string;
+      serialNumber?: string | null;
+      model?: string | null;
+      saftVersion?: string;
+      status?: "online" | "offline" | "syncing";
+      lastSyncedVersion?: number;
+      pendingQueueCount?: number;
+    }) =>
+      request<ApiResponse<PosRegister>>("/api/v1/registers/heartbeat", {
+        method: "POST",
+        body: JSON.stringify(data),
+      }),
+  },
+
+  // 12. Branches
+  branches: {
+    list: () => request<ApiResponse<Branch[]>>("/api/v1/branches"),
+    create: (data: {
+      name: string;
+      addressStreet?: string;
+      addressPostal?: string;
+      addressCity?: string;
+      phone?: string;
+      timeZone?: string;
+      active?: boolean;
+    }) =>
+      request<ApiResponse<Branch>>("/api/v1/branches", {
+        method: "POST",
+        body: JSON.stringify(data),
+      }),
+    update: (
+      id: string,
+      data: Partial<{
+        name: string;
+        addressStreet: string | null;
+        addressPostal: string | null;
+        addressCity: string | null;
+        phone: string | null;
+        timeZone: string;
+        active: boolean;
+      }>
+    ) =>
+      request<ApiResponse<Branch>>(`/api/v1/branches/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify(data),
+      }),
+    remove: (id: string) =>
+      request<ApiResponse<{ deleted: boolean; id: string }>>(`/api/v1/branches/${id}`, {
+        method: "DELETE",
+      }),
+  },
+
+  // 13. POS Roles, Staff Accounts & Sessions
+  staff: {
+    listRoles: () => request<ApiResponse<PosRole[]>>("/api/v1/staff/roles"),
+    createRole: (data: { name: string; permissionsBlob?: string }) =>
+      request<ApiResponse<PosRole>>("/api/v1/staff/roles", {
+        method: "POST",
+        body: JSON.stringify(data),
+      }),
+    updateRole: (id: string, data: Partial<{ name: string; permissionsBlob: string }>) =>
+      request<ApiResponse<PosRole>>(`/api/v1/staff/roles/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify(data),
+      }),
+    list: () => request<ApiResponse<PosStaffAccount[]>>("/api/v1/staff"),
+    create: (data: {
+      branchId?: string | null;
+      roleId?: string | null;
+      username: string;
+      password: string;
+      active?: boolean;
+    }) =>
+      request<ApiResponse<PosStaffAccount>>("/api/v1/staff", {
+        method: "POST",
+        body: JSON.stringify(data),
+      }),
+    update: (
+      id: string,
+      data: Partial<{
+        branchId: string | null;
+        roleId: string | null;
+        username: string;
+        password: string;
+        active: boolean;
+      }>
+    ) =>
+      request<ApiResponse<PosStaffAccount>>(`/api/v1/staff/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify(data),
+      }),
+    loginSession: (data: { username: string; password: string; deviceId?: string | null }) =>
+      request<ApiResponse<{ session: PosStaffSession; staff: PosStaffAccount }>>(
+        "/api/v1/staff/sessions/login",
+        { method: "POST", body: JSON.stringify(data) }
+      ),
+    logoutSession: (sessionId: string) =>
+      request<ApiResponse<PosStaffSession>>("/api/v1/staff/sessions/logout", {
+        method: "POST",
+        body: JSON.stringify({ sessionId }),
+      }),
+  },
+
+  // 14. Payment Methods & Cash Drawer Shifts
+  paymentMethods: {
+    list: () => request<ApiResponse<PaymentMethod[]>>("/api/v1/payment-methods"),
+    create: (data: { code: string; description: string; isDigital?: boolean; isActive?: boolean }) =>
+      request<ApiResponse<PaymentMethod>>("/api/v1/payment-methods", {
+        method: "POST",
+        body: JSON.stringify(data),
+      }),
+    update: (
+      id: string,
+      data: Partial<{ code: string; description: string; isDigital: boolean; isActive: boolean }>
+    ) =>
+      request<ApiResponse<PaymentMethod>>(`/api/v1/payment-methods/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify(data),
+      }),
+  },
+
+  shifts: {
+    list: () => request<ApiResponse<CashDrawerShift[]>>("/api/v1/shifts"),
+    open: (data: {
+      branchId?: string | null;
+      staffUserId?: string | null;
+      deviceId?: string | null;
+      openingFloat?: number | string;
+    }) =>
+      request<ApiResponse<CashDrawerShift>>("/api/v1/shifts/open", {
+        method: "POST",
+        body: JSON.stringify(data),
+      }),
+    close: (shiftId: string, closingCashCounted: number | string) =>
+      request<ApiResponse<CashDrawerShift>>(`/api/v1/shifts/${shiftId}/close`, {
+        method: "POST",
+        body: JSON.stringify({ closingCashCounted }),
+      }),
+  },
+
+  // 15. POS Transactions & Refunds
+  transactions: {
+    list: (
+      params: {
+        branchId?: string;
+        status?: "completed" | "refunded" | "voided";
+        isTraining?: "true" | "false";
+        from?: string;
+        to?: string;
+        page?: number;
+        limit?: number;
+      } = {}
+    ) =>
+      request<ApiResponse<TransactionListResponse>>(
+        `/api/v1/transactions${buildQueryString(params as Record<string, string | number | boolean | undefined | null>)}`
+      ),
+    get: (id: string) => request<ApiResponse<PosTransaction>>(`/api/v1/transactions/${id}`),
+    create: (data: {
+      branchId?: string | null;
+      deviceId?: string | null;
+      staffUserId?: string | null;
+      shiftId?: string | null;
+      staffSessionId?: string | null;
+      customerReference?: string | null;
+      isTraining?: boolean;
+      lines: {
+        productId?: string | null;
+        productCode?: string;
+        productName?: string;
+        quantity: number;
+        unitPrice?: number | string;
+        isTaxInclusive?: boolean;
+        vatRate?: number | string;
+        discount?: number | string;
+      }[];
+      payments: {
+        paymentMethodId?: string | null;
+        paymentMethodCode?: string;
+        amount: number | string;
+        currency?: string;
+        externalReference?: string | null;
+      }[];
+    }) =>
+      request<ApiResponse<PosTransaction>>("/api/v1/transactions", {
+        method: "POST",
+        body: JSON.stringify(data),
+      }),
+    refund: (
+      id: string,
+      data: {
+        branchId?: string | null;
+        deviceId?: string | null;
+        staffUserId?: string | null;
+        shiftId?: string | null;
+        staffSessionId?: string | null;
+        reason?: string;
+      } = {}
+    ) =>
+      request<ApiResponse<PosTransaction>>(`/api/v1/transactions/${id}/refund`, {
+        method: "POST",
+        body: JSON.stringify(data),
+      }),
+  },
+
+  // 16. SAF-T Compliance, Electronic Journal, Audit Logs & Outbound Sync
+  compliance: {
+    journal: (
+      params: {
+        branchId?: string;
+        deviceId?: string;
+        eventType?: string;
+        page?: number;
+        limit?: number;
+      } = {}
+    ) =>
+      request<ApiResponse<ElectronicJournalEvent[]>>(
+        `/api/v1/compliance/journal${buildQueryString(params as Record<string, string | number | boolean | undefined | null>)}`
+      ),
+    listSaftExports: () =>
+      request<ApiResponse<SaftExportRecord[]>>("/api/v1/compliance/saft-exports"),
+    generateSaftExport: (data: {
+      branchId?: string | null;
+      deviceId?: string | null;
+      exportType?: "PERIODIC" | "ANNUAL" | "AUDIT";
+      periodStart: string;
+      periodEnd: string;
+    }) =>
+      request<ApiResponse<SaftExportRecord>>("/api/v1/compliance/saft-exports", {
+        method: "POST",
+        body: JSON.stringify(data),
+      }),
+    auditLogs: () => request<ApiResponse<ConfigAuditLog[]>>("/api/v1/compliance/audit-logs"),
+    outboundSync: (params: { status?: "pending" | "sent" | "failed"; limit?: number } = {}) =>
+      request<ApiResponse<OutboundSyncItem[]>>(
+        `/api/v1/sync/outbound${buildQueryString(params as Record<string, string | number | boolean | undefined | null>)}`
+      ),
+    ackOutboundSync: (syncIds: number[]) =>
+      request<ApiResponse<{ acknowledgedCount: number; ids: number[] }>>("/api/v1/sync/outbound/ack", {
+        method: "POST",
+        body: JSON.stringify({ syncIds }),
+      }),
   },
 };
 
