@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { createContext, useContext, useEffect, useSyncExternalStore } from "react";
 
 type Theme = "light" | "dark";
 
@@ -12,6 +12,8 @@ interface ThemeContextType {
 
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
+const listeners = new Set<() => void>();
+
 function applyThemeClass(t: Theme) {
   if (typeof document === "undefined") return;
   const root = document.documentElement;
@@ -22,7 +24,7 @@ function applyThemeClass(t: Theme) {
   }
 }
 
-function readInitialTheme(): Theme {
+function readThemeSnapshot(): Theme {
   if (typeof window === "undefined") return "light";
   try {
     const saved = localStorage.getItem("starpay-theme");
@@ -33,26 +35,54 @@ function readInitialTheme(): Theme {
   }
 }
 
+function subscribeTheme(callback: () => void) {
+  listeners.add(callback);
+
+  const onStorage = (e: StorageEvent) => {
+    if (e.key === "starpay-theme") callback();
+  };
+  const media =
+    typeof window !== "undefined" ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+  const onMediaChange = () => callback();
+
+  if (typeof window !== "undefined") {
+    window.addEventListener("storage", onStorage);
+  }
+  media?.addEventListener?.("change", onMediaChange);
+
+  return () => {
+    listeners.delete(callback);
+    if (typeof window !== "undefined") {
+      window.removeEventListener("storage", onStorage);
+    }
+    media?.removeEventListener?.("change", onMediaChange);
+  };
+}
+
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const [theme, setThemeState] = useState<Theme>(readInitialTheme);
+  // Always returns "light" on SSR and initial hydration pass, then syncs to client preference cleanly.
+  const theme = useSyncExternalStore<Theme>(
+    subscribeTheme,
+    readThemeSnapshot,
+    () => "light"
+  );
 
   useEffect(() => {
     applyThemeClass(theme);
   }, [theme]);
 
   const setTheme = (newTheme: Theme) => {
-    setThemeState(newTheme);
     try {
       localStorage.setItem("starpay-theme", newTheme);
     } catch {
       // ignore storage failures
     }
     applyThemeClass(newTheme);
+    listeners.forEach((listener) => listener());
   };
 
   const toggleTheme = () => {
-    const next = theme === "dark" ? "light" : "dark";
-    setTheme(next);
+    setTheme(theme === "dark" ? "light" : "dark");
   };
 
   return (

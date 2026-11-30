@@ -6,11 +6,13 @@ import { formatDkk, getErrorMessage, parseMoneyInput } from "@/utils/format";
 import ToastBanner, { type ToastMessage } from "@/components/ui/ToastBanner";
 import ModalDrawer from "@/components/ui/ModalDrawer";
 import ProductFormDrawer from "@/components/catalog/ProductFormDrawer";
+import ProductImportModal from "@/components/catalog/ProductImportModal";
 import type {
   Branch,
   BulkUpdateOperation,
   Product,
   ProductCategory,
+  ProductImportResponse,
   ProductListResponse,
   ProductPayload,
   ProductSyncDeltaResponse,
@@ -53,8 +55,11 @@ export default function ProductsCatalogPage() {
   const [bulkBool, setBulkBool] = useState(true);
   const [bulkBusy, setBulkBusy] = useState(false);
 
-  // Drawer & Delta Sync Modal
+  // Drawer, Import Modal, Export Menu & Delta Sync Modal
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [importModalOpen, setImportModalOpen] = useState(false);
+  const [exportMenuOpen, setExportMenuOpen] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [syncModalOpen, setSyncModalOpen] = useState(false);
   const [sinceVersion, setSinceVersion] = useState("0");
@@ -256,6 +261,38 @@ export default function ProductsCatalogPage() {
       await Promise.all([loadProducts(), loadMeta()]);
     } catch (err: unknown) {
       setToast({ type: "error", message: getErrorMessage(err, "Demo seed failed.") });
+    }
+  };
+
+  const handleExport = async (
+    format: "csv" | "xlsx",
+    scope: "filtered" | "all" | "selected",
+    delimiter: "comma" | "semicolon" = "comma"
+  ) => {
+    setExportMenuOpen(false);
+    setExporting(true);
+    try {
+      await api.products.exportFile({
+        format,
+        delimiter,
+        scope,
+        ids: scope === "selected" ? selectedIds : undefined,
+        q: q.trim() || undefined,
+        categoryId: categoryId || undefined,
+        starredOnly: starredOnly || undefined,
+        lowMarginOnly: lowMarginOnly || undefined,
+        includeInactive: includeInactive || undefined,
+        sortBy,
+        sortDir,
+      });
+      setToast({
+        type: "success",
+        message: `Exported ${scope === "selected" ? `${selectedIds.length} selected` : scope === "all" ? "full catalog" : "filtered"} products as .${format}.`,
+      });
+    } catch (err: unknown) {
+      setToast({ type: "error", message: getErrorMessage(err, "Product export failed.") });
+    } finally {
+      setExporting(false);
     }
   };
 
@@ -525,6 +562,79 @@ export default function ProductsCatalogPage() {
             </button>
             <button
               type="button"
+              onClick={() => setImportModalOpen(true)}
+              className="rounded-xl border border-border bg-background px-3.5 py-2 text-xs font-semibold text-foreground hover:bg-card-hover transition-colors"
+            >
+              ↑ Import CSV / Excel
+            </button>
+            <div className="relative">
+              <button
+                type="button"
+                disabled={exporting}
+                onClick={() => setExportMenuOpen((prev) => !prev)}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") setExportMenuOpen(false);
+                }}
+                className="rounded-xl border border-border bg-background px-3.5 py-2 text-xs font-semibold text-foreground hover:bg-card-hover transition-colors disabled:opacity-50"
+              >
+                {exporting ? "Exporting..." : "↓ Export ▾"}
+              </button>
+              {exportMenuOpen && (
+                <>
+                  <div
+                    className="fixed inset-0 z-20"
+                    onClick={() => setExportMenuOpen(false)}
+                    aria-hidden="true"
+                  />
+                  <div className="absolute right-0 z-30 mt-1.5 w-56 rounded-xl border border-border bg-card p-1.5 shadow-xl text-xs">
+                    <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-foreground-muted">
+                      Filtered View
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void handleExport("xlsx", "filtered")}
+                      className="w-full rounded-lg px-2.5 py-1.5 text-left font-medium text-foreground hover:bg-card-hover"
+                    >
+                      Excel (.xlsx) — Filtered
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleExport("csv", "filtered", "comma")}
+                      className="w-full rounded-lg px-2.5 py-1.5 text-left font-medium text-foreground hover:bg-card-hover"
+                    >
+                      CSV (.csv, comma) — Filtered
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleExport("csv", "filtered", "semicolon")}
+                      className="w-full rounded-lg px-2.5 py-1.5 text-left font-medium text-foreground hover:bg-card-hover"
+                    >
+                      CSV (.csv, Danish ;) — Filtered
+                    </button>
+                    <div className="my-1 border-t border-border" />
+                    <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-foreground-muted">
+                      Full Catalog
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void handleExport("xlsx", "all")}
+                      className="w-full rounded-lg px-2.5 py-1.5 text-left font-medium text-foreground hover:bg-card-hover"
+                    >
+                      Excel (.xlsx) — All Products
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleExport("csv", "all", "comma")}
+                      className="w-full rounded-lg px-2.5 py-1.5 text-left font-medium text-foreground hover:bg-card-hover"
+                    >
+                      CSV (.csv) — All Products
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+            <button
+              type="button"
               onClick={() => {
                 setEditingProduct(null);
                 setDrawerOpen(true);
@@ -641,6 +751,22 @@ export default function ProductsCatalogPage() {
                 className="rounded-lg bg-accent px-3 py-1.5 text-xs font-bold text-white hover:bg-accent/90 disabled:opacity-50"
               >
                 {bulkBusy ? "Applying..." : "Apply Bulk"}
+              </button>
+              <button
+                type="button"
+                disabled={exporting}
+                onClick={() => void handleExport("xlsx", "selected")}
+                className="rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-card-hover disabled:opacity-50"
+              >
+                ↓ Export (.xlsx)
+              </button>
+              <button
+                type="button"
+                disabled={exporting}
+                onClick={() => void handleExport("csv", "selected")}
+                className="rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-card-hover disabled:opacity-50"
+              >
+                ↓ Export (.csv)
               </button>
             </div>
           </form>
@@ -979,6 +1105,26 @@ export default function ProductsCatalogPage() {
           });
           loadProducts();
           loadMeta();
+        }}
+      />
+
+      {/* Import CSV / Excel Modal */}
+      <ProductImportModal
+        open={importModalOpen}
+        onClose={() => setImportModalOpen(false)}
+        categories={categories}
+        onImported={(res: ProductImportResponse) => {
+          const created = res.summary.createdCount ?? 0;
+          const updated = res.summary.updatedCount ?? 0;
+          const skipped = res.summary.skippedCount ?? 0;
+          const errs = res.summary.errorCount ?? 0;
+          setToast({
+            type: errs > 0 ? "info" : "success",
+            message: `Imported "${res.fileName}": ${created} created, ${updated} updated, ${skipped} skipped${errs ? `, ${errs} failed` : ""}.`,
+            actionLabel: created + updated > 0 ? "Undo Import" : undefined,
+            onAction: created + updated > 0 ? handleUndo : undefined,
+          });
+          void Promise.all([loadProducts(), loadMeta()]);
         }}
       />
 

@@ -9,12 +9,15 @@ import ThemeToggle from "@/components/ThemeToggle";
 interface SidebarProps {
   isOpen?: boolean;
   onClose?: () => void;
+  isCollapsed?: boolean;
+  onToggleCollapse?: () => void;
 }
 
 interface NavItem {
   label: string;
   href: string;
   icon: React.ReactNode;
+  adminOnly?: boolean;
 }
 
 interface NavGroup {
@@ -120,6 +123,7 @@ const navGroups: NavGroup[] = [
       {
         label: "Crypto Whitelist",
         href: "/admin/whitelist",
+        adminOnly: true,
         icon: (
           <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.75}>
             <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
@@ -140,7 +144,12 @@ const navGroups: NavGroup[] = [
   },
 ];
 
-export default function Sidebar({ isOpen = false, onClose }: SidebarProps) {
+export default function Sidebar({
+  isOpen = false,
+  onClose,
+  isCollapsed = false,
+  onToggleCollapse,
+}: SidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
   const { user, signOut } = useAuth();
@@ -155,6 +164,7 @@ export default function Sidebar({ isOpen = false, onClose }: SidebarProps) {
 
   const isCrypto = user?.cvr === "00000000";
   const hasCvr = Boolean(user?.cvr);
+  const statusLabel = !hasCvr ? "Pending CVR" : isCrypto ? "Crypto Merchant" : "Virk Verified";
 
   return (
     <>
@@ -169,44 +179,93 @@ export default function Sidebar({ isOpen = false, onClose }: SidebarProps) {
 
       {/* Main Sidebar Container */}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 flex w-64 flex-col border-r border-border bg-card transition-transform duration-200 ease-in-out ${
+        className={`fixed inset-y-0 left-0 z-50 flex flex-col border-r border-border bg-card transition-all duration-200 ease-in-out ${
           isOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
-        }`}
+        } ${isCollapsed ? "w-64 lg:w-20" : "w-64"}`}
       >
         {/* Brand Header */}
-        <div className="flex h-16 shrink-0 items-center justify-between border-b border-border px-5">
-          <Link href="/dashboard" className="flex items-center gap-3 group" onClick={onClose}>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-accent text-white font-bold text-sm shadow-sm transition-transform group-hover:scale-105">
+        <div
+          className={`flex h-16 shrink-0 items-center justify-between border-b border-border ${
+            isCollapsed ? "px-5 lg:px-2.5 lg:gap-1" : "px-5"
+          }`}
+        >
+          <Link
+            href="/dashboard"
+            title="StarPay Merchant Portal"
+            className="flex items-center gap-3 group min-w-0"
+            onClick={onClose}
+          >
+            <div
+              className={`flex shrink-0 items-center justify-center rounded-xl bg-accent text-white font-bold text-sm shadow-sm transition-transform group-hover:scale-105 ${
+                isCollapsed ? "h-9 w-9 lg:h-8 lg:w-8" : "h-9 w-9"
+              }`}
+            >
               ★
             </div>
-            <div>
+            <div className={isCollapsed ? "min-w-0 lg:hidden" : "min-w-0"}>
               <div className="text-base font-extrabold tracking-tight text-foreground">StarPay</div>
-              <div className="text-[10px] font-semibold text-foreground-muted tracking-wider uppercase">
+              <div className="text-[10px] font-semibold text-foreground-muted tracking-wider uppercase truncate">
                 Merchant Portal
               </div>
             </div>
           </Link>
 
-          {/* Mobile close button */}
-          <button
-            onClick={onClose}
-            className="rounded-lg p-1.5 text-foreground-muted hover:bg-card-hover hover:text-foreground lg:hidden"
-            aria-label="Close menu"
-          >
-            <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-            </svg>
-          </button>
+          <div className="flex items-center gap-1 shrink-0">
+            {onToggleCollapse && (
+              <button
+                type="button"
+                onClick={onToggleCollapse}
+                title={isCollapsed ? "Show sidebar text" : "Hide sidebar text"}
+                aria-label={isCollapsed ? "Show sidebar text" : "Hide sidebar text"}
+                className={`hidden lg:inline-flex items-center justify-center rounded-lg text-foreground-muted hover:bg-card-hover hover:text-foreground transition-colors ${
+                  isCollapsed ? "h-7 w-7" : "h-8 w-8"
+                }`}
+              >
+                {isCollapsed ? (
+                  <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.85}>
+                    <rect x="3" y="3" width="18" height="18" rx="3" />
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M9 3v18M13 9l3 3-3 3" />
+                  </svg>
+                ) : (
+                  <svg className="h-4.5 w-4.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.85}>
+                    <rect x="3" y="3" width="18" height="18" rx="3" />
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M9 3v18M15 9l-3 3 3 3" />
+                  </svg>
+                )}
+              </button>
+            )}
+
+            {/* Mobile close button */}
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-lg p-1.5 text-foreground-muted hover:bg-card-hover hover:text-foreground lg:hidden"
+              aria-label="Close menu"
+            >
+              <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
         </div>
 
         {/* Navigation Items */}
         <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
-          {navGroups.map((group) => (
+          {navGroups.map((group, groupIdx) => (
             <div key={group.title} className="space-y-1">
-              <p className="mb-1.5 px-3 text-[10px] font-bold uppercase tracking-widest text-foreground-subtle">
+              <p
+                className={`mb-1.5 px-3 text-[10px] font-bold uppercase tracking-widest text-foreground-subtle ${
+                  isCollapsed ? "lg:hidden" : ""
+                }`}
+              >
                 {group.title}
               </p>
-              {group.items.map((item) => {
+              {isCollapsed && groupIdx > 0 && (
+                <div className="hidden lg:block mx-2 mb-2 h-px bg-border" />
+              )}
+              {group.items
+                .filter((item) => !item.adminOnly || user?.role === "admin")
+                .map((item) => {
                 const isActive =
                   item.href === "/dashboard"
                     ? pathname === "/dashboard"
@@ -217,7 +276,10 @@ export default function Sidebar({ isOpen = false, onClose }: SidebarProps) {
                     key={item.href}
                     href={item.href}
                     onClick={onClose}
-                    className={`group flex items-center gap-3 rounded-xl px-3.5 py-2 text-sm font-semibold transition-all ${
+                    title={isCollapsed ? item.label : undefined}
+                    className={`group flex items-center rounded-xl py-2 text-sm font-semibold transition-all ${
+                      isCollapsed ? "gap-3 px-3.5 lg:justify-center lg:px-2" : "gap-3 px-3.5"
+                    } ${
                       isActive
                         ? "bg-accent text-white shadow-xs"
                         : "text-foreground-muted hover:bg-card-hover hover:text-foreground"
@@ -230,7 +292,7 @@ export default function Sidebar({ isOpen = false, onClose }: SidebarProps) {
                     >
                       {item.icon}
                     </span>
-                    <span className="truncate">{item.label}</span>
+                    <span className={isCollapsed ? "truncate lg:hidden" : "truncate"}>{item.label}</span>
                   </Link>
                 );
               })}
@@ -241,19 +303,36 @@ export default function Sidebar({ isOpen = false, onClose }: SidebarProps) {
         {/* Bottom User & Preferences */}
         <div className="shrink-0 border-t border-border p-3 space-y-3">
           {/* Theme Mode Toggle Row */}
-          <div className="flex items-center justify-between px-3 py-1">
-            <span className="text-xs font-medium text-foreground-muted">Interface Theme</span>
+          <div
+            className={`flex items-center px-3 py-1 ${
+              isCollapsed ? "justify-between lg:justify-center lg:px-0" : "justify-between"
+            }`}
+          >
+            <span
+              className={`text-xs font-medium text-foreground-muted ${
+                isCollapsed ? "lg:hidden" : ""
+              }`}
+            >
+              Interface Theme
+            </span>
             <ThemeToggle />
           </div>
 
           {/* User Profile Card */}
           {user && (
-            <div className="flex items-center gap-3 rounded-xl bg-background-subtle border border-border p-3">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent text-white text-xs font-bold uppercase shadow-xs">
+            <div
+              className={`flex items-center rounded-xl bg-background-subtle border border-border p-3 ${
+                isCollapsed ? "gap-3 lg:flex-col lg:gap-2 lg:p-2" : "gap-3"
+              }`}
+            >
+              <div
+                title={`${user.name || "Merchant"} • ${statusLabel}`}
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent text-white text-xs font-bold uppercase shadow-xs"
+              >
                 {(user.name || user.email || "M")[0]}
               </div>
 
-              <div className="min-w-0 flex-1">
+              <div className={`min-w-0 flex-1 ${isCollapsed ? "lg:hidden" : ""}`}>
                 <div className="truncate text-xs font-bold text-foreground">
                   {user.name || "Merchant"}
                 </div>
@@ -272,12 +351,13 @@ export default function Sidebar({ isOpen = false, onClose }: SidebarProps) {
                         !hasCvr ? "bg-warning" : isCrypto ? "bg-warning" : "bg-success"
                       }`}
                     />
-                    {!hasCvr ? "Pending CVR" : isCrypto ? "Crypto Merchant" : "Virk Verified"}
+                    {statusLabel}
                   </span>
                 </div>
               </div>
 
               <button
+                type="button"
                 onClick={handleSignOut}
                 title="Sign out of portal"
                 className="shrink-0 rounded-lg p-1.5 text-foreground-muted hover:text-error hover:bg-error-subtle transition-colors"

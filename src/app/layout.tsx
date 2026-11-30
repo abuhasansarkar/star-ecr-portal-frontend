@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Script from "next/script";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { AuthProvider } from "../context/AuthContext";
@@ -31,24 +32,10 @@ export default function RootLayout({
       suppressHydrationWarning
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <head>
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `
-              try {
-                const saved = localStorage.getItem('starpay-theme');
-                const isDark = saved === 'dark' || (!saved && window.matchMedia('(prefers-color-scheme: dark)').matches);
-                if (isDark) {
-                  document.documentElement.classList.add('dark');
-                } else {
-                  document.documentElement.classList.remove('dark');
-                }
-              } catch (_) {}
-            `,
-          }}
-        />
-      </head>
       <body suppressHydrationWarning className="min-h-full flex flex-col bg-background text-foreground antialiased selection:bg-accent selection:text-white">
+        <Script id="starpay-theme-init" strategy="beforeInteractive">
+          {`try { const saved = localStorage.getItem('starpay-theme'); const isDark = saved === 'dark' || (!saved && window.matchMedia('(prefers-color-scheme: dark)').matches); document.documentElement.classList.toggle('dark', isDark); } catch (_) {}`}
+        </Script>
         <ThemeProvider>
           <AuthProvider>
             {/* Navbar is hidden on /dashboard and /admin routes — those have their own sidebar */}

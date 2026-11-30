@@ -1,4 +1,4 @@
-export interface ApiResponse<T = any> {
+export interface ApiResponse<T = unknown> {
   statusCode: number;
   data: T;
   message: string;
@@ -8,7 +8,7 @@ export interface ApiResponse<T = any> {
 export interface ApiErrorResponse {
   statusCode: number;
   message: string;
-  errors?: any[];
+  errors?: unknown[];
   success: boolean;
 }
 
@@ -59,6 +59,8 @@ export interface MerchantSignupRequest {
   addressNumber?: string;
   postCode?: string;
   city?: string;
+  mobileNo?: string;
+  countryCode?: string;
 }
 
 export type OtpType = 'sign-in' | 'email-verification' | 'forget-password' | 'change-email';
@@ -91,6 +93,8 @@ export interface User {
   addressNumber?: string | null;
   postCode?: string | null;
   city?: string | null;
+  mobileNo?: string | null;
+  countryCode?: string | null;
   role?: string | null;
   createdAt?: string;
   updatedAt?: string;
@@ -286,6 +290,46 @@ export interface ProductSyncDeltaResponse {
   sinceVersion: number;
   latestVersion: number;
   hasMore: boolean;
+}
+
+export type ProductImportDuplicateMode = "skip" | "upsert" | "fail";
+export type ProductImportErrorMode = "skip_invalid" | "all_or_nothing";
+
+export interface ProductImportRowPreview {
+  rowNumber: number;
+  action: "create" | "update" | "skip" | "error";
+  barcode: string;
+  name: string;
+  category: string;
+  salePrice: number | null;
+  purchasePrice: number | null;
+  taxRate: number;
+  errors: string[];
+}
+
+export interface ProductImportResponse {
+  dryRun: boolean;
+  fileName: string;
+  summary: {
+    totalRows: number;
+    toCreate?: number;
+    toUpdate?: number;
+    toSkip?: number;
+    createdCount?: number;
+    updatedCount?: number;
+    skippedCount?: number;
+    errorCount: number;
+    categoriesToCreate?: string[];
+    categoriesCreated?: string[];
+  };
+  rows: ProductImportRowPreview[];
+}
+
+export interface ProductExportParams extends Omit<ProductListParams, "page" | "limit"> {
+  format?: "csv" | "xlsx";
+  delimiter?: "comma" | "semicolon";
+  scope?: "filtered" | "all" | "selected";
+  ids?: string[];
 }
 
 // ==========================================

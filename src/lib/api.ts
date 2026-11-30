@@ -17,6 +17,10 @@ import {
   BulkUpdateOperation,
   ProductPriceHistoryItem,
   ProductSyncDeltaResponse,
+  ProductImportDuplicateMode,
+  ProductImportErrorMode,
+  ProductImportResponse,
+  ProductExportParams,
   ProductCategory,
   CategoryProductsResponse,
   TaxRate,
@@ -147,6 +151,34 @@ async function request<T>(
   }
 
   return data as T;
+}
+
+async function downloadFileFromApi(endpoint: string, fallbackFilename: string): Promise<void> {
+  const baseUrl = getApiBaseUrl();
+  const response = await fetch(`${baseUrl}${endpoint}`, {
+    method: "GET",
+    credentials: "include",
+  });
+  if (!response.ok) {
+    const errBody = await response.json().catch(() => null);
+    const msg =
+      (errBody && typeof errBody.message === "string" && errBody.message) ||
+      `Download failed with status ${response.status}.`;
+    throw new ApiError(response.status, msg);
+  }
+  const disposition = response.headers.get("content-disposition") || "";
+  const filenameMatch = disposition.match(/filename="?([^";]+)"?/i);
+  const filename = filenameMatch?.[1] || fallbackFilename;
+
+  const blob = await response.blob();
+  const url = window.URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  window.URL.revokeObjectURL(url);
 }
 
 export const api = {
@@ -323,6 +355,47 @@ export const api = {
         method: "POST",
         body: JSON.stringify({}),
       }),
+    importFile: (
+      file: File,
+      options: {
+        dryRun: boolean;
+        duplicateMode: ProductImportDuplicateMode;
+        errorMode: ProductImportErrorMode;
+        autoCreateCategories: boolean;
+        defaultCategoryId?: string;
+      }
+    ) => {
+      const formData = new FormData();
+      formData.append("file", file);
+      formData.append("dryRun", String(options.dryRun));
+      formData.append("duplicateMode", options.duplicateMode);
+      formData.append("errorMode", options.errorMode);
+      formData.append("autoCreateCategories", String(options.autoCreateCategories));
+      if (options.defaultCategoryId) {
+        formData.append("defaultCategoryId", options.defaultCategoryId);
+      }
+      return request<ApiResponse<ProductImportResponse>>("/api/v1/products/import", {
+        method: "POST",
+        body: formData,
+      });
+    },
+    downloadImportTemplate: (format: "csv" | "xlsx" = "xlsx") =>
+      downloadFileFromApi(
+        `/api/v1/products/import/template?format=${encodeURIComponent(format)}`,
+        `starpay-products-template.${format}`
+      ),
+    exportFile: (params: ProductExportParams = {}) => {
+      const { ids, ...rest } = params;
+      const queryObj: Record<string, string | number | boolean | undefined | null> = {
+        ...(rest as Record<string, string | number | boolean | undefined | null>),
+        ...(ids && ids.length > 0 ? { ids: ids.join(",") } : {}),
+      };
+      const format = params.format || "xlsx";
+      return downloadFileFromApi(
+        `/api/v1/products/export${buildQueryString(queryObj)}`,
+        `starpay-products.${format}`
+      );
+    },
   },
 
   // 9. Categories & Multi-Product Batching

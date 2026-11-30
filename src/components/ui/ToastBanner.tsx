@@ -26,7 +26,11 @@ export default function ToastBanner({
       : "border-accent/40 bg-accent-subtle text-foreground";
 
   return (
-    <div className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs font-semibold shadow-xs ${tone}`}>
+    <div
+      role={toast.type === "error" ? "alert" : "status"}
+      aria-live={toast.type === "error" ? "assertive" : "polite"}
+      className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs font-semibold shadow-xs ${tone}`}
+    >
       <div className="flex items-center gap-2 min-w-0">
         <span className="truncate">{toast.message}</span>
       </div>
