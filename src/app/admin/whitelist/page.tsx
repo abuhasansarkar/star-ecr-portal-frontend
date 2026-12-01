@@ -4,6 +4,7 @@ import React, { useState, useEffect, useCallback } from "react";
 import { api } from "@/lib/api";
 import { getErrorMessage } from "@/utils/format";
 import { CryptoWhitelistItem } from "@/types/api";
+import ConfirmDialog from "@/components/ui/ConfirmDialog";
 
 export default function WhitelistPage() {
   const [items, setItems] = useState<CryptoWhitelistItem[]>([]);
@@ -27,6 +28,10 @@ export default function WhitelistPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [addError, setAddError] = useState<string | null>(null);
   const [addSuccess, setAddSuccess] = useState<string | null>(null);
+
+  // Row action state
+  const [busyRowId, setBusyRowId] = useState<number | string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<CryptoWhitelistItem | null>(null);
 
   // Fetch list
   const fetchWhitelist = useCallback(async () => {
@@ -217,10 +222,11 @@ export default function WhitelistPage() {
 
           <form onSubmit={handleAdd} className="space-y-3">
             <div>
-              <label className="block text-xs font-medium text-foreground-muted mb-1">
+              <label htmlFor="whitelist-email" className="block text-xs font-medium text-foreground-muted mb-1">
                 Merchant Email <span className="text-error">*</span>
               </label>
               <input
+                id="whitelist-email"
                 type="email"
                 value={newEmail}
                 onChange={(e) => setNewEmail(e.target.value)}
@@ -231,10 +237,11 @@ export default function WhitelistPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-foreground-muted mb-1">
+              <label htmlFor="whitelist-merchant-name" className="block text-xs font-medium text-foreground-muted mb-1">
                 Merchant / Business Name <span className="text-error">*</span>
               </label>
               <input
+                id="whitelist-merchant-name"
                 type="text"
                 value={newMerchantName}
                 onChange={(e) => setNewMerchantName(e.target.value)}
@@ -245,10 +252,11 @@ export default function WhitelistPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-foreground-muted mb-1">
+              <label htmlFor="whitelist-notes" className="block text-xs font-medium text-foreground-muted mb-1">
                 Notes (Optional)
               </label>
               <input
+                id="whitelist-notes"
                 type="text"
                 value={newNotes}
                 onChange={(e) => setNewNotes(e.target.value)}
@@ -301,32 +309,106 @@ export default function WhitelistPage() {
                 <tr>
                   <th className="px-6 py-3 font-semibold">Email</th>
                   <th className="px-6 py-3 font-semibold">Merchant Name</th>
+                  <th className="px-6 py-3 font-semibold">Status</th>
                   <th className="px-6 py-3 font-semibold">Notes</th>
                   <th className="px-6 py-3 font-semibold">Created</th>
+                  <th className="px-6 py-3 font-semibold text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {items.map((item) => (
-                  <tr key={item.id} className="hover:bg-card-hover/50 transition-colors">
-                    <td className="px-6 py-4 font-mono text-xs font-medium text-foreground">
-                      {item.email}
-                    </td>
-                    <td className="px-6 py-4 font-medium text-foreground">
-                      {item.merchantName}
-                    </td>
-                    <td className="px-6 py-4 text-xs text-foreground-muted">
-                      {item.notes || "—"}
-                    </td>
-                    <td className="px-6 py-4 text-xs text-foreground-muted">
-                      {item.createdAt ? new Date(item.createdAt).toLocaleDateString() : "—"}
-                    </td>
-                  </tr>
-                ))}
+                {items.map((item) => {
+                  const isBusy = busyRowId === item.id;
+                  const isActive = item.isActive !== false;
+                  return (
+                    <tr key={item.id} className="hover:bg-card-hover/50 transition-colors">
+                      <td className="px-6 py-4 font-mono text-xs font-medium text-foreground">
+                        {item.email}
+                      </td>
+                      <td className="px-6 py-4 font-medium text-foreground">
+                        {item.merchantName}
+                      </td>
+                      <td className="px-6 py-4 text-xs">
+                        <span
+                          className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold border ${
+                            isActive
+                              ? "border-success/30 bg-success-subtle text-success-foreground"
+                              : "border-border bg-background-subtle text-foreground-muted"
+                          }`}
+                        >
+                          {isActive ? "Active" : "Paused"}
+                        </span>
+                      </td>
+                      <td className="px-6 py-4 text-xs text-foreground-muted">
+                        {item.notes || "—"}
+                      </td>
+                      <td className="px-6 py-4 text-xs text-foreground-muted">
+                        {item.createdAt ? new Date(item.createdAt).toLocaleDateString() : "—"}
+                      </td>
+                      <td className="px-6 py-4 text-right">
+                        <div className="inline-flex items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={async () => {
+                              setBusyRowId(item.id);
+                              try {
+                                await api.whitelist.update(item.id, { isActive: !isActive });
+                                await fetchWhitelist();
+                              } catch (err: unknown) {
+                                setListError(getErrorMessage(err, "Failed to update whitelist status."));
+                              } finally {
+                                setBusyRowId(null);
+                              }
+                            }}
+                            className="rounded-lg border border-border bg-background px-2.5 py-1 text-xs font-semibold text-foreground hover:bg-card-hover disabled:opacity-50"
+                          >
+                            {isActive ? "Pause" : "Activate"}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => setDeleteTarget(item)}
+                            className="rounded-lg border border-error/30 bg-error-subtle px-2.5 py-1 text-xs font-semibold text-error hover:bg-error/20 disabled:opacity-50"
+                          >
+                            Delete
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
         )}
       </div>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title="Remove Whitelisted Merchant"
+        description={
+          deleteTarget
+            ? `Remove ${deleteTarget.email} (${deleteTarget.merchantName}) from the crypto whitelist? They will no longer be able to onboard with CVR 00000000.`
+            : ""
+        }
+        confirmLabel="Remove Entry"
+        destructive
+        isBusy={busyRowId !== null}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={async () => {
+          if (!deleteTarget) return;
+          setBusyRowId(deleteTarget.id);
+          try {
+            await api.whitelist.remove(deleteTarget.id);
+            setDeleteTarget(null);
+            await fetchWhitelist();
+          } catch (err: unknown) {
+            setListError(getErrorMessage(err, "Failed to remove whitelist entry."));
+          } finally {
+            setBusyRowId(null);
+          }
+        }}
+      />
     </div>
   );
 }

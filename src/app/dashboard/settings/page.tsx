@@ -33,7 +33,7 @@ export default function SettingsPage() {
         <div>
           <h2 className="text-base font-bold text-foreground">Security &amp; Session Credentials</h2>
           <p className="text-xs text-foreground-muted mt-0.5">
-            Manage your authenticated session, password controls, and Better Auth settings.
+            Manage your authenticated session, password controls, and account security.
           </p>
         </div>
 
@@ -68,22 +68,31 @@ export default function SettingsPage() {
         </div>
       </div>
 
-      {/* Integration & API Configuration */}
-      <div className="rounded-2xl border border-border bg-card p-6 shadow-xs space-y-5">
-        <div>
-          <h2 className="text-base font-bold text-foreground">API &amp; Gateway Endpoints</h2>
-          <p className="text-xs text-foreground-muted mt-0.5">
-            Connection parameters for Danish CVR lookup and payment callbacks.
-          </p>
-        </div>
-
-        <div className="space-y-4 pt-2 border-t border-border">
+      {/* Developer & API Diagnostics (Collapsible) */}
+      <details className="rounded-2xl border border-border bg-card p-6 shadow-xs group">
+        <summary className="cursor-pointer list-none flex items-center justify-between gap-4">
           <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-foreground-muted mb-1.5">
+            <h2 className="text-base font-bold text-foreground">Developer &amp; API Diagnostics</h2>
+            <p className="text-xs text-foreground-muted mt-0.5">
+              Gateway connection parameters for POS integrations and verification callbacks.
+            </p>
+          </div>
+          <span className="rounded-lg border border-border bg-background-subtle px-2.5 py-1 text-xs font-semibold text-foreground-muted group-open:text-foreground">
+            Toggle Details
+          </span>
+        </summary>
+
+        <div className="space-y-4 pt-4 mt-4 border-t border-border">
+          <div>
+            <label
+              htmlFor="settings-api-base-url"
+              className="block text-xs font-bold uppercase tracking-wider text-foreground-muted mb-1.5"
+            >
               Backend API Base URL
             </label>
             <div className="flex items-center gap-2">
               <input
+                id="settings-api-base-url"
                 type="text"
                 readOnly
                 value={API_BASE_URL}
@@ -110,7 +119,7 @@ export default function SettingsPage() {
             </div>
           </div>
         </div>
-      </div>
+      </details>
 
       {/* Display & Preferences */}
       <div className="rounded-2xl border border-border bg-card p-6 shadow-xs space-y-4">

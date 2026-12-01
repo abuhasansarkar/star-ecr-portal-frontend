@@ -6,7 +6,13 @@ import { formatDateTime, formatDkk, getErrorMessage } from "@/utils/format";
 import ModalDrawer from "@/components/ui/ModalDrawer";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import ToastBanner, { type ToastMessage } from "@/components/ui/ToastBanner";
-import type { Branch, CashDrawerShift, PosStaffAccount, RegisterSyncStatus } from "@/types/api";
+import type {
+  Branch,
+  CashDrawerShift,
+  PosRegister,
+  PosStaffAccount,
+  RegisterSyncStatus,
+} from "@/types/api";
 
 export default function OperationsPage() {
   const [tab, setTab] = useState<"branches" | "shifts" | "registers">("branches");
@@ -50,6 +56,16 @@ export default function OperationsPage() {
   const [hbStatus, setHbStatus] = useState<"online" | "offline" | "syncing">("online");
   const [hbVersion, setHbVersion] = useState("0");
   const [hbBusy, setHbBusy] = useState(false);
+
+  // Edit / Delete Register
+  const [editingReg, setEditingReg] = useState<PosRegister | null>(null);
+  const [editRegName, setEditRegName] = useState("");
+  const [editRegBranchId, setEditRegBranchId] = useState("");
+  const [editRegStatus, setEditRegStatus] = useState<"online" | "offline" | "syncing">("online");
+  const [editRegModel, setEditRegModel] = useState("");
+  const [editRegSerial, setEditRegSerial] = useState("");
+  const [savingReg, setSavingReg] = useState(false);
+  const [deleteRegTarget, setDeleteRegTarget] = useState<PosRegister | null>(null);
 
   const loadAll = useCallback(async () => {
     try {
@@ -214,6 +230,50 @@ export default function OperationsPage() {
       setToast({ type: "error", message: getErrorMessage(err, "Failed to send heartbeat.") });
     } finally {
       setHbBusy(false);
+    }
+  };
+
+  const openEditRegister = (reg: PosRegister) => {
+    setEditingReg(reg);
+    setEditRegName(reg.name);
+    setEditRegBranchId(reg.branchId || "");
+    setEditRegStatus(reg.status === "offline" || reg.status === "syncing" ? reg.status : "online");
+    setEditRegModel(reg.model || "");
+    setEditRegSerial(reg.serialNumber || "");
+  };
+
+  const handleSaveRegister = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingReg) return;
+    setSavingReg(true);
+    try {
+      await api.registers.update(editingReg.id, {
+        name: editRegName.trim(),
+        branchId: editRegBranchId || null,
+        status: editRegStatus,
+        model: editRegModel.trim() || null,
+        serialNumber: editRegSerial.trim() || null,
+      });
+      setEditingReg(null);
+      setToast({ type: "success", message: "POS register updated." });
+      await loadAll();
+    } catch (err: unknown) {
+      setToast({ type: "error", message: getErrorMessage(err, "Failed to update POS register.") });
+    } finally {
+      setSavingReg(false);
+    }
+  };
+
+  const handleDeleteRegister = async () => {
+    if (!deleteRegTarget) return;
+    try {
+      await api.registers.remove(deleteRegTarget.id);
+      setToast({ type: "success", message: `Removed register "${deleteRegTarget.name}".` });
+      setDeleteRegTarget(null);
+      await loadAll();
+    } catch (err: unknown) {
+      setToast({ type: "error", message: getErrorMessage(err, "Failed to remove POS register.") });
+      setDeleteRegTarget(null);
     }
   };
 
@@ -462,6 +522,22 @@ export default function OperationsPage() {
                 <div className="flex items-center justify-between border-t border-border pt-2 text-[11px] text-foreground-subtle">
                   <span className="font-mono">v{reg.lastSyncedVersion} • SAF-T {reg.saftVersion}</span>
                   <span>{formatDateTime(reg.lastHeartbeatAt)}</span>
+                </div>
+                <div className="flex justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => openEditRegister(reg)}
+                    className="rounded-lg border border-border bg-background px-2.5 py-1 text-xs font-semibold text-foreground hover:bg-card-hover"
+                  >
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDeleteRegTarget(reg)}
+                    className="rounded-lg border border-error/30 bg-error-subtle px-2.5 py-1 text-xs font-semibold text-error hover:bg-error/20"
+                  >
+                    Delete
+                  </button>
                 </div>
               </div>
             ))}
@@ -819,6 +895,123 @@ export default function OperationsPage() {
         title="Delete Branch"
         description={`Delete "${deleteBranchTarget?.name}"? Associated records with foreign keys will be detached cleanly if permitted.`}
         confirmLabel="Delete Branch"
+        destructive
+      />
+
+      {/* Edit Register Modal */}
+      <ModalDrawer
+        open={Boolean(editingReg)}
+        onClose={() => setEditingReg(null)}
+        title={`Edit Register — ${editingReg?.terminalId || ""}`}
+        variant="modal"
+        size="md"
+        footer={
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setEditingReg(null)}
+              className="rounded-xl border border-border bg-card px-4 py-2 text-xs font-semibold"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              form="edit-register-form"
+              disabled={savingReg}
+              className="rounded-xl bg-accent px-5 py-2 text-xs font-semibold text-white disabled:opacity-50"
+            >
+              {savingReg ? "Saving..." : "Save Register"}
+            </button>
+          </div>
+        }
+      >
+        <form id="edit-register-form" onSubmit={handleSaveRegister} className="space-y-3 text-xs">
+          <div>
+            <label htmlFor="edit-reg-name" className="block font-semibold text-foreground mb-1">
+              Register Name *
+            </label>
+            <input
+              id="edit-reg-name"
+              type="text"
+              required
+              value={editRegName}
+              onChange={(e) => setEditRegName(e.target.value)}
+              className="w-full rounded-xl border border-border bg-background px-3 py-2"
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="edit-reg-branch" className="block font-semibold text-foreground mb-1">
+                Branch
+              </label>
+              <select
+                id="edit-reg-branch"
+                value={editRegBranchId}
+                onChange={(e) => setEditRegBranchId(e.target.value)}
+                className="w-full rounded-xl border border-border bg-background px-3 py-2"
+              >
+                <option value="">Unassigned</option>
+                {branches.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="edit-reg-status" className="block font-semibold text-foreground mb-1">
+                Status
+              </label>
+              <select
+                id="edit-reg-status"
+                value={editRegStatus}
+                onChange={(e) =>
+                  setEditRegStatus(e.target.value as "online" | "offline" | "syncing")
+                }
+                className="w-full rounded-xl border border-border bg-background px-3 py-2"
+              >
+                <option value="online">online</option>
+                <option value="syncing">syncing</option>
+                <option value="offline">offline</option>
+              </select>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="edit-reg-model" className="block font-semibold text-foreground mb-1">
+                Model
+              </label>
+              <input
+                id="edit-reg-model"
+                type="text"
+                value={editRegModel}
+                onChange={(e) => setEditRegModel(e.target.value)}
+                className="w-full rounded-xl border border-border bg-background px-3 py-2"
+              />
+            </div>
+            <div>
+              <label htmlFor="edit-reg-serial" className="block font-semibold text-foreground mb-1">
+                Serial Number
+              </label>
+              <input
+                id="edit-reg-serial"
+                type="text"
+                value={editRegSerial}
+                onChange={(e) => setEditRegSerial(e.target.value)}
+                className="w-full rounded-xl border border-border bg-background px-3 py-2 font-mono"
+              />
+            </div>
+          </div>
+        </form>
+      </ModalDrawer>
+
+      <ConfirmDialog
+        open={Boolean(deleteRegTarget)}
+        onClose={() => setDeleteRegTarget(null)}
+        onConfirm={handleDeleteRegister}
+        title="Delete POS Register"
+        description={`Remove "${deleteRegTarget?.name}" (${deleteRegTarget?.terminalId})?`}
+        confirmLabel="Delete Register"
         destructive
       />
     </div>

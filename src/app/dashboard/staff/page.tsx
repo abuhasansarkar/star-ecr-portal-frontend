@@ -63,20 +63,23 @@ export default function StaffPage() {
   const [loginPassword, setLoginPassword] = useState("");
   const [loginDeviceId, setLoginDeviceId] = useState("");
   const [activeSession, setActiveSession] = useState<PosStaffSession | null>(null);
+  const [openSessions, setOpenSessions] = useState<PosStaffSession[]>([]);
   const [sessionBusy, setSessionBusy] = useState(false);
 
   const loadAll = useCallback(async () => {
     try {
-      const [rolesRes, staffRes, brRes, regRes] = await Promise.all([
+      const [rolesRes, staffRes, brRes, regRes, sessRes] = await Promise.all([
         api.staff.listRoles(),
         api.staff.list(),
         api.branches.list(),
         api.registers.syncStatus(),
+        api.staff.listSessions(true),
       ]);
       setRoles(rolesRes.data || []);
       setStaff(staffRes.data || []);
       setBranches(brRes.data || []);
       setRegisters(regRes.data?.registers || []);
+      setOpenSessions(sessRes.data || []);
     } catch (err: unknown) {
       setToast({ type: "error", message: getErrorMessage(err, "Failed to load POS staff & roles.") });
     } finally {
@@ -91,13 +94,15 @@ export default function StaffPage() {
       api.staff.list(),
       api.branches.list(),
       api.registers.syncStatus(),
+      api.staff.listSessions(true),
     ])
-      .then(([rolesRes, staffRes, brRes, regRes]) => {
+      .then(([rolesRes, staffRes, brRes, regRes, sessRes]) => {
         if (!active) return;
         setRoles(rolesRes.data || []);
         setStaff(staffRes.data || []);
         setBranches(brRes.data || []);
         setRegisters(regRes.data?.registers || []);
+        setOpenSessions(sessRes.data || []);
       })
       .catch((err: unknown) => {
         if (active) {
@@ -437,6 +442,48 @@ export default function StaffPage() {
                 {sessionBusy ? "Authenticating..." : "Start POS Session (STAFF_LOGIN)"}
               </button>
             </form>
+          )}
+
+          {openSessions.length > 0 && (
+            <div className="pt-3 border-t border-border space-y-2">
+              <div className="text-xs font-bold uppercase tracking-wider text-foreground-muted">
+                Active Terminal Sessions ({openSessions.length})
+              </div>
+              <div className="divide-y divide-border rounded-xl border border-border bg-background-subtle">
+                {openSessions.map((sess) => (
+                  <div key={sess.id} className="flex items-center justify-between gap-3 px-3 py-2.5 text-xs">
+                    <div className="min-w-0">
+                      <div className="font-mono font-bold text-foreground truncate">
+                        {sess.username || sess.staffUserId}
+                      </div>
+                      <div className="text-[11px] text-foreground-muted">
+                        Started {formatDateTime(sess.loginTime)}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={sessionBusy}
+                      onClick={async () => {
+                        setSessionBusy(true);
+                        try {
+                          await api.staff.logoutSession(sess.id);
+                          if (activeSession?.id === sess.id) setActiveSession(null);
+                          setToast({ type: "success", message: "Staff session ended." });
+                          await loadAll();
+                        } catch (err: unknown) {
+                          setToast({ type: "error", message: getErrorMessage(err, "Failed to end session.") });
+                        } finally {
+                          setSessionBusy(false);
+                        }
+                      }}
+                      className="rounded-lg border border-error/30 bg-error-subtle px-2.5 py-1 text-[11px] font-semibold text-error hover:bg-error/20 shrink-0"
+                    >
+                      End Session
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
           )}
         </div>
       </div>

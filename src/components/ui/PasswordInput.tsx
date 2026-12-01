@@ -120,24 +120,16 @@ export default function PasswordInput({
             <div className={`h-full transition-colors ${score >= 4 ? strengthColor : "bg-transparent"}`} />
           </div>
 
-          <div className="rounded-xl border border-border bg-background-subtle p-3 space-y-2 text-[11px]">
-            <div className="font-bold uppercase tracking-wider text-foreground-subtle">
-              Policy Requirements
-            </div>
-            <div className="grid grid-cols-2 gap-1.5 text-foreground-muted">
-              <span className={hasMinLength ? "text-success font-semibold" : ""}>
-                {hasMinLength ? "✓" : "○"} At least 8 characters
-              </span>
-              <span className={hasUpperAndLower ? "text-success font-semibold" : ""}>
-                {hasUpperAndLower ? "✓" : "○"} Upper &amp; lowercase
-              </span>
-              <span className={hasNumber ? "text-success font-semibold" : ""}>
-                {hasNumber ? "✓" : "○"} One number (0-9)
-              </span>
-              <span className={hasSpecial ? "text-success font-semibold" : ""}>
-                {hasSpecial ? "✓" : "○"} Special symbol (!@#$)
-              </span>
-            </div>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-foreground-muted">
+            <span className={hasMinLength ? "text-success font-semibold" : ""}>
+              {hasMinLength ? "✓" : "○"} 8+ characters
+            </span>
+            <span className={hasNumber ? "text-success font-semibold" : ""}>
+              {hasNumber ? "✓" : "○"} Numbers included
+            </span>
+            <span className={hasSpecial ? "text-success font-semibold" : ""}>
+              {hasSpecial ? "✓" : "○"} Special character
+            </span>
           </div>
         </div>
       )}

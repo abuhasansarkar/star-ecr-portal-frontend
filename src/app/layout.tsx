@@ -4,7 +4,6 @@ import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { AuthProvider } from "../context/AuthContext";
 import { ThemeProvider } from "../context/ThemeContext";
-import ConditionalNavbar from "../components/ConditionalNavbar";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -39,7 +38,7 @@ export default function RootLayout({
         <ThemeProvider>
           <AuthProvider>
             {/* Navbar is hidden on /dashboard and /admin routes — those have their own sidebar */}
-            <ConditionalNavbar />
+            {/* <ConditionalNavbar /> */}
             <main className="flex-1 flex flex-col">{children}</main>
           </AuthProvider>
         </ThemeProvider>

@@ -218,6 +218,15 @@ export const api = {
         method: "POST",
         body: JSON.stringify(data),
       }),
+    update: (id: number | string, data: { isActive?: boolean; merchantName?: string; notes?: string }) =>
+      request<ApiResponse<CryptoWhitelistItem>>(`/api/v1/auth/crypto-whitelist/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify(data),
+      }),
+    remove: (id: number | string) =>
+      request<ApiResponse<{ deleted: boolean; id: number }>>(`/api/v1/auth/crypto-whitelist/${id}`, {
+        method: "DELETE",
+      }),
   },
 
   // 4. Merchant Registration & Onboarding
@@ -269,6 +278,11 @@ export const api = {
   // 6. Merchant Session & Profile
   profile: {
     getMe: () => request<ApiResponse<MerchantProfileResponse>>("/api/v1/auth/me"),
+    updateMe: (data: { name?: string; mobileNo?: string; countryCode?: string }) =>
+      request<ApiResponse<{ user: User }>>("/api/v1/auth/me", {
+        method: "PATCH",
+        body: JSON.stringify(data),
+      }),
   },
 
   // 7. Better Auth Native Endpoints
@@ -523,6 +537,24 @@ export const api = {
         method: "POST",
         body: JSON.stringify(data),
       }),
+    update: (
+      id: string,
+      data: Partial<{
+        name: string;
+        branchId: string | null;
+        status: "online" | "offline" | "syncing";
+        model: string | null;
+        serialNumber: string | null;
+      }>
+    ) =>
+      request<ApiResponse<PosRegister>>(`/api/v1/registers/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify(data),
+      }),
+    remove: (id: string) =>
+      request<ApiResponse<{ deleted: boolean; id: string }>>(`/api/v1/registers/${id}`, {
+        method: "DELETE",
+      }),
   },
 
   // 12. Branches
@@ -602,6 +634,10 @@ export const api = {
         method: "PATCH",
         body: JSON.stringify(data),
       }),
+    listSessions: (activeOnly = false) =>
+      request<ApiResponse<PosStaffSession[]>>(
+        `/api/v1/staff/sessions${activeOnly ? "?activeOnly=true" : ""}`
+      ),
     loginSession: (data: { username: string; password: string; deviceId?: string | null }) =>
       request<ApiResponse<{ session: PosStaffSession; staff: PosStaffAccount }>>(
         "/api/v1/staff/sessions/login",

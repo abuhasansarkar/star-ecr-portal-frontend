@@ -29,9 +29,10 @@ export interface CvrLookupResult {
 }
 
 export interface CryptoWhitelistItem {
-  id: string;
+  id: number | string;
   email: string;
   merchantName: string;
+  isActive?: boolean;
   notes?: string | null;
   createdAt?: string;
   updatedAt?: string;
@@ -401,6 +402,8 @@ export interface PosStaffSession {
   deviceId?: string | null;
   loginTime: string;
   logoutTime?: string | null;
+  username?: string | null;
+  fullName?: string | null;
 }
 
 export interface PaymentMethod {

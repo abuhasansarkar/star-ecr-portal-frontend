@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/hooks";
 import { api } from "@/lib/api";
 import type { RegisterSyncStatus } from "@/types/api";
@@ -28,8 +28,38 @@ const pageTitles: Record<string, { title: string; subtitle: string }> = {
 
 export default function Topbar({ onOpenSidebar }: TopbarProps) {
   const pathname = usePathname();
-  const { user } = useAuth();
+  const router = useRouter();
+  const { user, signOut } = useAuth();
   const [syncStatus, setSyncStatus] = useState<RegisterSyncStatus | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const handleClickOutside = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMenuOpen(false);
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleEscape);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleEscape);
+    };
+  }, [menuOpen]);
+
+  const handleSignOut = async () => {
+    setMenuOpen(false);
+    try {
+      await signOut();
+    } finally {
+      router.push("/login");
+    }
+  };
 
   const page =
     pageTitles[pathname] ??
@@ -125,12 +155,59 @@ export default function Topbar({ onOpenSidebar }: TopbarProps) {
           </Link>
         )}
 
-        {/* User Initial Badge */}
-        <div
-          title={user?.email || "Merchant account"}
-          className="flex h-9 w-9 items-center justify-center rounded-xl bg-accent text-white text-sm font-bold shadow-xs select-none shrink-0"
-        >
-          {initials}
+        {/* User Initial Menu */}
+        <div className="relative" ref={menuRef}>
+          <button
+            type="button"
+            onClick={() => setMenuOpen((prev) => !prev)}
+            aria-expanded={menuOpen}
+            aria-haspopup="menu"
+            aria-label="Open account menu"
+            title={user?.email || "Merchant account"}
+            className="flex h-9 w-9 items-center justify-center rounded-xl bg-accent text-white text-sm font-bold shadow-xs select-none shrink-0 hover:bg-accent/90 transition-colors focus:outline-none focus:ring-2 focus:ring-accent/40"
+          >
+            {initials}
+          </button>
+
+          {menuOpen && (
+            <div
+              role="menu"
+              className="absolute right-0 mt-2 w-60 rounded-2xl border border-border bg-card p-1.5 shadow-lg z-50"
+            >
+              <div className="px-3 py-2 border-b border-border mb-1">
+                <div className="text-xs font-bold text-foreground truncate">
+                  {user?.name || user?.companyName || "Merchant Admin"}
+                </div>
+                <div className="text-[11px] text-foreground-muted truncate font-mono">
+                  {user?.email || "—"}
+                </div>
+              </div>
+              <Link
+                href="/dashboard/company"
+                role="menuitem"
+                onClick={() => setMenuOpen(false)}
+                className="flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium text-foreground hover:bg-card-hover transition-colors"
+              >
+                Company Details
+              </Link>
+              <Link
+                href="/dashboard/settings"
+                role="menuitem"
+                onClick={() => setMenuOpen(false)}
+                className="flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium text-foreground hover:bg-card-hover transition-colors"
+              >
+                Portal Settings
+              </Link>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={handleSignOut}
+                className="mt-1 flex w-full items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold text-error hover:bg-error-subtle transition-colors border-t border-border pt-2.5"
+              >
+                Sign Out
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </header>

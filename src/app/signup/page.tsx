@@ -394,13 +394,18 @@ export default function SignupPage() {
             ) : (
               <form onSubmit={handleSubmit} className="space-y-5">
                 {/* Header */}
-                <div>
-                  <h1 className="text-2xl font-extrabold tracking-tight text-foreground">
-                    Create your merchant account
-                  </h1>
-                  <p className="mt-1 text-xs sm:text-sm text-foreground-muted">
-                    Start accepting card, local and digital payments across Denmark and the Nordics.
-                  </p>
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <h1 className="text-2xl font-extrabold tracking-tight text-foreground">
+                      Create your merchant account
+                    </h1>
+                    <p className="mt-1 text-xs sm:text-sm text-foreground-muted">
+                      Start accepting card, local and digital payments across Denmark and the Nordics.
+                    </p>
+                  </div>
+                  <span className="shrink-0 rounded-full border border-border bg-background-subtle px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-foreground-muted">
+                    Step 1 of 2
+                  </span>
                 </div>
 
                 {/* Top Google OAuth */}
@@ -657,7 +662,10 @@ export default function SignupPage() {
                 </div>
 
                 {/* Contact & Security Credentials */}
-                <div className="space-y-3 pt-1">
+                <div className="space-y-3 pt-2 border-t border-border">
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-foreground-subtle">
+                    Administrator &amp; Security Credentials
+                  </div>
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div>
                       <label htmlFor="name" className="block text-xs font-bold text-foreground mb-1">
@@ -721,6 +729,11 @@ export default function SignupPage() {
                     <PasswordInput
                       id="confirmPassword"
                       label="Confirm Password"
+                      rightLabel={
+                        formData.confirmPassword && formData.password === formData.confirmPassword
+                          ? "✓ Passwords match"
+                          : undefined
+                      }
                       value={formData.confirmPassword}
                       onChange={(e) =>
                         setFormData((prev) => ({ ...prev, confirmPassword: e.target.value }))
@@ -770,7 +783,13 @@ export default function SignupPage() {
             )}
           </div>
         </div>
-        <div className="h-4" />
+        <div className="mx-auto w-full max-w-xl pt-4 pb-2 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[11px] text-foreground-subtle">
+          <span>Terms of Service</span>
+          <span>•</span>
+          <span>Privacy Policy</span>
+          <span>•</span>
+          <span>Danish Financial Supervision (Finanstilsynet) Notice</span>
+        </div>
       </div>
     </div>
   );
