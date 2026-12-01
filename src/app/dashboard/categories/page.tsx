@@ -383,7 +383,7 @@ export default function CategoriesPage() {
         open={Boolean(batchCategory)}
         onClose={() => setBatchCategory(null)}
         title={`Batch Add Products → ${batchCategory?.name || ""}`}
-        subtitle="POST /api/v1/categories/:id/products creates multiple SKUs atomically"
+        subtitle="Add multiple products to this category at once"
         variant="modal"
         size="xl"
         footer={
@@ -422,7 +422,7 @@ export default function CategoriesPage() {
       >
         <form id="batch-products-form" onSubmit={handleBatchSubmit} className="space-y-3 text-xs">
           {batchRows.map((row, idx) => (
-            <div key={idx} className="grid grid-cols-12 gap-2 items-center rounded-xl border border-border bg-background-subtle p-2.5">
+            <div key={idx} className="grid grid-cols-2 sm:grid-cols-12 gap-2 items-center rounded-xl border border-border bg-background-subtle p-2.5">
               <input
                 type="text"
                 placeholder="Barcode *"
@@ -432,7 +432,7 @@ export default function CategoriesPage() {
                     prev.map((r, i) => (i === idx ? { ...r, barcode: e.target.value } : r))
                   )
                 }
-                className="col-span-2 rounded-lg border border-border bg-background px-2.5 py-1.5 font-mono"
+                className="col-span-2 sm:col-span-2 rounded-lg border border-border bg-background px-2.5 py-1.5 font-mono"
               />
               <input
                 type="text"
@@ -443,7 +443,7 @@ export default function CategoriesPage() {
                     prev.map((r, i) => (i === idx ? { ...r, name: e.target.value } : r))
                   )
                 }
-                className="col-span-4 rounded-lg border border-border bg-background px-2.5 py-1.5"
+                className="col-span-2 sm:col-span-4 rounded-lg border border-border bg-background px-2.5 py-1.5"
               />
               <input
                 type="number"
@@ -456,7 +456,7 @@ export default function CategoriesPage() {
                     prev.map((r, i) => (i === idx ? { ...r, salePrice: e.target.value } : r))
                   )
                 }
-                className="col-span-2 rounded-lg border border-border bg-background px-2.5 py-1.5 font-mono"
+                className="col-span-1 sm:col-span-2 rounded-lg border border-border bg-background px-2.5 py-1.5 font-mono"
               />
               <input
                 type="number"
@@ -469,9 +469,9 @@ export default function CategoriesPage() {
                     prev.map((r, i) => (i === idx ? { ...r, purchasePrice: e.target.value } : r))
                   )
                 }
-                className="col-span-2 rounded-lg border border-border bg-background px-2.5 py-1.5 font-mono"
+                className="col-span-1 sm:col-span-2 rounded-lg border border-border bg-background px-2.5 py-1.5 font-mono"
               />
-              <label className="col-span-1 flex items-center justify-center gap-1 cursor-pointer" title="Starred">
+              <label className="col-span-1 sm:col-span-1 flex items-center justify-center gap-1 cursor-pointer" title="Starred">
                 <input
                   type="checkbox"
                   checked={row.isStarred}

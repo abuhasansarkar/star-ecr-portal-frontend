@@ -13,12 +13,30 @@ export default function DashboardLayout({
   const router = useRouter();
   const { user, isLoading } = useAuth();
 
-  // Enforce CVR: any authenticated merchant without a CVR must complete onboarding
+  // Enforce authentication and CVR onboarding for all dashboard routes
   useEffect(() => {
-    if (!isLoading && user && !user.cvr) {
+    if (isLoading) return;
+    if (!user) {
+      router.replace("/login");
+    } else if (!user.cvr) {
       router.replace("/onboarding/cvr");
     }
   }, [user, isLoading, router]);
+
+  if (isLoading || !user) {
+    return (
+      <PortalShell>
+        <div className="flex flex-1 items-center justify-center min-h-[50vh]">
+          <div className="flex flex-col items-center gap-3">
+            <div className="h-8 w-8 animate-spin rounded-full border-2 border-accent border-t-transparent" />
+            <p className="text-xs font-medium text-foreground-muted">
+              Loading merchant workspace...
+            </p>
+          </div>
+        </div>
+      </PortalShell>
+    );
+  }
 
   return <PortalShell>{children}</PortalShell>;
 }

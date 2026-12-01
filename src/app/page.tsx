@@ -30,7 +30,7 @@ export default function HomePage() {
         {/* Subtitle */}
         <p className="mt-6 text-base sm:text-lg text-foreground-muted max-w-2xl leading-relaxed">
           Automate Danish company verification via Erhvervsstyrelsen Virk registry, onboard pre-approved
-          crypto merchants, and secure transactions with enterprise Better Auth authentication.
+          crypto merchants, and secure transactions with enterprise-grade authentication.
         </p>
 
         {/* Action Buttons */}
@@ -133,7 +133,7 @@ export default function HomePage() {
             </div>
             <h3 className="text-lg font-bold text-foreground">Email OTP &amp; Google OAuth</h3>
             <p className="text-xs text-foreground-muted leading-relaxed">
-              Complete authentication flow powered by Better Auth: 6-digit email verification OTPs, password reset, and one-click Google OAuth sign-in.
+              Complete authentication flow with 6-digit email verification OTPs, password reset, and one-click Google OAuth sign-in.
             </p>
           </div>
 

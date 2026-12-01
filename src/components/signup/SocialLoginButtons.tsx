@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 import { getErrorMessage } from "@/utils/format";
 
 interface SocialLoginButtonsProps {
@@ -38,11 +38,15 @@ export default function SocialLoginButtons({
         err,
         "Failed to initialize Google sign-in. Please try again."
       );
-      setErrorMessage(
-        rawMessage.toLowerCase().includes("provider not found")
-          ? "Google sign-in is not currently enabled on the backend server."
-          : rawMessage
-      );
+      if (rawMessage.toLowerCase().includes("provider not found")) {
+        setErrorMessage("Google sign-in is not currently enabled on the backend server.");
+      } else if (err instanceof ApiError && err.statusCode >= 500) {
+        setErrorMessage(
+          "Google sign-in failed on the authentication server (HTTP 500). Please verify the backend OAuth configuration and database connection."
+        );
+      } else {
+        setErrorMessage(rawMessage);
+      }
       setIsRedirecting(false);
     }
   };

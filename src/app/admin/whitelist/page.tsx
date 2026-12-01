@@ -199,7 +199,7 @@ export default function WhitelistPage() {
           <div>
             <h2 className="text-lg font-semibold text-foreground">Add Authorized Crypto Merchant</h2>
             <p className="text-xs text-foreground-muted mt-0.5">
-              Whitelist a new partner in PostgreSQL via Drizzle ORM.
+              Add a new pre-approved crypto merchant partner.
             </p>
           </div>
 
@@ -274,7 +274,7 @@ export default function WhitelistPage() {
           <div>
             <h2 className="text-lg font-semibold text-foreground">Active Whitelisted Merchants</h2>
             <p className="text-xs text-foreground-muted mt-0.5">
-              Authorized entities retrieved from <code className="font-mono">/api/v1/auth/crypto-whitelist</code>
+              Pre-approved crypto merchants authorized to bypass Danish CVR lookup
             </p>
           </div>
           <button

@@ -59,8 +59,8 @@ export default function StaffPage() {
   const [savingRole, setSavingRole] = useState(false);
 
   // POS Staff Session Tester
-  const [loginUsername, setLoginUsername] = useState("cashier1");
-  const [loginPassword, setLoginPassword] = useState("pin1234");
+  const [loginUsername, setLoginUsername] = useState("");
+  const [loginPassword, setLoginPassword] = useState("");
   const [loginDeviceId, setLoginDeviceId] = useState("");
   const [activeSession, setActiveSession] = useState<PosStaffSession | null>(null);
   const [sessionBusy, setSessionBusy] = useState(false);

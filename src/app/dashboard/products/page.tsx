@@ -821,8 +821,8 @@ export default function ProductsCatalogPage() {
               ) : (
                 items.map((p) => {
                   const draft = inlineDrafts[p.id] || {
-                    salePrice: p.salePrice.toFixed(2).replace(".", ","),
-                    purchasePrice: p.purchasePrice.toFixed(2).replace(".", ","),
+                    salePrice: p.salePrice.toFixed(2),
+                    purchasePrice: p.purchasePrice.toFixed(2),
                     sequence: String(p.sequence),
                   };
                   const busy = savingId === p.id;

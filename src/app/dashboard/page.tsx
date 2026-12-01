@@ -7,6 +7,7 @@ import { useAuth } from "@/hooks";
 import { api } from "@/lib/api";
 import { formatDateTime, formatDkk, getErrorMessage } from "@/utils/format";
 import ToastBanner, { type ToastMessage } from "@/components/ui/ToastBanner";
+import PerformanceOverviewChart from "@/components/dashboard/PerformanceOverviewChart";
 import type {
   CashDrawerShift,
   ProductListResponse,
@@ -66,7 +67,7 @@ function InfoRow({ label, value, mono = false }: { label: string; value: string;
 
 export default function DashboardPage() {
   const router = useRouter();
-  const { user, isLoading, signOut } = useAuth();
+  const { user, isLoading } = useAuth();
 
   const [catalog, setCatalog] = useState<ProductListResponse | null>(null);
   const [txData, setTxData] = useState<TransactionListResponse | null>(null);
@@ -85,7 +86,7 @@ export default function DashboardPage() {
   const fetchMetrics = async () => {
     const [prodRes, txRes, regRes, shiftRes] = await Promise.all([
       api.products.list({ limit: 5 }),
-      api.transactions.list({ limit: 5 }),
+      api.transactions.list({ limit: 200 }),
       api.registers.syncStatus(),
       api.shifts.list(),
     ]);
@@ -226,15 +227,6 @@ export default function DashboardPage() {
           >
             Open Quick Catalog
           </Link>
-          <button
-            onClick={async () => {
-              await signOut();
-              router.push("/login");
-            }}
-            className="rounded-xl border border-error/30 bg-error-subtle px-4 py-2 text-xs font-semibold text-error hover:bg-error/20 transition-colors"
-          >
-            Sign Out
-          </button>
         </div>
       </div>
 
@@ -298,6 +290,9 @@ export default function DashboardPage() {
         />
       </div>
 
+      {/* Performance Overview Chart */}
+      <PerformanceOverviewChart txData={txData} loading={loadingOps} />
+
       {/* Live Feed: Recent Receipts & Category Breakdown */}
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="rounded-2xl border border-border bg-card p-6 shadow-xs space-y-4">
@@ -309,7 +304,7 @@ export default function DashboardPage() {
           </div>
           {txData && txData.items.length > 0 ? (
             <div className="divide-y divide-border">
-              {txData.items.map((tx) => (
+              {txData.items.slice(0, 5).map((tx) => (
                 <div key={tx.id} className="flex items-center justify-between py-3 text-xs">
                   <div>
                     <div className="font-bold text-foreground font-mono">Receipt #{tx.receiptNumber}</div>
