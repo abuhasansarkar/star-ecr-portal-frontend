@@ -1,6 +1,6 @@
 import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 
 const ok = <T,>(data: T) => Promise.resolve({ statusCode: 200, data, message: "ok", success: true });
@@ -92,6 +92,7 @@ beforeEach(() => {
   m.branches.list.mockReturnValue(ok([{ id: "b1", merchantId: "u", name: "Nørrebro", timeZone: "Europe/Copenhagen", active: true, createdAt: "", updatedAt: "" }]));
   m.products.list.mockReturnValue(ok({ items: [product], pagination: { page: 1, limit: 100, total: 1, totalPages: 1 }, summary: {}, categoryCounts: [] }));
   m.payments.config.mockReturnValue(ok(cardConfig));
+  m.payments.listIntents.mockReturnValue(ok([]));
   m.shifts.list.mockReturnValue(ok([]));
   m.staff.list.mockReturnValue(ok([]));
   m.staff.listRoles.mockReturnValue(ok([]));
@@ -101,6 +102,19 @@ beforeEach(() => {
 });
 
 describe("Payments page", () => {
+  it("lists card payment attempts, including declined ones", async () => {
+    m.payments.listIntents.mockReturnValue(ok([
+      intent("approved", { id: "pi1", cardBrand: "Visa", maskedPan: "**** 4242", authCode: "123456", createdAt: "2026-12-05T10:00:00Z" }),
+      intent("declined", { id: "pi2", failureReason: "Declined by the card issuer: insufficient funds.", createdAt: "2026-12-05T10:05:00Z" }),
+    ]));
+    render(<PaymentsPage />);
+    const section = (await screen.findByRole("heading", { name: "Card payment attempts" })).closest("section") ?? document.body;
+    expect(await within(section as HTMLElement).findByText("Declined by the card issuer: insufficient funds.")).toBeInTheDocument();
+    expect(within(section as HTMLElement).getByText("Visa **** 4242")).toBeInTheDocument();
+    expect(within(section as HTMLElement).getByText("Auth code 123456")).toBeInTheDocument();
+    expect(m.payments.listIntents).toHaveBeenCalledWith(25);
+  });
+
   it("shows cash rounding on ledger rows", async () => {
     render(<PaymentsPage />);
     expect(await screen.findByText(/paid 42,50 DKK/)).toBeInTheDocument();

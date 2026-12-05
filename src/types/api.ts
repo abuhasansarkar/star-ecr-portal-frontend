@@ -34,6 +34,11 @@ export interface CryptoWhitelistItem {
   merchantName: string;
   isActive?: boolean;
   notes?: string | null;
+  /** ISO 3166-1 alpha-2 country of registration. */
+  country?: string | null;
+  registrationNumber?: string | null;
+  approvedByUserId?: string | null;
+  approvedAt?: string | null;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -47,6 +52,10 @@ export interface CryptoWhitelistCheckResult {
 export interface AddWhitelistRequest {
   email: string;
   merchantName: string;
+  /** ISO 3166-1 alpha-2, e.g. "SE". */
+  country: string;
+  /** National company registration number (or LEI). */
+  registrationNumber: string;
   notes?: string;
 }
 
@@ -995,6 +1004,12 @@ export interface BillingInvoice {
   dueAt: string;
   paidAt: string | null;
   overdue: boolean;
+}
+
+/** Invoice row in the StarPay admin list (all merchants). */
+export interface AdminBillingInvoice extends BillingInvoice {
+  merchantEmail: string;
+  companyName: string | null;
 }
 
 export interface BillingOverview {

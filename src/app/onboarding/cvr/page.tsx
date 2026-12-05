@@ -71,7 +71,7 @@ export default function GoogleCvrOnboardingPage() {
             const wl = await api.whitelist.check(user.email);
             if (!wl.data.isWhitelisted) {
               setErrors({
-                cvr: t("Your Google email ({email}) is not pre-approved for CVR 00000000 crypto bypass. Please enter a Danish 8-digit CVR or ask an admin to whitelist your email.", { email: user.email }),
+                cvr: t("Your Google email ({email}) is not approved for signup without a CVR. Enter a Danish 8-digit CVR, or ask StarPay to approve your business.", { email: user.email }),
               });
               return;
             }
@@ -272,7 +272,7 @@ export default function GoogleCvrOnboardingPage() {
                   </div>
 
                   <div className="mt-2.5 flex items-center justify-between gap-2 text-[11px] text-foreground-muted">
-                    <span>{t("Pre-approved crypto merchant?")}</span>
+                    <span>{t("Approved international merchant?")}</span>
                     <button
                       type="button"
                       onClick={() => {
@@ -281,7 +281,7 @@ export default function GoogleCvrOnboardingPage() {
                       }}
                       className="rounded-md border border-border bg-background-subtle px-2 py-0.5 font-mono text-foreground hover:border-accent"
                     >
-                      {t("Use 00000000 (Crypto Bypass)")}
+                      {t("Use 00000000 (no Danish CVR)")}
                     </button>
                   </div>
 
@@ -309,7 +309,7 @@ export default function GoogleCvrOnboardingPage() {
                     {t("← Change CVR")}
                   </button>
                   <span className="font-mono text-xs font-bold text-success-foreground bg-success-subtle px-2.5 py-0.5 rounded-full">
-                    {isCrypto ? t("Crypto Bypass 00000000") : t("CVR {cvr} Verified", { cvr: formData.cvr })}
+                    {isCrypto ? t("No Danish CVR (00000000)") : t("CVR {cvr} Verified", { cvr: formData.cvr })}
                   </span>
                 </div>
 

@@ -192,7 +192,7 @@ export default function SignupPage() {
       if (!result.isWhitelisted) {
         setErrors((prev) => ({
           ...prev,
-          email: t("This email is not whitelisted for crypto-only (00000000) registration."),
+          email: t("This email is not approved for signup without a Danish CVR (00000000)."),
         }));
       } else {
         setErrors((prev) => {
@@ -266,13 +266,13 @@ export default function SignupPage() {
         if (!wl.isWhitelisted) {
           setWhitelistStatus("denied");
           setErrors({
-            email: t("This email is not whitelisted for crypto-only (00000000) registration."),
+            email: t("This email is not approved for signup without a Danish CVR (00000000)."),
           });
           return;
         }
         setWhitelistStatus("approved");
       } catch (err: unknown) {
-        setSubmitError(getErrorMessage(err, t("Failed to verify crypto whitelist eligibility.")));
+        setSubmitError(getErrorMessage(err, t("Could not check whether this email is approved.")));
         return;
       }
     }
@@ -533,8 +533,8 @@ export default function SignupPage() {
                     }`}
                   >
                     <div>
-                      <span className="font-bold text-foreground">{t("₿ Crypto-only merchant?")}</span>{" "}
-                      Enter CVR{" "}
+                      <span className="font-bold text-foreground">{t("International merchant without a Danish CVR?")}</span>{" "}
+                      {t("Enter CVR")}{" "}
                       <button
                         type="button"
                         onClick={handleUseCryptoBypass}
@@ -542,11 +542,11 @@ export default function SignupPage() {
                       >
                         00000000
                       </button>{" "}
-                      {t("for specialized digital asset acquiring without registry lookup.")}
+                      {t("if StarPay has approved your business.")}
                     </div>
                     {isCrypto && (
                       <span className="rounded-full bg-warning/20 px-2 py-0.5 text-[10px] font-bold uppercase text-warning-foreground shrink-0">
-                        {t("Crypto Mode")}
+                        {t("No-CVR mode")}
                       </span>
                     )}
                   </div>
@@ -572,7 +572,7 @@ export default function SignupPage() {
                       value={formData.companyName}
                       onChange={(e) => setFormData((prev) => ({ ...prev, companyName: e.target.value }))}
                       disabled={isBusy}
-                      placeholder={isCrypto ? t("CryptoVault Nordic Ltd") : t("Nordic Brew Tech ApS")}
+                      placeholder={isCrypto ? "Nordic Trading AB" : "Nordic Brew Tech ApS"}
                       className={`w-full rounded-xl border bg-background px-3.5 py-2.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-accent/20 focus:border-accent ${
                         errors.companyName ? "border-error" : "border-border"
                       }`}

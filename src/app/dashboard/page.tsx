@@ -199,7 +199,7 @@ export default function DashboardPage() {
               }`}
             >
               <span className={`h-2 w-2 rounded-full ${!hasCvr || isCrypto ? "bg-warning" : "bg-success"}`} />
-              {!hasCvr ? t("Pending CVR Link") : isCrypto ? t("Crypto-Only Merchant") : t("Danish Virk Verified")}
+              {!hasCvr ? t("Pending CVR Link") : isCrypto ? t("International Merchant") : t("Danish Virk Verified")}
             </span>
           </div>
 
@@ -380,7 +380,7 @@ export default function DashboardPage() {
                 user.addressStreet
                   ? `${user.addressStreet} ${user.addressNumber || ""}`.trim()
                   : isCrypto
-                  ? t("Global (Crypto Bypass Whitelist)") : "N/A"
+                  ? t("International (approved without CVR)") : "N/A"
               }
             />
             <InfoRow

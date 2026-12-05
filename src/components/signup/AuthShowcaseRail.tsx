@@ -12,10 +12,10 @@ const PORTAL_CAPABILITIES = [
     icon: "✓",
   },
   {
-    title: "Crypto Merchant Bypass",
-    description: "Pre-approved digital asset merchants can onboard using code 00000000 under whitelist review.",
+    title: "International Merchants",
+    description: "Businesses without a Danish CVR can onboard with code 00000000 after StarPay has checked and approved them.",
     iconColor: "text-amber-400",
-    icon: "₿",
+    icon: "🌍",
   },
   {
     title: "Email OTP & Google SSO",
@@ -69,7 +69,7 @@ export default function AuthShowcaseRail({ mode = "signup" }: { mode?: "signup" 
 
           <p className="text-sm text-slate-400 leading-relaxed max-w-md">
             {isLogin
-              ? t("Sign in to manage your verified Danish merchant account, product catalog, and daily operations.") : t("Onboard your Danish business with instant CVR verification or approved crypto merchant access.")}
+              ? t("Sign in to manage your verified Danish merchant account, product catalog, and daily operations.") : t("Onboard your Danish business with instant CVR verification, or as an approved international merchant.")}
           </p>
         </div>
 

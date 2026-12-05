@@ -62,6 +62,8 @@ import {
   CustomerListResponse,
   LoyaltyLedgerEntry,
   LoyaltySettings,
+  AdminBillingInvoice,
+  BillingInvoice,
   BillingOverview,
   PlanCode,
   Subscription,
@@ -298,7 +300,7 @@ export const api = {
         method: "POST",
         body: JSON.stringify(data),
       }),
-    update: (id: number | string, data: { isActive?: boolean; merchantName?: string; notes?: string }) =>
+    update: (id: number | string, data: { isActive?: boolean; merchantName?: string; notes?: string; country?: string; registrationNumber?: string }) =>
       request<ApiResponse<CryptoWhitelistItem>>(`/api/v1/auth/crypto-whitelist/${id}`, {
         method: "PATCH",
         body: JSON.stringify(data),
@@ -985,6 +987,11 @@ export const api = {
     resume: () => request<ApiResponse<Subscription>>("/api/v1/billing/resume", { method: "POST" }),
     /** Printable invoice (HTML). */
     invoiceHtml: (id: string) => request<string>(`/api/v1/billing/invoices/${id}`, { headers: { Accept: "text/html" } }),
+    /** StarPay admins: invoices of every merchant. */
+    adminInvoices: (status: "open" | "paid" | "void" | "all" = "open") =>
+      request<ApiResponse<AdminBillingInvoice[]>>(`/api/v1/billing/admin/invoices${buildQueryString({ status })}`),
+    adminInvoiceHtml: (id: string) => request<string>(`/api/v1/billing/admin/invoices/${id}`, { headers: { Accept: "text/html" } }),
+    adminMarkPaid: (id: string) => request<ApiResponse<BillingInvoice>>(`/api/v1/billing/admin/invoices/${id}/mark-paid`, { method: "POST" }),
   },
 
   payments: {

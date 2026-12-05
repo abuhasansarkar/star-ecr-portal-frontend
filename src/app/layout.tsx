@@ -17,7 +17,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "StarPay - Merchant & Crypto Payment Portal",
+  title: "StarPay - Merchant Portal",
   description: "Kasse- og betalingsportal for danske virksomheder: katalog, kasser, moms og SAF-T",
 };
 

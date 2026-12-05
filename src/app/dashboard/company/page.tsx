@@ -117,7 +117,7 @@ export default function CompanyPage() {
               user.addressStreet
                 ? `${user.addressStreet} ${user.addressNumber || ""}`.trim()
                 : isCrypto
-                ? t("Global (Crypto Bypass Whitelist)") : "N/A"
+                ? t("International (approved without CVR)") : "N/A"
             }
           />
           <InfoRow label={t("Postal Code")} value={user.postCode || "N/A"} />
@@ -125,7 +125,7 @@ export default function CompanyPage() {
           <InfoRow label={t("Country Code")} value={user.countryCode || "DK"} mono />
           <InfoRow
             label={t("Merchant Classification")}
-            value={!hasCvr ? t("Unverified") : isCrypto ? t("Crypto Whitelist Partner (00000000)") : t("Danish Virk Verified")}
+            value={!hasCvr ? t("Unverified") : isCrypto ? t("Approved international merchant (no CVR)") : t("Danish Virk Verified")}
           />
         </div>
       </div>

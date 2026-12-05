@@ -33,7 +33,8 @@ const pageTitles: Record<string, { title: string; subtitle: string }> = {
   "/dashboard/company": { title: "Company Profile", subtitle: "Official Erhvervsstyrelsen business registry records" },
   "/dashboard/settings": { title: "Portal Settings", subtitle: "Security preferences, API endpoints & display theme" },
   "/admin/merchants": { title: "Merchant Verification", subtitle: "Manual CVR ownership review queue" },
-  "/admin/whitelist": { title: "Crypto Whitelist", subtitle: "Pre-approved zero-CVR merchant authorizations" },
+  "/admin/invoices": { title: "Subscription Invoices", subtitle: "Merchant invoices, bank transfers & overdue accounts" },
+  "/admin/whitelist": { title: "International Merchants", subtitle: "Businesses approved to sign up without a Danish CVR" },
   "/admin": { title: "Administration", subtitle: "StarPay system management" },
 };
 

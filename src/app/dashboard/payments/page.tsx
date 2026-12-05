@@ -10,6 +10,7 @@ import { Badge, Button, Field, Input, Section, Select, StatCard } from "@/compon
 import LedgerTable from "@/components/payments/LedgerTable";
 import ReceiptDrawer from "@/components/payments/ReceiptDrawer";
 import SaleModal from "@/components/payments/SaleModal";
+import CardAttempts from "@/components/payments/CardAttempts";
 import { useT } from "@/i18n";
 import type {
   Branch,
@@ -262,6 +263,9 @@ export default function PaymentsPage() {
           </nav>
         )}
       </Section>
+
+      {/* Card terminal attempts (also declined / cancelled ones) */}
+      <CardAttempts refreshKey={ledgerKey} />
 
       {/* Payment Methods Configuration */}
       <Section

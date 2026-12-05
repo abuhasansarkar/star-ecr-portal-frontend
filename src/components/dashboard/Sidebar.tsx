@@ -199,7 +199,17 @@ const navGroups: NavGroup[] = [
         ),
       },
       {
-        label: "Crypto Whitelist",
+        label: "Subscription Invoices",
+        href: "/admin/invoices",
+        adminOnly: true,
+        icon: (
+          <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.75}>
+            <path strokeLinecap="round" strokeLinejoin="round" d="M9 14l2 2 4-4M7 3h10a2 2 0 012 2v16l-3-2-2 2-2-2-2 2-2-2-3 2V5a2 2 0 012-2z" />
+          </svg>
+        ),
+      },
+      {
+        label: "International Merchants",
         href: "/admin/whitelist",
         adminOnly: true,
         icon: (
@@ -243,7 +253,7 @@ export default function Sidebar({
 
   const isCrypto = user?.cvr === "00000000";
   const hasCvr = Boolean(user?.cvr);
-  const statusLabel = !hasCvr ? t("Pending CVR") : isCrypto ? t("Crypto Merchant") : t("Virk Verified");
+  const statusLabel = !hasCvr ? t("Pending CVR") : isCrypto ? t("International Merchant") : t("Virk Verified");
 
   return (
     <>
