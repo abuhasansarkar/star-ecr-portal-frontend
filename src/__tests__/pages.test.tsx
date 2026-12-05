@@ -18,7 +18,11 @@ vi.mock("@/lib/api", async (importOriginal) => {
       staff: { list: vi.fn(), listRoles: vi.fn(), listSessions: vi.fn(), update: vi.fn() },
       registers: { syncStatus: vi.fn() },
       transactions: { list: vi.fn(), create: vi.fn(), get: vi.fn(), refund: vi.fn(), receiptHtml: vi.fn(), emailReceipt: vi.fn() },
-      reports: { x: vi.fn(), xHtml: vi.fn(), createZ: vi.fn(), listZ: vi.fn(), getZ: vi.fn(), zHtml: vi.fn(), verify: vi.fn() },
+      reports: {
+        x: vi.fn(), xHtml: vi.fn(), createZ: vi.fn(), listZ: vi.fn(), getZ: vi.fn(), zHtml: vi.fn(), verify: vi.fn(),
+        sales: vi.fn(), vat: vi.fn(), downloadSalesCsv: vi.fn(), downloadVatCsv: vi.fn(),
+      },
+      devices: { list: vi.fn(), createPairingCode: vi.fn(), revoke: vi.fn() },
       cvrOwnership: { sendCode: vi.fn(), verifyCode: vi.fn(), adminListUnverified: vi.fn(), adminVerify: vi.fn() },
       compliance: {
         listSaftExports: vi.fn(),
@@ -46,6 +50,8 @@ import { api, ApiError } from "@/lib/api";
 import { printHtml } from "@/utils/print";
 import ReportsPage from "@/app/dashboard/reports/page";
 import CvrVerificationBanner from "@/components/dashboard/CvrVerificationBanner";
+import DevicesPage from "@/app/dashboard/devices/page";
+import AnalyticsPage from "@/app/dashboard/analytics/page";
 import PaymentsPage from "@/app/dashboard/payments/page";
 import StaffPage from "@/app/dashboard/staff/page";
 import CompliancePage from "@/app/dashboard/compliance/page";
@@ -274,5 +280,147 @@ describe("CVR verification banner", () => {
     fireEvent.click(await screen.findByRole("button", { name: /send code/i }));
     expect(await screen.findByText(/no email address/i)).toBeInTheDocument();
     expect(screen.getByText(/verify your company manually/i)).toBeInTheDocument();
+  });
+});
+
+describe("Partial refunds", () => {
+  const detail = {
+    ...receipt,
+    status: "partially_refunded",
+    lines: [
+      { id: "l1", sequenceNo: 1, productName: "Tebirkes", quantity: 3, unitPriceExVat: 9.84, lineDiscount: 0, lineNetAmount: 29.52, lineVatRate: 25, lineVatAmount: 7.38, lineGrossAmount: 36.9, refundedQuantity: 1, refundableQuantity: 2 },
+      { id: "l2", sequenceNo: 2, productName: "Frimærke", quantity: 1, unitPriceExVat: 10, lineDiscount: 0, lineNetAmount: 10, lineVatRate: 0, lineVatAmount: 0, lineGrossAmount: 10, refundedQuantity: 0, refundableQuantity: 1 },
+    ],
+    payments: [],
+    refunds: [{ id: "r1", receiptNumber: 1002, transactionDatetime: "2026-12-05T11:00:00Z", grossAmount: -12.3, amountDue: -12.3 }],
+  };
+
+  it("refunds only the selected units, paid back by the chosen method", async () => {
+    m.transactions.get.mockReturnValue(ok(detail));
+    m.transactions.refund.mockReturnValue(ok({ ...receipt, id: "r2", receiptNumber: 1003, amountDue: -24.5 }));
+    render(<PaymentsPage />);
+    fireEvent.click(await screen.findByLabelText(/open receipt 1001/i));
+    expect(await screen.findByText("1 returned")).toBeInTheDocument();
+    expect(screen.getByText("#1002")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText(/units of tebirkes to refund/i), { target: { value: "2" } });
+    fireEvent.change(screen.getByLabelText(/refund payment method/i), { target: { value: "CASH" } });
+    fireEvent.click(screen.getByRole("button", { name: /refund selected/i }));
+    await waitFor(() => expect(m.transactions.refund).toHaveBeenCalledTimes(1));
+    expect(m.transactions.refund.mock.calls[0][1]).toMatchObject({ lines: [{ lineId: "l1", quantity: 2 }], refundPaymentMethodCode: "CASH" });
+    expect(await screen.findByText(/refund receipt #1003/i)).toBeInTheDocument();
+  });
+
+  it("blocks refunding more units than are left", async () => {
+    m.transactions.get.mockReturnValue(ok(detail));
+    render(<PaymentsPage />);
+    fireEvent.click(await screen.findByLabelText(/open receipt 1001/i));
+    fireEvent.change(await screen.findByLabelText(/units of tebirkes to refund/i), { target: { value: "3" } });
+    fireEvent.click(screen.getByRole("button", { name: /refund selected/i }));
+    expect(await screen.findByText(/only 2 of tebirkes/i)).toBeInTheDocument();
+    expect(m.transactions.refund).not.toHaveBeenCalled();
+  });
+
+  it("refunds everything left without a line list", async () => {
+    m.transactions.get.mockReturnValue(ok(detail));
+    m.transactions.refund.mockReturnValue(ok({ ...receipt, id: "r3", receiptNumber: 1004, amountDue: -34.6 }));
+    render(<PaymentsPage />);
+    fireEvent.click(await screen.findByLabelText(/open receipt 1001/i));
+    fireEvent.click(await screen.findByRole("button", { name: /refund everything left/i }));
+    await waitFor(() => expect(m.transactions.refund).toHaveBeenCalledTimes(1));
+    expect(m.transactions.refund.mock.calls[0][1].lines).toBeUndefined();
+  });
+});
+
+describe("POS devices page", () => {
+  beforeEach(() => {
+    m.devices.list.mockReturnValue(ok([
+      { id: "d1", registerId: "reg1", tokenPrefix: "spd_AbCdEfGh", lastUsedAt: "2026-12-05T10:00:00Z", lastUsedIp: "10.0.0.5", revokedAt: null, createdAt: "2026-12-01T10:00:00Z", registerName: "Kasse 1", terminalId: "T-1", branchId: "b1", registerStatus: "online", active: true },
+    ]));
+  });
+
+  it("creates a pairing code and shows it with a countdown", async () => {
+    m.devices.createPairingCode.mockReturnValue(ok({ id: "pc1", code: "ABCD-2345", expiresAt: new Date(Date.now() + 600_000).toISOString(), expiresInMinutes: 10, name: "Kasse 2", branchId: "b1" }));
+    render(<DevicesPage />);
+    expect(await screen.findByText("Kasse 1")).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "Nørrebro" })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/register name/i), { target: { value: "Kasse 2" } });
+    fireEvent.change(screen.getByLabelText(/branch/i), { target: { value: "b1" } });
+    fireEvent.click(screen.getByRole("button", { name: /create pairing code/i }));
+    expect(await screen.findByTestId("pairing-code")).toHaveTextContent("ABCD-2345");
+    expect(m.devices.createPairingCode).toHaveBeenCalledWith({ name: "Kasse 2", branchId: "b1" });
+    expect(screen.getByText(/expires in (9|10):\d\d/i)).toBeInTheDocument();
+  });
+
+  it("revokes a device only after confirmation", async () => {
+    m.devices.revoke.mockReturnValue(ok({ revoked: true, id: "d1" }));
+    render(<DevicesPage />);
+    fireEvent.click(await screen.findByRole("button", { name: /^revoke$/i }));
+    expect(m.devices.revoke).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: /revoke device/i }));
+    await waitFor(() => expect(m.devices.revoke).toHaveBeenCalledWith("d1"));
+    expect(await screen.findByText(/can no longer reach StarPay/i)).toBeInTheDocument();
+  });
+});
+
+describe("Sales & VAT reports page", () => {
+  beforeEach(() => {
+    m.reports.sales.mockImplementation(({ groupBy }: { groupBy: string }) =>
+      ok({
+        groupBy,
+        period: { from: "2026-12-01", to: "2026-12-05", timeZone: "Europe/Copenhagen" },
+        rows: groupBy === "category"
+          ? [{ key: "c1", label: "Bageri", transactionCount: 2, quantity: 5, netAmount: 46, vatAmount: 11.5, grossAmount: 57.5 }]
+          : [
+              { key: "p1", label: "Tebirkes", transactionCount: 2, quantity: 3, netAmount: 30, vatAmount: 7.5, grossAmount: 37.5 },
+              { key: "p2", label: "Frimærke", transactionCount: 1, quantity: 2, netAmount: 20, vatAmount: 0, grossAmount: 20 },
+            ],
+        totals: { saleCount: 2, refundCount: 1, netAmount: 66, vatAmount: 11.5, grossAmount: 77.5, averageSale: 45 },
+      })
+    );
+    m.reports.vat.mockReturnValue(ok({
+      period: { from: "2026-12-01", to: "2026-12-05", timeZone: "Europe/Copenhagen" },
+      rates: [
+        { rate: 25, salesNet: 56, salesVat: 14, refundNet: -10, refundVat: -2.5, netAmount: 46, vatAmount: 11.5, grossAmount: 57.5 },
+        { rate: 0, salesNet: 20, salesVat: 0, refundNet: 0, refundVat: 0, netAmount: 20, vatAmount: 0, grossAmount: 20 },
+      ],
+      totals: { netAmount: 66, vatAmount: 11.5, grossAmount: 77.5, zeroRatedNet: 20 },
+    }));
+    m.reports.downloadSalesCsv.mockResolvedValue(undefined);
+  });
+
+  it("shows sales rows, KPIs and the VAT to report", async () => {
+    render(<AnalyticsPage />);
+    expect(await screen.findByText("Tebirkes")).toBeInTheDocument();
+    expect(screen.getByTestId("vat-total")).toHaveTextContent(/11,50/);
+    expect(screen.getByText(/VAT-free turnover/)).toBeInTheDocument();
+    expect(screen.getByText("65,2 %")).toBeInTheDocument(); // share of 37,50 in 57,50
+  });
+
+  it("switches grouping, period and downloads CSV", async () => {
+    render(<AnalyticsPage />);
+    await screen.findByText("Tebirkes");
+    fireEvent.click(screen.getByRole("tab", { name: "Categories" }));
+    expect(await screen.findByText("Bageri")).toBeInTheDocument();
+    expect(m.reports.sales).toHaveBeenLastCalledWith(expect.objectContaining({ groupBy: "category" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Last month" }));
+    await waitFor(() => {
+      const last = m.reports.vat.mock.calls.at(-1)?.[0];
+      expect(last.from.endsWith("-01")).toBe(true);
+      expect(last.to < last.from).toBe(false);
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /download csv/i }));
+    await waitFor(() => expect(m.reports.downloadSalesCsv).toHaveBeenCalledWith(expect.objectContaining({ groupBy: "category" })));
+  });
+
+  it("blocks a reversed period without calling the API", async () => {
+    render(<AnalyticsPage />);
+    await screen.findByText("Tebirkes");
+    const calls = m.reports.sales.mock.calls.length;
+    fireEvent.change(screen.getByLabelText("From"), { target: { value: "2030-01-01" } });
+    expect(await screen.findByText(/end date must be on or after/i)).toBeInTheDocument();
+    expect(m.reports.sales.mock.calls.length).toBe(calls);
   });
 });

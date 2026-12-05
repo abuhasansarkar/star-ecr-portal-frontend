@@ -47,6 +47,15 @@ import {
   CvrCodeSendResult,
   CvrCodeVerifyResult,
   UnverifiedMerchant,
+  PairingCode,
+  PairedDevice,
+  SalesAnalyticsReport,
+  SalesGroupBy,
+  VatReport,
+  TeamOverview,
+  TeamRole,
+  CreatedInvitation,
+  InvitationLookup,
 } from "../types/api";
 import { buildQueryString } from "../utils/format";
 
@@ -342,10 +351,41 @@ export const api = {
 
   // 7. Better Auth Native Endpoints
   auth: {
+    /** With 2FA enabled the response is { twoFactorRedirect: true } and no session until a code is verified. */
     signIn: (email: string, password: string) =>
-      request<{ session?: Session; user?: User; token?: string }>("/api/auth/sign-in/email", {
+      request<{ session?: Session; user?: User; token?: string; twoFactorRedirect?: boolean; twoFactorMethods?: string[] }>(
+        "/api/auth/sign-in/email",
+        {
+          method: "POST",
+          body: JSON.stringify({ email, password }),
+        }
+      ),
+    /** Second sign-in step, or confirming a freshly enabled authenticator app. */
+    verifyTotp: (code: string, trustDevice = false) =>
+      request<{ token?: string; user?: User }>("/api/auth/two-factor/verify-totp", {
         method: "POST",
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ code, trustDevice }),
+      }),
+    verifyBackupCode: (code: string, trustDevice = false) =>
+      request<{ token?: string; user?: User }>("/api/auth/two-factor/verify-backup-code", {
+        method: "POST",
+        body: JSON.stringify({ code, trustDevice }),
+      }),
+    /** Starts authenticator setup: returns the otpauth URI and one-time backup codes. */
+    enableTwoFactor: (password?: string) =>
+      request<{ method: "totp"; totpURI: string; backupCodes: string[] }>("/api/auth/two-factor/enable", {
+        method: "POST",
+        body: JSON.stringify(password ? { password } : {}),
+      }),
+    disableTwoFactor: (password?: string) =>
+      request<{ status: boolean }>("/api/auth/two-factor/disable", {
+        method: "POST",
+        body: JSON.stringify(password ? { password } : {}),
+      }),
+    generateBackupCodes: (password?: string) =>
+      request<{ status: boolean; backupCodes: string[] }>("/api/auth/two-factor/generate-backup-codes", {
+        method: "POST",
+        body: JSON.stringify(password ? { password } : {}),
       }),
     getSession: () =>
       request<{ session: Session; user: User } | null>("/api/auth/get-session"),
@@ -748,7 +788,7 @@ export const api = {
     list: (
       params: {
         branchId?: string;
-        status?: "completed" | "refunded" | "voided";
+        status?: "completed" | "partially_refunded" | "refunded" | "voided";
         isTraining?: "true" | "false";
         from?: string;
         to?: string;
@@ -801,6 +841,10 @@ export const api = {
         shiftId?: string | null;
         staffSessionId?: string | null;
         reason?: string;
+        /** Partial refund: original line ids and units. Omit to refund everything still refundable. */
+        lines?: { lineId: string; quantity: number }[];
+        /** How the money is returned, e.g. "CASH". Defaults to how the customer paid. */
+        refundPaymentMethodCode?: string;
       } = {}
     ) =>
       request<ApiResponse<PosTransaction>>(`/api/v1/transactions/${id}/refund`, {
@@ -840,6 +884,56 @@ export const api = {
     zHtml: (id: string) =>
       request<string>(`/api/v1/reports/z/${id}?format=html`, { headers: { Accept: "text/html" } }),
     verify: () => request<ApiResponse<ZReportVerifyResult>>("/api/v1/reports/z/verify"),
+    /** Sales grouped by product, category, day, hour, staff, branch or payment (live receipts, net of refunds). */
+    sales: (params: { from: string; to: string; groupBy: SalesGroupBy }) =>
+      request<ApiResponse<SalesAnalyticsReport>>(`/api/v1/reports/sales${buildQueryString(params)}`),
+    downloadSalesCsv: (params: { from: string; to: string; groupBy: SalesGroupBy }) =>
+      downloadFileFromApi(
+        `/api/v1/reports/sales${buildQueryString({ ...params, format: "csv" })}`,
+        `salg-${params.groupBy}-${params.from}-${params.to}.csv`
+      ),
+    /** VAT (moms) per rate for the VAT return. */
+    vat: (params: { from: string; to: string }) =>
+      request<ApiResponse<VatReport>>(`/api/v1/reports/vat${buildQueryString(params)}`),
+    downloadVatCsv: (params: { from: string; to: string }) =>
+      downloadFileFromApi(`/api/v1/reports/vat${buildQueryString({ ...params, format: "csv" })}`, `moms-${params.from}-${params.to}.csv`),
+  },
+
+  // 15d. POS device pairing (devices then call the API with their own bearer token)
+  devices: {
+    list: () => request<ApiResponse<PairedDevice[]>>("/api/v1/devices"),
+    createPairingCode: (data: { name: string; branchId?: string | null }) =>
+      request<ApiResponse<PairingCode>>("/api/v1/devices/pairing-codes", {
+        method: "POST",
+        body: JSON.stringify(data),
+      }),
+    revoke: (id: string) =>
+      request<ApiResponse<{ revoked: boolean; id: string }>>(`/api/v1/devices/${id}/revoke`, { method: "POST" }),
+  },
+
+  // 15e. Team accounts (owner invites managers and accountants)
+  team: {
+    list: () => request<ApiResponse<TeamOverview>>("/api/v1/team"),
+    invite: (data: { email: string; role: TeamRole }) =>
+      request<ApiResponse<CreatedInvitation>>("/api/v1/team/invitations", { method: "POST", body: JSON.stringify(data) }),
+    revokeInvitation: (id: string) =>
+      request<ApiResponse<{ revoked: boolean }>>(`/api/v1/team/invitations/${id}/revoke`, { method: "POST" }),
+    updateMember: (id: string, role: TeamRole) =>
+      request<ApiResponse<{ id: string; role: TeamRole }>>(`/api/v1/team/members/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ role }),
+      }),
+    removeMember: (id: string) =>
+      request<ApiResponse<{ removed: boolean }>>(`/api/v1/team/members/${id}/remove`, { method: "POST" }),
+    /** Public: details of an invitation link. */
+    lookupInvitation: (token: string) =>
+      request<ApiResponse<InvitationLookup>>(`/api/v1/team/invitations/lookup?token=${encodeURIComponent(token)}`),
+    /** Public: invitee creates their login. */
+    acceptInvitation: (data: { token: string; name: string; password: string }) =>
+      request<ApiResponse<{ email: string; role: TeamRole }>>("/api/v1/team/invitations/accept", {
+        method: "POST",
+        body: JSON.stringify(data),
+      }),
   },
 
   // 15c. CVR ownership verification

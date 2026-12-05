@@ -30,7 +30,7 @@ export default function PaymentsPage() {
   const [staff, setStaff] = useState<PosStaffAccount[]>([]);
   const [registers, setRegisters] = useState<PosRegister[]>([]);
 
-  const [statusFilter, setStatusFilter] = useState<"" | "completed" | "refunded" | "voided">("");
+  const [statusFilter, setStatusFilter] = useState<"" | "completed" | "partially_refunded" | "refunded" | "voided">("");
   const [branchFilter, setBranchFilter] = useState("");
   const [trainingFilter, setTrainingFilter] = useState<"" | "true" | "false">("");
   const [page, setPage] = useState(1);
@@ -42,6 +42,9 @@ export default function PaymentsPage() {
   const [detailTx, setDetailTx] = useState<PosTransaction | null>(null);
   const [refundReason, setRefundReason] = useState("Customer return");
   const [refundBusy, setRefundBusy] = useState(false);
+  // Partial refund: units to return per original line id, and how the money goes back ("" = as paid).
+  const [refundQty, setRefundQty] = useState<Record<string, string>>({});
+  const [refundMethodCode, setRefundMethodCode] = useState("");
   const [receiptEmail, setReceiptEmail] = useState("");
   const [receiptPrinting, setReceiptPrinting] = useState(false);
   const [receiptEmailing, setReceiptEmailing] = useState(false);
@@ -179,6 +182,8 @@ export default function PaymentsPage() {
     try {
       const res = await api.transactions.get(txId);
       setDetailTx(res.data);
+      setRefundQty({});
+      setRefundMethodCode("");
     } catch (err: unknown) {
       setToast({ type: "error", message: getErrorMessage(err, "Failed to load receipt details.") });
     }
@@ -220,14 +225,38 @@ export default function PaymentsPage() {
     }
   };
 
-  const handleRefund = async () => {
+  const refundSelection = (detailTx?.lines || [])
+    .map((l) => ({ line: l, quantity: parseMoneyInput(refundQty[l.id] ?? "") }))
+    .filter((s): s is { line: (typeof s)["line"]; quantity: number } => s.quantity !== null && s.quantity > 0);
+  const refundEstimate = refundSelection.reduce(
+    (sum, s) => sum + (s.line.quantity ? (s.line.lineGrossAmount * s.quantity) / s.line.quantity : 0),
+    0
+  );
+
+  /** whole = true refunds everything still refundable; otherwise only the selected units. */
+  const handleRefund = async (whole: boolean) => {
     if (!detailTx) return;
+    if (!whole) {
+      if (refundSelection.length === 0) {
+        setToast({ type: "error", message: "Enter how many units of each item the customer returns." });
+        return;
+      }
+      const over = refundSelection.find((s) => s.quantity > (s.line.refundableQuantity ?? s.line.quantity));
+      if (over) {
+        setToast({ type: "error", message: `Only ${over.line.refundableQuantity ?? over.line.quantity} of ${over.line.productName} can be refunded.` });
+        return;
+      }
+    }
     setRefundBusy(true);
     try {
-      const res = await api.transactions.refund(detailTx.id, { reason: refundReason.trim() || undefined });
+      const res = await api.transactions.refund(detailTx.id, {
+        reason: refundReason.trim() || undefined,
+        lines: whole ? undefined : refundSelection.map((s) => ({ lineId: s.line.id, quantity: s.quantity })),
+        refundPaymentMethodCode: refundMethodCode || undefined,
+      });
       setToast({
         type: "success",
-        message: `Created refund receipt #${res.data.receiptNumber}.`,
+        message: `Created refund receipt #${res.data.receiptNumber} (${formatDkk(res.data.amountDue)}).`,
       });
       setDetailTx(null);
       await loadTransactions();
@@ -438,13 +467,14 @@ export default function PaymentsPage() {
             <select
               value={statusFilter}
               onChange={(e) => {
-                setStatusFilter(e.target.value as "" | "completed" | "refunded" | "voided");
+                setStatusFilter(e.target.value as "" | "completed" | "partially_refunded" | "refunded" | "voided");
                 setPage(1);
               }}
               className="rounded-xl border border-border bg-background px-3 py-1.5 text-xs font-semibold text-foreground"
             >
               <option value="">All Statuses</option>
               <option value="completed">Completed</option>
+              <option value="partially_refunded">Partially refunded</option>
               <option value="refunded">Refunded</option>
               <option value="voided">Voided</option>
             </select>
@@ -542,14 +572,14 @@ export default function PaymentsPage() {
                     <td className="p-3.5">
                       <span
                         className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase ${
-                          tx.status === "refunded"
+                          tx.status === "refunded" || tx.status === "partially_refunded"
                             ? "bg-warning-subtle text-warning-foreground"
                             : tx.status === "voided"
                             ? "bg-error-subtle text-error-foreground"
                             : "bg-success-subtle text-success-foreground"
                         }`}
                       >
-                        {tx.status}
+                        {tx.status === "partially_refunded" ? "part. refunded" : tx.status}
                       </span>
                     </td>
                     <td className="p-3.5 font-mono text-foreground-muted">{formatDkk(tx.netAmount)}</td>
@@ -761,7 +791,12 @@ export default function PaymentsPage() {
                         Ex-VAT {formatDkk(l.unitPriceExVat)} • VAT {l.lineVatRate}% ({formatDkk(l.lineVatAmount)})
                       </div>
                     </div>
-                    <div className="font-mono font-bold text-foreground">{formatDkk(l.lineGrossAmount)}</div>
+                    <div className="text-right">
+                      <div className="font-mono font-bold text-foreground">{formatDkk(l.lineGrossAmount)}</div>
+                      {l.refundedQuantity ? (
+                        <div className="text-[11px] font-semibold text-warning-foreground">{l.refundedQuantity} returned</div>
+                      ) : null}
+                    </div>
                   </div>
                 ))}
               </div>
@@ -784,24 +819,107 @@ export default function PaymentsPage() {
               </div>
             </div>
 
-            {detailTx.status === "completed" && !detailTx.originalTransactionId && (
+            {detailTx.refunds && detailTx.refunds.length > 0 && (
+              <div>
+                <h4 className="font-bold text-foreground mb-2">Refund receipts</h4>
+                <div className="divide-y divide-border rounded-xl border border-border overflow-hidden">
+                  {detailTx.refunds.map((r) => (
+                    <button
+                      key={r.id}
+                      type="button"
+                      onClick={() => openReceipt(r.id)}
+                      className="flex w-full items-center justify-between bg-background px-4 py-2.5 text-left hover:bg-card-hover"
+                    >
+                      <span className="font-semibold text-accent">#{r.receiptNumber}</span>
+                      <span className="text-foreground-muted">{formatDateTime(r.transactionDatetime)}</span>
+                      <span className="font-mono font-bold text-foreground">{formatDkk(r.amountDue)}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {(detailTx.status === "completed" || detailTx.status === "partially_refunded") && !detailTx.originalTransactionId && (
               <div className="rounded-xl border border-warning/40 bg-warning-subtle p-4 space-y-3">
-                <div className="font-bold text-warning-foreground">Issue Linked Refund Receipt</div>
-                <input
-                  type="text"
-                  value={refundReason}
-                  onChange={(e) => setRefundReason(e.target.value)}
-                  placeholder="Refund reason (logged to Electronic Journal)"
-                  className="w-full rounded-xl border border-border bg-card px-3 py-2 text-xs text-foreground"
-                />
-                <button
-                  type="button"
-                  disabled={refundBusy}
-                  onClick={handleRefund}
-                  className="rounded-xl bg-error px-4 py-2 text-xs font-bold text-white hover:bg-error/90 disabled:opacity-50"
-                >
-                  {refundBusy ? "Processing Refund..." : "Refund Entire Receipt"}
-                </button>
+                <div className="font-bold text-warning-foreground">Issue refund receipt</div>
+                <p className="text-[11px] text-warning-foreground/80">
+                  Enter the units the customer returns, or refund everything that is left. Each refund gets its own receipt number.
+                </p>
+                <div className="divide-y divide-border rounded-xl border border-border bg-card overflow-hidden">
+                  {(detailTx.lines || []).map((l) => {
+                    const left = l.refundableQuantity ?? l.quantity;
+                    return (
+                      <div key={l.id} className="flex items-center justify-between gap-3 px-3 py-2">
+                        <label htmlFor={`refund-qty-${l.id}`} className="min-w-0 flex-1">
+                          <span className="block truncate font-semibold text-foreground">{l.productName}</span>
+                          <span className="text-[11px] text-foreground-muted">{left > 0 ? `${left} of ${l.quantity} refundable` : "Fully returned"}</span>
+                        </label>
+                        <input
+                          id={`refund-qty-${l.id}`}
+                          type="text"
+                          inputMode="decimal"
+                          disabled={left <= 0}
+                          value={refundQty[l.id] ?? ""}
+                          onChange={(e) => setRefundQty((prev) => ({ ...prev, [l.id]: e.target.value }))}
+                          placeholder="0"
+                          aria-label={`Units of ${l.productName} to refund`}
+                          className="w-20 rounded-lg border border-border bg-background px-2 py-1.5 text-right font-mono disabled:opacity-40"
+                        />
+                        <button
+                          type="button"
+                          disabled={left <= 0}
+                          onClick={() => setRefundQty((prev) => ({ ...prev, [l.id]: String(left).replace(".", ",") }))}
+                          className="text-[11px] font-semibold text-accent hover:underline disabled:opacity-40"
+                        >
+                          All
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <input
+                    type="text"
+                    value={refundReason}
+                    onChange={(e) => setRefundReason(e.target.value)}
+                    placeholder="Refund reason (logged to Electronic Journal)"
+                    aria-label="Refund reason"
+                    className="w-full rounded-xl border border-border bg-card px-3 py-2 text-xs text-foreground"
+                  />
+                  <select
+                    value={refundMethodCode}
+                    onChange={(e) => setRefundMethodCode(e.target.value)}
+                    aria-label="Refund payment method"
+                    className="w-full rounded-xl border border-border bg-card px-3 py-2 text-xs text-foreground"
+                  >
+                    <option value="">Pay back as the customer paid</option>
+                    {methods
+                      .filter((m) => m.isActive)
+                      .map((m) => (
+                        <option key={m.id} value={m.code}>
+                          Pay back by {m.code} — {m.description}
+                        </option>
+                      ))}
+                  </select>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    disabled={refundBusy || refundSelection.length === 0}
+                    onClick={() => handleRefund(false)}
+                    className="rounded-xl bg-error px-4 py-2 text-xs font-bold text-white hover:bg-error/90 disabled:opacity-50"
+                  >
+                    {refundBusy ? "Processing..." : `Refund selected${refundSelection.length ? ` (≈ ${formatDkk(refundEstimate)})` : ""}`}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={refundBusy}
+                    onClick={() => handleRefund(true)}
+                    className="rounded-xl border border-error/40 px-4 py-2 text-xs font-bold text-error hover:bg-error-subtle disabled:opacity-50"
+                  >
+                    {detailTx.status === "partially_refunded" ? "Refund everything left" : "Refund entire receipt"}
+                  </button>
+                </div>
               </div>
             )}
           </div>

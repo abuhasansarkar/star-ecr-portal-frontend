@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/hooks";
 import ThemeToggle from "@/components/ThemeToggle";
+import TwoFactorSettings from "@/components/dashboard/TwoFactorSettings";
 import { API_BASE_URL } from "@/lib/api";
 
 export default function SettingsPage() {
@@ -50,6 +51,8 @@ export default function SettingsPage() {
               Reset Password
             </Link>
           </div>
+
+          <TwoFactorSettings />
 
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 py-2 border-t border-border">
             <div>

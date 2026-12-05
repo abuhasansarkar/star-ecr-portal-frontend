@@ -16,7 +16,10 @@ interface AuthContextType {
   session: Session | null;
   isLoading: boolean;
   error: string | null;
-  signIn: (email: string, password: string) => Promise<void>;
+  /** Resolves with twoFactorRequired when the account needs an authenticator code next. */
+  signIn: (email: string, password: string) => Promise<{ twoFactorRequired: boolean }>;
+  /** Completes a 2FA sign-in with an authenticator code or a backup code. */
+  completeTwoFactor: (code: string, options?: { backupCode?: boolean; trustDevice?: boolean }) => Promise<void>;
   signOut: () => Promise<void>;
   signUp: (data: MerchantSignupRequest) => Promise<void>;
   sendOtp: (email: string, type: OtpType) => Promise<void>;
@@ -100,13 +103,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const signIn = async (email: string, password: string) => {
     setError(null);
     try {
-      await api.auth.signIn(email, password);
+      const res = await api.auth.signIn(email, password);
+      if (res?.twoFactorRedirect) return { twoFactorRequired: true };
       await refreshUser();
+      return { twoFactorRequired: false };
     } catch (err: unknown) {
       const msg = getErrorMessage(err, "Failed to sign in");
       setError(msg);
       throw err;
     }
+  };
+
+  const completeTwoFactor = async (code: string, options: { backupCode?: boolean; trustDevice?: boolean } = {}) => {
+    setError(null);
+    const clean = code.trim();
+    if (options.backupCode) await api.auth.verifyBackupCode(clean, Boolean(options.trustDevice));
+    else await api.auth.verifyTotp(clean.replace(/\s/g, ""), Boolean(options.trustDevice));
+    await refreshUser();
   };
 
   const signOut = async () => {
@@ -187,6 +200,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         isLoading,
         error,
         signIn,
+        completeTwoFactor,
         signOut,
         signUp,
         sendOtp,

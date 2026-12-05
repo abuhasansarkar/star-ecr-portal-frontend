@@ -11,6 +11,7 @@ const HIDDEN_NAVBAR_PREFIXES = [
   "/login",
   "/forgot-password",
   "/onboarding",
+  "/accept-invite",
 ];
 
 export default function ConditionalNavbar() {

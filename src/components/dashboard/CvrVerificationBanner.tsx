@@ -24,6 +24,13 @@ export default function CvrVerificationBanner() {
   const [needsManual, setNeedsManual] = useState(false);
 
   if (!user?.cvr || user.cvrVerifiedAt) return null;
+  if (user.role === "team") {
+    return (
+      <div role="region" aria-label="Company verification" className="mx-4 mt-4 rounded-2xl border border-warning/40 bg-warning-subtle px-4 py-3 text-xs text-warning-foreground sm:mx-6 lg:mx-8">
+        <strong>Company ownership is not verified yet.</strong> Live sales and SAF-T exports unlock when the account owner verifies CVR {user.cvr}.
+      </div>
+    );
+  }
 
   const sendCode = async () => {
     setSending(true);

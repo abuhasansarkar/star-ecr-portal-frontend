@@ -101,6 +101,11 @@ export interface User {
   /** Set once the merchant proved they own the CVR (or were grandfathered/whitelisted). */
   cvrVerifiedAt?: string | null;
   cvrVerificationMethod?: "virk_email" | "admin" | "whitelist" | "legacy" | "seed" | "test" | string | null;
+  /** Better Auth two-factor (authenticator app) is active for this login. */
+  twoFactorEnabled?: boolean | null;
+  /** Team logins only: their role inside the merchant's account, and the merchant (owner) id. */
+  teamRole?: TeamRole | null;
+  merchantId?: string | null;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -447,6 +452,9 @@ export interface PosTransactionLine {
   lineVatRate: number;
   lineVatAmount: number;
   lineGrossAmount: number;
+  /** Sales only (detail view): units already returned and units that can still be refunded. */
+  refundedQuantity?: number;
+  refundableQuantity?: number;
 }
 
 export interface PosTransactionPayment {
@@ -477,13 +485,15 @@ export interface PosTransaction {
   clientTransactionId?: string | null;
   /** True when the server returned an already-recorded sale for a repeated idempotency key. */
   idempotentReplay?: boolean;
-  status: "completed" | "refunded" | "voided";
+  status: "completed" | "partially_refunded" | "refunded" | "voided";
   originalTransactionId?: string | null;
   customerReference?: string | null;
   isTraining: boolean;
   createdAt: string;
   lines?: PosTransactionLine[];
   payments?: PosTransactionPayment[];
+  /** Sales only (detail view): refund receipts issued against this sale. */
+  refunds?: { id: string; receiptNumber: number; transactionDatetime: string; grossAmount: number; amountDue: number }[];
 }
 
 export interface TransactionListResponse {
@@ -660,4 +670,123 @@ export interface UnverifiedMerchant {
   companyName: string | null;
   cvr: string;
   createdAt: string;
+}
+
+// ---------------------------------------------------------------------------
+// Phase 3: POS device pairing
+// ---------------------------------------------------------------------------
+
+export interface PairingCode {
+  id: string;
+  /** Shown once, format XXXX-XXXX. */
+  code: string;
+  expiresAt: string;
+  expiresInMinutes: number;
+  name: string;
+  branchId: string | null;
+}
+
+export interface PairedDevice {
+  id: string;
+  registerId: string;
+  tokenPrefix: string;
+  lastUsedAt: string | null;
+  lastUsedIp: string | null;
+  revokedAt: string | null;
+  createdAt: string;
+  registerName: string;
+  terminalId: string;
+  branchId: string | null;
+  registerStatus: string;
+  active: boolean;
+}
+
+// ---------------------------------------------------------------------------
+// Phase 3: sales analytics & VAT report
+// ---------------------------------------------------------------------------
+
+export type SalesGroupBy = "product" | "category" | "day" | "hour" | "staff" | "branch" | "payment";
+
+export interface SalesAnalyticsRow {
+  key: string;
+  label: string;
+  transactionCount: number;
+  /** Product/category groupings only. */
+  quantity?: number;
+  /** Not present for the payment grouping. */
+  netAmount?: number;
+  vatAmount?: number;
+  grossAmount: number;
+}
+
+export interface SalesAnalyticsReport {
+  groupBy: SalesGroupBy;
+  period: { from: string; to: string; timeZone: string };
+  rows: SalesAnalyticsRow[];
+  totals: { saleCount: number; refundCount: number; netAmount: number; vatAmount: number; grossAmount: number; averageSale: number };
+}
+
+export interface VatReportRate {
+  rate: number;
+  salesNet: number;
+  salesVat: number;
+  refundNet: number;
+  refundVat: number;
+  netAmount: number;
+  vatAmount: number;
+  grossAmount: number;
+}
+
+export interface VatReport {
+  period: { from: string; to: string; timeZone: string };
+  rates: VatReportRate[];
+  totals: { netAmount: number; vatAmount: number; grossAmount: number; zeroRatedNet: number };
+}
+
+// ---------------------------------------------------------------------------
+// Phase 3: team accounts
+// ---------------------------------------------------------------------------
+
+export type TeamRole = "manager" | "accountant";
+
+export interface TeamMember {
+  id: string;
+  userId: string;
+  role: TeamRole;
+  disabledAt: string | null;
+  createdAt: string;
+  name: string;
+  email: string;
+  twoFactorEnabled: boolean | null;
+  active: boolean;
+}
+
+export interface TeamInvitation {
+  id: string;
+  email: string;
+  role: TeamRole;
+  expiresAt: string;
+  createdAt: string;
+}
+
+export interface TeamOverview {
+  members: TeamMember[];
+  invitations: TeamInvitation[];
+}
+
+export interface CreatedInvitation {
+  id: string;
+  email: string;
+  role: TeamRole;
+  expiresAt: string;
+  delivered: boolean;
+  /** Local development only (no mail server). */
+  devLink?: string;
+}
+
+export interface InvitationLookup {
+  email: string;
+  role: TeamRole;
+  companyName: string | null;
+  expiresAt: string;
 }

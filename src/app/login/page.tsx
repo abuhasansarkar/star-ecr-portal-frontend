@@ -13,7 +13,7 @@ import { getErrorMessage } from "@/utils/format";
 
 export default function LoginPage() {
   const router = useRouter();
-  const { signIn, user, isLoading: authLoading, error: authError } = useAuth();
+  const { signIn, completeTwoFactor, user, isLoading: authLoading, error: authError } = useAuth();
   const {
     sendOtp,
     verifyOtp,
@@ -31,6 +31,11 @@ export default function LoginPage() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [needsEmailVerification, setNeedsEmailVerification] = useState(false);
   const [showOtpStep, setShowOtpStep] = useState(false);
+  // Second sign-in step for accounts with an authenticator app.
+  const [twoFactorStep, setTwoFactorStep] = useState(false);
+  const [twoFactorCode, setTwoFactorCode] = useState("");
+  const [useBackupCode, setUseBackupCode] = useState(false);
+  const [trustDevice, setTrustDevice] = useState(false);
 
   // Already signed in (e.g. returning via a bookmark): skip the form.
   useEffect(() => {
@@ -51,7 +56,12 @@ export default function LoginPage() {
     setNeedsEmailVerification(false);
 
     try {
-      await signIn(email.trim(), password);
+      const { twoFactorRequired } = await signIn(email.trim(), password);
+      if (twoFactorRequired) {
+        setTwoFactorStep(true);
+        setTwoFactorCode("");
+        return;
+      }
       router.push("/dashboard");
     } catch (err: unknown) {
       const msg = getErrorMessage(err, "Invalid email or password. Please check your credentials.");
@@ -82,10 +92,38 @@ export default function LoginPage() {
     setErrorMessage(null);
     try {
       await verifyOtp(email.trim(), otp);
-      await signIn(email.trim(), password);
+      const { twoFactorRequired } = await signIn(email.trim(), password);
+      if (twoFactorRequired) {
+        setShowOtpStep(false);
+        setTwoFactorStep(true);
+        return;
+      }
       router.push("/dashboard");
     } catch (err: unknown) {
       setErrorMessage(getErrorMessage(err, "OTP verification failed. Please check the code and try again."));
+    }
+  };
+
+  const handleTwoFactorSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const code = twoFactorCode.trim();
+    if (!useBackupCode && !/^\d{6}$/.test(code.replace(/\s/g, ""))) {
+      setErrorMessage("Enter the 6-digit code from your authenticator app.");
+      return;
+    }
+    if (useBackupCode && code.length < 6) {
+      setErrorMessage("Enter one of your backup codes.");
+      return;
+    }
+    setIsLoading(true);
+    setErrorMessage(null);
+    try {
+      await completeTwoFactor(code, { backupCode: useBackupCode, trustDevice });
+      router.push("/dashboard");
+    } catch (err: unknown) {
+      setErrorMessage(getErrorMessage(err, "That code is not valid. Please try again."));
+    } finally {
+      setIsLoading(false);
     }
   };
 
@@ -111,7 +149,76 @@ export default function LoginPage() {
 
         <div className="mx-auto w-full max-w-md my-auto">
           <div className="rounded-2xl border border-border bg-card p-6 sm:p-8 shadow-sm space-y-6">
-            {showOtpStep ? (
+            {twoFactorStep ? (
+              <form onSubmit={handleTwoFactorSubmit} className="space-y-4" aria-labelledby="tfa-title">
+                <div className="space-y-1.5">
+                  <h1 id="tfa-title" className="text-2xl font-extrabold tracking-tight text-foreground">
+                    Two-factor verification
+                  </h1>
+                  <p className="text-xs sm:text-sm text-foreground-muted">
+                    {useBackupCode
+                      ? "Enter one of the backup codes you saved when you set up two-factor login. Each code works once."
+                      : "Open your authenticator app and enter the 6-digit code for StarPay."}
+                  </p>
+                </div>
+                {errorMessage && (
+                  <div role="alert" className="rounded-xl border border-error/30 bg-error-subtle p-3 text-xs font-medium text-error-foreground">
+                    {errorMessage}
+                  </div>
+                )}
+                <div>
+                  <label htmlFor="tfa-code" className="block text-xs font-bold text-foreground mb-1.5">
+                    {useBackupCode ? "Backup code" : "Authentication code"}
+                  </label>
+                  <input
+                    id="tfa-code"
+                    value={twoFactorCode}
+                    onChange={(e) => setTwoFactorCode(useBackupCode ? e.target.value : e.target.value.replace(/[^\d]/g, "").slice(0, 6))}
+                    inputMode={useBackupCode ? "text" : "numeric"}
+                    autoComplete="one-time-code"
+                    autoFocus
+                    placeholder={useBackupCode ? "xxxxx-xxxxx" : "123456"}
+                    disabled={busy}
+                    className="w-full px-4 py-2.5 rounded-xl border border-border bg-background text-foreground font-mono text-lg tracking-[0.3em] focus:outline-none focus:ring-2 focus:ring-accent/20 focus:border-accent disabled:opacity-50"
+                  />
+                </div>
+                <label className="flex items-center gap-2 text-xs font-medium text-foreground">
+                  <input type="checkbox" checked={trustDevice} onChange={(e) => setTrustDevice(e.target.checked)} className="accent-accent" />
+                  Trust this browser for 30 days
+                </label>
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="flex h-12 w-full items-center justify-center rounded-xl bg-accent px-6 text-sm font-bold text-white shadow-sm hover:bg-accent/90 disabled:opacity-50"
+                >
+                  {isLoading ? "Verifying..." : "Verify and sign in →"}
+                </button>
+                <div className="flex items-center justify-between text-xs">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setUseBackupCode((v) => !v);
+                      setTwoFactorCode("");
+                      setErrorMessage(null);
+                    }}
+                    className="font-semibold text-accent hover:underline"
+                  >
+                    {useBackupCode ? "Use authenticator app instead" : "Use a backup code"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTwoFactorStep(false);
+                      setTwoFactorCode("");
+                      setErrorMessage(null);
+                    }}
+                    className="font-semibold text-foreground-muted hover:text-foreground"
+                  >
+                    ← Back
+                  </button>
+                </div>
+              </form>
+            ) : showOtpStep ? (
               <div className="space-y-5">
                 <div className="text-center space-y-2">
                   <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-accent-subtle text-accent text-xl">
