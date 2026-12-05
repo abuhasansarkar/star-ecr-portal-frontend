@@ -10,6 +10,8 @@ import { CvrLookupResult } from "@/types/api";
 import { api } from "@/lib/api";
 import { getErrorMessage } from "@/utils/format";
 
+import { LanguageToggle, useT } from "@/i18n";
+import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 interface FormData {
   cvr: string;
   companyName: string;
@@ -22,6 +24,8 @@ interface FormData {
 type Step = "cvr" | "details";
 
 export default function GoogleCvrOnboardingPage() {
+  const { t } = useT();
+  useDocumentTitle(t("Company details"));
   const router = useRouter();
   const { user, isLoading: authLoading, refreshUser, signOut } = useAuth();
   const { lookupCvr, isLoading: cvrLoading } = useCvr();
@@ -57,7 +61,7 @@ export default function GoogleCvrOnboardingPage() {
       const cvr = (explicitCvr ?? formData.cvr).trim();
 
       if (!/^\d{8}$/.test(cvr)) {
-        setErrors({ cvr: "Please enter a valid 8-digit CVR number." });
+        setErrors({ cvr: t("Please enter a valid 8-digit CVR number.") });
         return;
       }
 
@@ -67,7 +71,7 @@ export default function GoogleCvrOnboardingPage() {
             const wl = await api.whitelist.check(user.email);
             if (!wl.data.isWhitelisted) {
               setErrors({
-                cvr: `Your Google email (${user.email}) is not pre-approved for CVR 00000000 crypto bypass. Please enter a Danish 8-digit CVR or ask an admin to whitelist your email.`,
+                cvr: t("Your Google email ({email}) is not pre-approved for CVR 00000000 crypto bypass. Please enter a Danish 8-digit CVR or ask an admin to whitelist your email.", { email: user.email }),
               });
               return;
             }
@@ -95,7 +99,7 @@ export default function GoogleCvrOnboardingPage() {
 
         if (data.isActive === false || data.status === "Deactive") {
           setErrors({
-            cvr: `This business (${data.companyName}) is marked as DEACTIVE in the Erhvervsstyrelsen Virk registry. Accounts cannot be opened for dissolved businesses.`,
+            cvr: t("This business ({companyName}) is marked as DEACTIVE in the Erhvervsstyrelsen Virk registry. Accounts cannot be opened for dissolved businesses.", { companyName: data.companyName }),
           });
           return;
         }
@@ -104,7 +108,7 @@ export default function GoogleCvrOnboardingPage() {
           const checkResult = await api.auth.checkCvrRegistered(cvr);
           if (checkResult?.data?.alreadyRegistered) {
             setErrors({
-              cvr: `CVR ${cvr} (${data.companyName}) is already registered with another StarPay account. Each company can only have one account.`,
+              cvr: t("CVR {cvr} ({companyName}) is already registered with another StarPay account. Each company can only have one account.", { cvr, companyName: data.companyName }),
             });
             return;
           }
@@ -124,11 +128,11 @@ export default function GoogleCvrOnboardingPage() {
         setStep("details");
       } catch (err: unknown) {
         setErrors({
-          cvr: getErrorMessage(err, "No company found for this CVR number. Please check and try again."),
+          cvr: getErrorMessage(err, t("No company found for this CVR number. Please check and try again.")),
         });
       }
     },
-    [formData.cvr, lookupCvr, user]
+    [formData.cvr, lookupCvr, user, t]
   );
 
   const validateDetails = (): boolean => {
@@ -136,12 +140,12 @@ export default function GoogleCvrOnboardingPage() {
     const isCrypto = formData.cvr === "00000000";
 
     if (!isCrypto) {
-      if (!formData.companyName.trim()) newErrors.companyName = "Company name is required";
-      if (!formData.addressStreet.trim()) newErrors.addressStreet = "Street address is required";
-      if (!formData.postCode.trim()) newErrors.postCode = "Postal code is required";
-      if (!formData.city.trim()) newErrors.city = "City is required";
+      if (!formData.companyName.trim()) newErrors.companyName = t("Company name is required");
+      if (!formData.addressStreet.trim()) newErrors.addressStreet = t("Street address is required");
+      if (!formData.postCode.trim()) newErrors.postCode = t("Postal code is required");
+      if (!formData.city.trim()) newErrors.city = t("City is required");
     } else if (!formData.companyName.trim()) {
-      newErrors.companyName = "Merchant / company name is required";
+      newErrors.companyName = t("Merchant / company name is required");
     }
 
     setErrors(newErrors);
@@ -167,7 +171,7 @@ export default function GoogleCvrOnboardingPage() {
       await refreshUser();
       router.push("/dashboard");
     } catch (err: unknown) {
-      setSubmitError(getErrorMessage(err, "Failed to link CVR. Please try again."));
+      setSubmitError(getErrorMessage(err, t("Failed to link CVR. Please try again.")));
     } finally {
       setIsSubmitting(false);
     }
@@ -197,19 +201,21 @@ export default function GoogleCvrOnboardingPage() {
             <span className="lg:hidden flex h-7 w-7 items-center justify-center rounded-lg bg-accent text-white font-bold text-xs">
               ★
             </span>
-            <span>← Back to StarPay</span>
+            <span>{t("← Back to StarPay")}</span>
           </Link>
-          <ThemeToggle />
+          <div className="flex items-center gap-2">
+            <LanguageToggle />
+            <ThemeToggle />
+          </div>
         </div>
 
         <div className="mx-auto w-full max-w-xl my-auto space-y-5">
           <div>
             <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
-              Link your Danish CVR Number
+              {t("Link your Danish CVR Number")}
             </h1>
             <p className="mt-1.5 text-xs sm:text-sm text-foreground-muted">
-              Signed in with Google as <span className="font-semibold text-foreground">{user?.email}</span>. Link
-              your CVR to activate your merchant portal.
+              {t("Signed in with Google as")} <span className="font-semibold text-foreground">{user?.email}</span>{t(". Link your CVR to activate your merchant portal.")}
             </p>
           </div>
 
@@ -226,15 +232,15 @@ export default function GoogleCvrOnboardingPage() {
             {step === "cvr" && (
               <div className="space-y-5">
                 <div>
-                  <h2 className="text-base font-bold text-foreground">Step 1: Verify Danish CVR</h2>
+                  <h2 className="text-base font-bold text-foreground">{t("Step 1: Verify Danish CVR")}</h2>
                   <p className="mt-1 text-xs sm:text-sm text-foreground-muted">
-                    Enter your 8-digit CVR to retrieve official Erhvervsstyrelsen Virk records.
+                    {t("Enter your 8-digit CVR to retrieve official Erhvervsstyrelsen Virk records.")}
                   </p>
                 </div>
 
                 <div>
                   <label htmlFor="cvr" className="block text-xs font-bold text-foreground mb-1.5">
-                    CVR Number <span className="text-error">*</span>
+                    {t("CVR Number")} <span className="text-error">*</span>
                   </label>
                   <div className="flex gap-2.5">
                     <input
@@ -261,12 +267,12 @@ export default function GoogleCvrOnboardingPage() {
                       disabled={isLoading || formData.cvr.length !== 8}
                       className="px-5 py-3 rounded-xl bg-accent text-white text-xs sm:text-sm font-bold hover:bg-accent/90 transition-all disabled:opacity-50"
                     >
-                      {cvrLoading ? "Verifying..." : "Verify →"}
+                      {cvrLoading ? t("Verifying...") : t("Verify →")}
                     </button>
                   </div>
 
                   <div className="mt-2.5 flex items-center justify-between gap-2 text-[11px] text-foreground-muted">
-                    <span>Pre-approved crypto merchant?</span>
+                    <span>{t("Pre-approved crypto merchant?")}</span>
                     <button
                       type="button"
                       onClick={() => {
@@ -275,7 +281,7 @@ export default function GoogleCvrOnboardingPage() {
                       }}
                       className="rounded-md border border-border bg-background-subtle px-2 py-0.5 font-mono text-foreground hover:border-accent"
                     >
-                      Use 00000000 (Crypto Bypass)
+                      {t("Use 00000000 (Crypto Bypass)")}
                     </button>
                   </div>
 
@@ -300,17 +306,17 @@ export default function GoogleCvrOnboardingPage() {
                     }}
                     className="text-xs font-semibold text-foreground-muted hover:text-foreground"
                   >
-                    ← Change CVR
+                    {t("← Change CVR")}
                   </button>
                   <span className="font-mono text-xs font-bold text-success-foreground bg-success-subtle px-2.5 py-0.5 rounded-full">
-                    {isCrypto ? "Crypto Bypass 00000000" : `CVR ${formData.cvr} Verified`}
+                    {isCrypto ? t("Crypto Bypass 00000000") : t("CVR {cvr} Verified", { cvr: formData.cvr })}
                   </span>
                 </div>
 
                 <div className="space-y-3">
                   <div>
                     <label htmlFor="companyName" className="block text-xs font-bold text-foreground mb-1">
-                      {isCrypto ? "Merchant / Company Name *" : "Legal Company Name *"}
+                      {isCrypto ? t("Merchant / Company Name *") : t("Legal Company Name *")}
                     </label>
                     <input
                       id="companyName"
@@ -328,7 +334,7 @@ export default function GoogleCvrOnboardingPage() {
                       <div className="grid grid-cols-3 gap-3">
                         <div className="col-span-2">
                           <label htmlFor="addressStreet" className="block text-xs font-bold text-foreground mb-1">
-                            Street *
+                            {t("Street *")}
                           </label>
                           <input
                             id="addressStreet"
@@ -346,7 +352,7 @@ export default function GoogleCvrOnboardingPage() {
                         </div>
                         <div>
                           <label htmlFor="addressNumber" className="block text-xs font-bold text-foreground mb-1">
-                            Number
+                            {t("Number")}
                           </label>
                           <input
                             id="addressNumber"
@@ -364,7 +370,7 @@ export default function GoogleCvrOnboardingPage() {
                       <div className="grid grid-cols-3 gap-3">
                         <div>
                           <label htmlFor="postCode" className="block text-xs font-bold text-foreground mb-1">
-                            Post Code *
+                            {t("Post Code *")}
                           </label>
                           <input
                             id="postCode"
@@ -378,7 +384,7 @@ export default function GoogleCvrOnboardingPage() {
                         </div>
                         <div className="col-span-2">
                           <label htmlFor="city" className="block text-xs font-bold text-foreground mb-1">
-                            City *
+                            {t("City *")}
                           </label>
                           <input
                             id="city"
@@ -401,14 +407,14 @@ export default function GoogleCvrOnboardingPage() {
                   disabled={isLoading}
                   className="w-full flex h-12 items-center justify-center rounded-xl bg-accent px-6 text-sm font-bold text-white shadow-sm hover:bg-accent/90 transition-all disabled:opacity-50"
                 >
-                  {isSubmitting ? "Linking CVR..." : "Link CVR & Activate Account →"}
+                  {isSubmitting ? t("Linking CVR...") : t("Link CVR & Activate Account →")}
                 </button>
               </div>
             )}
           </div>
 
           <div className="text-center text-xs text-foreground-muted">
-            Wrong Google account?{" "}
+            {t("Wrong Google account?")}{" "}
             <button
               type="button"
               onClick={async () => {

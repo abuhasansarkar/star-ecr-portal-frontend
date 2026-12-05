@@ -49,6 +49,8 @@ import {
   UnverifiedMerchant,
   PairingCode,
   PairedDevice,
+  PaymentConfig,
+  PaymentIntent,
   SalesAnalyticsReport,
   SalesGroupBy,
   VatReport,
@@ -826,6 +828,8 @@ export const api = {
         amount: number | string;
         currency?: string;
         externalReference?: string | null;
+        /** Approved card payment from api.payments.createIntent (method defaults to CARD). */
+        paymentIntentId?: string;
       }[];
     }) =>
       request<ApiResponse<PosTransaction>>("/api/v1/transactions", {
@@ -909,6 +913,20 @@ export const api = {
       }),
     revoke: (id: string) =>
       request<ApiResponse<{ revoked: boolean; id: string }>>(`/api/v1/devices/${id}/revoke`, { method: "POST" }),
+  },
+
+  // 15d2. Card payments (provider-neutral; simulated terminal until a PSP is connected)
+  payments: {
+    config: () => request<ApiResponse<PaymentConfig>>("/api/v1/payments/config"),
+    createIntent: (data: { amount: number | string; isTraining?: boolean; deviceId?: string | null }) =>
+      request<ApiResponse<PaymentIntent>>("/api/v1/payments/intents", {
+        method: "POST",
+        body: JSON.stringify(data),
+      }),
+    getIntent: (id: string) => request<ApiResponse<PaymentIntent>>(`/api/v1/payments/intents/${id}`),
+    cancelIntent: (id: string) =>
+      request<ApiResponse<PaymentIntent>>(`/api/v1/payments/intents/${id}/cancel`, { method: "POST" }),
+    listIntents: (limit = 50) => request<ApiResponse<PaymentIntent[]>>(`/api/v1/payments/intents?limit=${limit}`),
   },
 
   // 15e. Team accounts (owner invites managers and accountants)

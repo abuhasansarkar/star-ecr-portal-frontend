@@ -4,6 +4,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { AuthProvider } from "../context/AuthContext";
 import { ThemeProvider } from "../context/ThemeContext";
+import { LanguageProvider } from "../i18n";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -17,7 +18,7 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: "StarPay - Merchant & Crypto Payment Portal",
-  description: "Modern Danish CVR verification and crypto merchant portal",
+  description: "Kasse- og betalingsportal for danske virksomheder: katalog, kasser, moms og SAF-T",
 };
 
 export default function RootLayout({
@@ -27,7 +28,7 @@ export default function RootLayout({
 }) {
   return (
     <html
-      lang="en"
+      lang="da"
       suppressHydrationWarning
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
@@ -35,6 +36,10 @@ export default function RootLayout({
         <Script id="starpay-theme-init" strategy="beforeInteractive">
           {`try { const saved = localStorage.getItem('starpay-theme'); const isDark = saved === 'dark' || (!saved && window.matchMedia('(prefers-color-scheme: dark)').matches); document.documentElement.classList.toggle('dark', isDark); } catch (_) {}`}
         </Script>
+        <Script id="starpay-lang-init" strategy="beforeInteractive">
+          {`try { const l = localStorage.getItem('starpay-lang'); if (l === 'en' || l === 'da') document.documentElement.lang = l; } catch (_) {}`}
+        </Script>
+        <LanguageProvider>
         <ThemeProvider>
           <AuthProvider>
             {/* Navbar is hidden on /dashboard and /admin routes — those have their own sidebar */}
@@ -42,6 +47,7 @@ export default function RootLayout({
             <main className="flex-1 flex flex-col">{children}</main>
           </AuthProvider>
         </ThemeProvider>
+        </LanguageProvider>
       </body>
     </html>
   );

@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useRef } from "react";
 
+import { useT } from "@/i18n";
 interface OtpInputProps {
   onVerify: (otp: string) => void;
   onResend?: () => void;
@@ -30,6 +31,7 @@ export default function OtpInput({
   error = null,
   email,
 }: OtpInputProps) {
+  const { t } = useT();
   const [digits, setDigits] = useState<string[]>(["", "", "", "", "", ""]);
   const inputRefs = useRef<(HTMLInputElement | null)[]>([]);
   const [focusedIndex, setFocusedIndex] = useState(0);
@@ -82,7 +84,7 @@ export default function OtpInput({
       applyPastedDigits(clip);
       setPasteNotice(null);
     } catch {
-      setPasteNotice("Press Ctrl+V / Cmd+V inside the first box to paste.");
+      setPasteNotice(t("Press Ctrl+V / Cmd+V inside the first box to paste."));
     }
   };
 
@@ -118,7 +120,7 @@ export default function OtpInput({
               <button
                 type="button"
                 onClick={onEditEmail}
-                title="Change email address"
+                title={t("Change email address")}
                 className="text-foreground-muted hover:text-accent transition-colors"
               >
                 ✎
@@ -130,17 +132,17 @@ export default function OtpInput({
 
       <div className="space-y-2">
         <div className="flex items-center justify-between text-xs">
-          <span className="font-semibold text-foreground-muted">Verification code (6 digits)</span>
+          <span className="font-semibold text-foreground-muted">{t("Verification code (6 digits)")}</span>
           <button
             type="button"
             onClick={handlePasteButton}
             className="inline-flex items-center gap-1 font-semibold text-accent hover:underline"
           >
-            <span>Paste code</span>
+            <span>{t("Paste code")}</span>
           </button>
         </div>
 
-        <div className="grid grid-cols-6 gap-2 sm:gap-2.5" role="group" aria-label="OTP code input">
+        <div className="grid grid-cols-6 gap-2 sm:gap-2.5" role="group" aria-label={t("OTP code input")}>
           {digits.map((digit, index) => (
             <input
               key={index}
@@ -166,9 +168,9 @@ export default function OtpInput({
         </div>
 
         <div className="flex items-center justify-between text-[11px] text-foreground-subtle">
-          <span>Auto-submits when complete</span>
+          <span>{t("Auto-submits when complete")}</span>
           <span className="font-semibold text-accent">
-            {isComplete ? "Ready to verify" : `${remaining} digit${remaining === 1 ? "" : "s"} remaining`}
+            {isComplete ? t("Ready to verify") : remaining === 1 ? t("1 digit remaining") : t("{remaining} digits remaining", { remaining })}
           </span>
         </div>
 
@@ -187,7 +189,7 @@ export default function OtpInput({
       <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-background-subtle px-4 py-3 text-xs">
         <div>
           <div className="font-semibold text-foreground">Didn&apos;t receive the email?</div>
-          <div className="text-[11px] text-foreground-subtle">Check your spam folder</div>
+          <div className="text-[11px] text-foreground-subtle">{t("Check your spam folder")}</div>
         </div>
         <button
           type="button"
@@ -195,7 +197,7 @@ export default function OtpInput({
           disabled={!canResend || isLoading}
           className="rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-mono font-semibold text-foreground hover:bg-card-hover disabled:opacity-50 disabled:cursor-not-allowed transition-colors shrink-0"
         >
-          {canResend ? "Resend code" : `Resend in ${formattedCountdown}`}
+          {canResend ? t("Resend code") : t("Resend in {formattedCountdown}", { formattedCountdown })}
         </button>
       </div>
 
@@ -205,11 +207,11 @@ export default function OtpInput({
         disabled={!isComplete || isLoading}
         className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-accent px-6 text-sm font-bold text-white shadow-sm hover:bg-accent/90 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
       >
-        {isLoading ? "Verifying code..." : "Verify & Continue →"}
+        {isLoading ? t("Verifying code...") : t("Verify & Continue →")}
       </button>
 
       <p className="text-center text-[11px] text-foreground-subtle">
-        Verification codes expire after 15 minutes.
+        {t("Verification codes expire after 15 minutes.")}
       </p>
     </div>
   );

@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from "react";
 import type { PosTransaction, TransactionListResponse } from "@/types/api";
 
+import { useT } from "@/i18n";
 type MetricKey = "revenue" | "transactions" | "refunds";
 type TimeframeKey = "hourly" | "daily" | "weekly";
 
@@ -59,7 +60,7 @@ function formatCompactNumber(value: number, isCurrency: boolean): string {
 }
 
 function formatDkkWhole(value: number): string {
-  return new Intl.NumberFormat("en-US", {
+  return new Intl.NumberFormat("da-DK", {
     maximumFractionDigits: 0,
   }).format(Math.round(value));
 }
@@ -116,7 +117,7 @@ function buildBuckets(items: PosTransaction[], timeframe: TimeframeKey): ChartBu
     for (let h = 8; h <= 22; h += 2) {
       const key = String(h).padStart(2, "0");
       const label = `${key}:00`;
-      const fullLabel = `${baseDay.toLocaleDateString("en-US", {
+      const fullLabel = `${baseDay.toLocaleDateString("da-DK", {
         weekday: "short",
         month: "short",
         day: "numeric",
@@ -179,7 +180,7 @@ function buildBuckets(items: PosTransaction[], timeframe: TimeframeKey): ChartBu
       const d = new Date(endDate);
       d.setDate(d.getDate() - i);
       const key = d.toISOString().slice(0, 10);
-      const label = d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+      const label = d.toLocaleDateString("da-DK", { weekday: "short", month: "short", day: "numeric" });
       orderedKeys.push(key);
       map.set(key, { label, fullLabel: label, revenue: 0, transactions: 0, refunds: 0, refundCount: 0 });
     }
@@ -217,6 +218,7 @@ function buildBuckets(items: PosTransaction[], timeframe: TimeframeKey): ChartBu
 }
 
 export default function PerformanceOverviewChart({ txData, loading }: PerformanceOverviewChartProps) {
+  const { t } = useT();
   const [metric, setMetric] = useState<MetricKey>("revenue");
   const [timeframe, setTimeframe] = useState<TimeframeKey>("daily");
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
@@ -305,7 +307,7 @@ export default function PerformanceOverviewChart({ txData, loading }: Performanc
   const totalSettled = txData?.summary.totalGrossAmount ?? 0;
   const totalTxCount = txData?.summary.transactionCount ?? 0;
   const totalRefundCount = useMemo(
-    () => items.filter((t) => t.status === "refunded").length,
+    () => items.filter((tx) => tx.status === "refunded").length,
     [items]
   );
   const refundRatePct =
@@ -320,10 +322,10 @@ export default function PerformanceOverviewChart({ txData, loading }: Performanc
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
           <h3 className="text-lg font-extrabold text-foreground tracking-tight">
-            Performance Overview
+            {t("Performance Overview")}
           </h3>
           <p className="text-xs text-foreground-muted mt-0.5">
-            Comparative volume, transaction frequency, and refund rate over time.
+            {t("Comparative volume, transaction frequency, and refund rate over time.")}
           </p>
         </div>
 
@@ -332,7 +334,7 @@ export default function PerformanceOverviewChart({ txData, loading }: Performanc
           <div
             className="inline-flex items-center rounded-xl border border-border bg-background-subtle p-1 gap-1"
             role="tablist"
-            aria-label="Chart metric"
+            aria-label={t("Chart metric")}
           >
             {(Object.keys(METRIC_META) as MetricKey[]).map((key) => {
               const item = METRIC_META[key];
@@ -358,7 +360,7 @@ export default function PerformanceOverviewChart({ txData, loading }: Performanc
                       isActive ? "bg-white" : item.dotClass
                     }`}
                   />
-                  {item.label}
+                  {t(item.label)}
                 </button>
               );
             })}
@@ -368,7 +370,7 @@ export default function PerformanceOverviewChart({ txData, loading }: Performanc
           <div
             className="inline-flex items-center rounded-xl border border-border bg-background-subtle p-1 gap-0.5"
             role="tablist"
-            aria-label="Chart timeframe"
+            aria-label={t("Chart timeframe")}
           >
             {(["hourly", "daily", "weekly"] as TimeframeKey[]).map((tf) => {
               const isActive = timeframe === tf;
@@ -400,7 +402,7 @@ export default function PerformanceOverviewChart({ txData, loading }: Performanc
       <div className="relative pt-2">
         {loading ? (
           <div className="h-60 flex items-center justify-center text-xs text-foreground-muted">
-            Loading performance chart...
+            {t("Loading performance chart...")}
           </div>
         ) : (
           <div className="flex gap-3">
@@ -521,8 +523,7 @@ export default function PerformanceOverviewChart({ txData, loading }: Performanc
                         <span className="font-medium truncate">
                           {activeBucket.fullLabel}
                           {activeIdx === peakIdx && getMetricValue(activeBucket, metric) > 0
-                            ? " (Peak)"
-                            : ""}
+                            ? t(" (Peak)") : ""}
                         </span>
                         <span className="h-2 w-2 rounded-full bg-success shrink-0" />
                       </div>
@@ -574,7 +575,7 @@ export default function PerformanceOverviewChart({ txData, loading }: Performanc
           <div className="flex items-center gap-2">
             <span className="h-1 w-3 rounded-full bg-blue-500" />
             <span className="text-foreground-muted">
-              Total Settled:{" "}
+              {t("Total Settled:")}{" "}
               <strong className="text-foreground font-mono">
                 DKK {formatDkkWhole(totalSettled)}
               </strong>
@@ -583,7 +584,7 @@ export default function PerformanceOverviewChart({ txData, loading }: Performanc
           <div className="flex items-center gap-2">
             <span className="h-1 w-3 rounded-full bg-purple-500" />
             <span className="text-foreground-muted">
-              Transactions:{" "}
+              {t("Transactions:")}{" "}
               <strong className="text-foreground font-mono">
                 {formatDkkWhole(totalTxCount)} receipts
               </strong>
@@ -592,7 +593,7 @@ export default function PerformanceOverviewChart({ txData, loading }: Performanc
           <div className="flex items-center gap-2">
             <span className="h-1 w-3 rounded-full bg-rose-500" />
             <span className="text-foreground-muted">
-              Refund Rate:{" "}
+              {t("Refund Rate:")}{" "}
               <strong className="text-foreground font-mono">{refundRatePct}%</strong>
             </span>
           </div>

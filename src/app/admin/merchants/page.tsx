@@ -6,8 +6,11 @@ import { formatDateTime, getErrorMessage } from "@/utils/format";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import type { UnverifiedMerchant } from "@/types/api";
 
+import { useT } from "@/i18n";
+import { CardSkeleton } from "@/components/ui/primitives";
 /** Admin queue: merchants with a CVR whose ownership is not verified yet (e.g. Virk has no email for them). */
 export default function MerchantVerificationPage() {
+  const { t } = useT();
   const [items, setItems] = useState<UnverifiedMerchant[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -30,7 +33,7 @@ export default function MerchantVerificationPage() {
         if (active) setItems(res.data);
       })
       .catch((err: unknown) => {
-        if (active) setError(getErrorMessage(err, "Could not load merchants awaiting verification."));
+        if (active) setError(getErrorMessage(err, t("Could not load merchants awaiting verification.")));
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -38,18 +41,18 @@ export default function MerchantVerificationPage() {
     return () => {
       active = false;
     };
-  }, [reloadKey]);
+  }, [reloadKey, t]);
 
   const confirmVerify = async () => {
     if (!target) return;
     setBusy(true);
     try {
       await api.cvrOwnership.adminVerify(target.id);
-      setNotice(`${target.companyName ?? target.email} (CVR ${target.cvr}) is now verified.`);
+      setNotice(t("{companyName} (CVR {cvr}) is now verified.", { companyName: target.companyName ?? target.email, cvr: target.cvr }));
       setTarget(null);
       load();
     } catch (err: unknown) {
-      setError(getErrorMessage(err, "Could not verify the merchant."));
+      setError(getErrorMessage(err, t("Could not verify the merchant.")));
     } finally {
       setBusy(false);
     }
@@ -58,10 +61,9 @@ export default function MerchantVerificationPage() {
   return (
     <div className="p-6 space-y-6 max-w-5xl mx-auto">
       <div className="rounded-2xl border border-warning/30 bg-warning-subtle/40 px-5 py-4">
-        <p className="text-sm font-semibold text-warning-foreground">CVR ownership verification</p>
+        <p className="text-sm font-semibold text-warning-foreground">{t("CVR ownership verification")}</p>
         <p className="text-xs text-warning-foreground/80 mt-0.5">
-          Merchants verify themselves with a code sent to their CVR-registered email. Verify manually only after checking documents that prove the
-          person controls the company. Every manual verification is written to the config audit log.
+          {t("Merchants verify themselves with a code sent to their CVR-registered email. Verify manually only after checking documents that prove the person controls the company. Every manual verification is written to the config audit log.")}
         </p>
       </div>
 
@@ -72,8 +74,8 @@ export default function MerchantVerificationPage() {
       <div className="rounded-2xl border border-border bg-card shadow-xs overflow-hidden">
         <div className="p-6 border-b border-border flex items-center justify-between">
           <div>
-            <h2 className="text-lg font-semibold text-foreground">Awaiting verification</h2>
-            <p className="text-xs text-foreground-muted mt-0.5">They can use training mode, but not record live sales or export SAF-T.</p>
+            <h2 className="text-lg font-semibold text-foreground">{t("Awaiting verification")}</h2>
+            <p className="text-xs text-foreground-muted mt-0.5">{t("They can use training mode, but not record live sales or export SAF-T.")}</p>
           </div>
           <button
             type="button"
@@ -81,25 +83,25 @@ export default function MerchantVerificationPage() {
             disabled={loading}
             className="rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground hover:bg-card-hover"
           >
-            {loading ? "Refreshing..." : "↻ Refresh"}
+            {loading ? t("Refreshing...") : t("↻ Refresh")}
           </button>
         </div>
         {error ? (
           <div role="alert" className="p-6 text-sm text-error bg-error-subtle">{error}</div>
         ) : loading && items.length === 0 ? (
-          <div className="p-8 text-center text-sm text-foreground-muted">Loading...</div>
+          <div className="p-5"><CardSkeleton count={3} className="h-16" /></div>
         ) : items.length === 0 ? (
-          <div className="p-8 text-center text-sm text-foreground-muted">No merchants are waiting for verification.</div>
+          <div className="p-8 text-center text-sm text-foreground-muted">{t("No merchants are waiting for verification.")}</div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>
                 <tr className="border-b border-border bg-background-subtle text-[11px] font-bold uppercase text-foreground-muted">
-                  <th className="p-3.5">Company</th>
+                  <th className="p-3.5">{t("Company")}</th>
                   <th className="p-3.5">CVR</th>
-                  <th className="p-3.5">Account</th>
-                  <th className="p-3.5">Signed up</th>
-                  <th className="p-3.5 text-right">Action</th>
+                  <th className="p-3.5">{t("Account")}</th>
+                  <th className="p-3.5">{t("Signed up")}</th>
+                  <th className="p-3.5 text-right">{t("Action")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -118,7 +120,7 @@ export default function MerchantVerificationPage() {
                         onClick={() => setTarget(m)}
                         className="rounded-lg border border-border px-3 py-1 font-semibold text-accent hover:bg-card-hover"
                       >
-                        Mark verified
+                        {t("Mark verified")}
                       </button>
                     </td>
                   </tr>
@@ -131,13 +133,13 @@ export default function MerchantVerificationPage() {
 
       <ConfirmDialog
         open={Boolean(target)}
-        title="Verify company ownership manually"
+        title={t("Verify company ownership manually")}
         description={
           target
-            ? `Confirm that you have checked documents proving that ${target.email} controls ${target.companyName ?? "the company"} (CVR ${target.cvr}). This unlocks live sales and SAF-T exports.`
+            ? t("Confirm that you have checked documents proving that {email} controls {companyName} (CVR {cvr}). This unlocks live sales and SAF-T exports.", { email: target.email, companyName: target.companyName ?? t("the company"), cvr: target.cvr })
             : ""
         }
-        confirmLabel="Mark verified"
+        confirmLabel={t("Mark verified")}
         isBusy={busy}
         onClose={() => !busy && setTarget(null)}
         onConfirm={confirmVerify}

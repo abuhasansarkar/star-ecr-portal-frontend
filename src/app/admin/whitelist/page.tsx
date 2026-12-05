@@ -6,7 +6,10 @@ import { getErrorMessage } from "@/utils/format";
 import { CryptoWhitelistItem } from "@/types/api";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 
+import { useT } from "@/i18n";
+import { CardSkeleton } from "@/components/ui/primitives";
 export default function WhitelistPage() {
+  const { t } = useT();
   const [items, setItems] = useState<CryptoWhitelistItem[]>([]);
   const [isLoadingList, setIsLoadingList] = useState(true);
   const [listError, setListError] = useState<string | null>(null);
@@ -40,11 +43,11 @@ export default function WhitelistPage() {
       const res = await api.whitelist.list();
       setItems(res.data || []);
     } catch (err: unknown) {
-      setListError(getErrorMessage(err, "Failed to load whitelist entries."));
+      setListError(getErrorMessage(err, t("Failed to load whitelist entries.")));
     } finally {
       setIsLoadingList(false);
     }
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     let active = true;
@@ -54,7 +57,7 @@ export default function WhitelistPage() {
         if (active) setItems(res.data || []);
       })
       .catch((err: unknown) => {
-        if (active) setListError(getErrorMessage(err, "Failed to load whitelist entries."));
+        if (active) setListError(getErrorMessage(err, t("Failed to load whitelist entries.")));
       })
       .finally(() => {
         if (active) setIsLoadingList(false);
@@ -62,7 +65,7 @@ export default function WhitelistPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [t]);
 
   // Handle checking
   const handleCheck = async (e: React.FormEvent) => {
@@ -77,7 +80,7 @@ export default function WhitelistPage() {
       const res = await api.whitelist.check(checkEmail.trim());
       setCheckResult(res.data);
     } catch (err: unknown) {
-      setCheckError(getErrorMessage(err, "Error checking email status."));
+      setCheckError(getErrorMessage(err, t("Error checking email status.")));
     } finally {
       setIsChecking(false);
     }
@@ -87,7 +90,7 @@ export default function WhitelistPage() {
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newEmail.trim() || !newMerchantName.trim()) {
-      setAddError("Email and Merchant Name are required.");
+      setAddError(t("Email and Merchant Name are required."));
       return;
     }
 
@@ -101,13 +104,13 @@ export default function WhitelistPage() {
         merchantName: newMerchantName.trim(),
         notes: newNotes.trim() || undefined,
       });
-      setAddSuccess(`Merchant "${newMerchantName}" (${newEmail}) was successfully whitelisted.`);
+      setAddSuccess(t("Merchant \"{newMerchantName}\" ({newEmail}) was successfully whitelisted.", { newMerchantName, newEmail }));
       setNewEmail("");
       setNewMerchantName("");
       setNewNotes("");
       await fetchWhitelist();
     } catch (err: unknown) {
-      setAddError(getErrorMessage(err, "Failed to add merchant to whitelist."));
+      setAddError(getErrorMessage(err, t("Failed to add merchant to whitelist.")));
     } finally {
       setIsSubmitting(false);
     }
@@ -119,9 +122,9 @@ export default function WhitelistPage() {
       <div className="rounded-2xl border border-warning/30 bg-warning-subtle/40 px-5 py-4 flex items-start gap-3">
         <span className="text-warning text-lg mt-0.5">⚠</span>
         <div>
-          <p className="text-sm font-semibold text-warning-foreground">Admin Operations Area</p>
+          <p className="text-sm font-semibold text-warning-foreground">{t("Admin Operations Area")}</p>
           <p className="text-xs text-warning-foreground/80 mt-0.5">
-            Manage authorized merchant emails permitted to bypass Danish CVR verification using code{" "}
+            {t("Manage authorized merchant emails permitted to bypass Danish CVR verification using code")}{" "}
             <code className="font-mono font-semibold">00000000</code>.
           </p>
         </div>
@@ -132,9 +135,9 @@ export default function WhitelistPage() {
         {/* Quick Check Card */}
         <div className="rounded-2xl border border-border bg-card p-6 shadow-xs space-y-4">
           <div>
-            <h2 className="text-lg font-semibold text-foreground">Verify Whitelist Eligibility</h2>
+            <h2 className="text-lg font-semibold text-foreground">{t("Verify Whitelist Eligibility")}</h2>
             <p className="text-xs text-foreground-muted mt-0.5">
-              Check if an applicant email is currently authorized for CVR 00000000 registration.
+              {t("Check if an applicant email is currently authorized for CVR 00000000 registration.")}
             </p>
           </div>
 
@@ -144,7 +147,7 @@ export default function WhitelistPage() {
                 type="email"
                 value={checkEmail}
                 onChange={(e) => setCheckEmail(e.target.value)}
-                placeholder="merchant@crypto.io"
+                placeholder={t("merchant@crypto.io")}
                 required
                 className="flex-1 px-3.5 py-2.5 rounded-lg border border-border bg-background text-foreground text-sm placeholder-foreground-muted focus:outline-none focus:ring-2 focus:ring-primary"
               />
@@ -153,7 +156,7 @@ export default function WhitelistPage() {
                 disabled={isChecking}
                 className="rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary-hover disabled:opacity-50 transition-colors"
               >
-                {isChecking ? "Checking..." : "Check"}
+                {isChecking ? t("Checking...") : t("Check")}
               </button>
             </div>
           </form>
@@ -178,21 +181,21 @@ export default function WhitelistPage() {
                     <svg className="h-5 w-5 text-success" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
                     </svg>
-                    <span>Pre-Approved for Crypto Signup</span>
+                    <span>{t("Pre-Approved for Crypto Signup")}</span>
                   </>
                 ) : (
                   <>
                     <svg className="h-5 w-5 text-error" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
                     </svg>
-                    <span>Not Whitelisted (Forbidden)</span>
+                    <span>{t("Not Whitelisted (Forbidden)")}</span>
                   </>
                 )}
               </div>
               <div className="mt-2 text-xs space-y-1">
-                <div>Email: <span className="font-mono">{checkResult.email}</span></div>
+                <div>{t("Email:")} <span className="font-mono">{checkResult.email}</span></div>
                 {checkResult.merchantName && (
-                  <div>Merchant: <span className="font-medium">{checkResult.merchantName}</span></div>
+                  <div>{t("Merchant:")} <span className="font-medium">{checkResult.merchantName}</span></div>
                 )}
               </div>
             </div>
@@ -202,9 +205,9 @@ export default function WhitelistPage() {
         {/* Add Merchant Form */}
         <div className="rounded-2xl border border-border bg-card p-6 shadow-xs space-y-4">
           <div>
-            <h2 className="text-lg font-semibold text-foreground">Add Authorized Crypto Merchant</h2>
+            <h2 className="text-lg font-semibold text-foreground">{t("Add Authorized Crypto Merchant")}</h2>
             <p className="text-xs text-foreground-muted mt-0.5">
-              Add a new pre-approved crypto merchant partner.
+              {t("Add a new pre-approved crypto merchant partner.")}
             </p>
           </div>
 
@@ -223,14 +226,14 @@ export default function WhitelistPage() {
           <form onSubmit={handleAdd} className="space-y-3">
             <div>
               <label htmlFor="whitelist-email" className="block text-xs font-medium text-foreground-muted mb-1">
-                Merchant Email <span className="text-error">*</span>
+                {t("Merchant Email")} <span className="text-error">*</span>
               </label>
               <input
                 id="whitelist-email"
                 type="email"
                 value={newEmail}
                 onChange={(e) => setNewEmail(e.target.value)}
-                placeholder="partner@cryptopay.io"
+                placeholder={t("partner@cryptopay.io")}
                 required
                 className="w-full px-3.5 py-2 rounded-lg border border-border bg-background text-foreground text-sm placeholder-foreground-muted focus:outline-none focus:ring-2 focus:ring-primary"
               />
@@ -238,14 +241,14 @@ export default function WhitelistPage() {
 
             <div>
               <label htmlFor="whitelist-merchant-name" className="block text-xs font-medium text-foreground-muted mb-1">
-                Merchant / Business Name <span className="text-error">*</span>
+                {t("Merchant / Business Name")} <span className="text-error">*</span>
               </label>
               <input
                 id="whitelist-merchant-name"
                 type="text"
                 value={newMerchantName}
                 onChange={(e) => setNewMerchantName(e.target.value)}
-                placeholder="CryptoPay International Ltd"
+                placeholder={t("CryptoPay International Ltd")}
                 required
                 className="w-full px-3.5 py-2 rounded-lg border border-border bg-background text-foreground text-sm placeholder-foreground-muted focus:outline-none focus:ring-2 focus:ring-primary"
               />
@@ -253,14 +256,14 @@ export default function WhitelistPage() {
 
             <div>
               <label htmlFor="whitelist-notes" className="block text-xs font-medium text-foreground-muted mb-1">
-                Notes (Optional)
+                {t("Notes (Optional)")}
               </label>
               <input
                 id="whitelist-notes"
                 type="text"
                 value={newNotes}
                 onChange={(e) => setNewNotes(e.target.value)}
-                placeholder="Pre-approved Tier 1 crypto merchant"
+                placeholder={t("Pre-approved Tier 1 crypto merchant")}
                 className="w-full px-3.5 py-2 rounded-lg border border-border bg-background text-foreground text-sm placeholder-foreground-muted focus:outline-none focus:ring-2 focus:ring-primary"
               />
             </div>
@@ -270,7 +273,7 @@ export default function WhitelistPage() {
               disabled={isSubmitting}
               className="w-full rounded-lg bg-primary py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary-hover disabled:opacity-50 transition-colors"
             >
-              {isSubmitting ? "Adding to Whitelist..." : "+ Whitelist Merchant"}
+              {isSubmitting ? t("Adding to Whitelist...") : t("+ Whitelist Merchant")}
             </button>
           </form>
         </div>
@@ -280,9 +283,9 @@ export default function WhitelistPage() {
       <div className="rounded-2xl border border-border bg-card shadow-xs overflow-hidden">
         <div className="p-6 border-b border-border flex items-center justify-between">
           <div>
-            <h2 className="text-lg font-semibold text-foreground">Active Whitelisted Merchants</h2>
+            <h2 className="text-lg font-semibold text-foreground">{t("Active Whitelisted Merchants")}</h2>
             <p className="text-xs text-foreground-muted mt-0.5">
-              Pre-approved crypto merchants authorized to bypass Danish CVR lookup
+              {t("Pre-approved crypto merchants authorized to bypass Danish CVR lookup")}
             </p>
           </div>
           <button
@@ -290,29 +293,29 @@ export default function WhitelistPage() {
             disabled={isLoadingList}
             className="rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground hover:bg-card-hover transition-colors"
           >
-            {isLoadingList ? "Refreshing..." : "↻ Refresh"}
+            {isLoadingList ? t("Refreshing...") : t("↻ Refresh")}
           </button>
         </div>
 
         {listError ? (
           <div className="p-6 text-sm text-error bg-error-subtle">{listError}</div>
         ) : isLoadingList ? (
-          <div className="p-8 text-center text-sm text-foreground-muted">Loading whitelist records...</div>
+          <div className="p-5"><CardSkeleton count={4} className="h-12" /></div>
         ) : items.length === 0 ? (
           <div className="p-8 text-center text-sm text-foreground-muted">
-            No whitelisted crypto merchants found. Add one above or check backend connectivity.
+            {t("No whitelisted crypto merchants found. Add one above or check backend connectivity.")}
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead className="bg-background-subtle border-b border-border text-xs uppercase text-foreground-muted">
                 <tr>
-                  <th className="px-6 py-3 font-semibold">Email</th>
-                  <th className="px-6 py-3 font-semibold">Merchant Name</th>
-                  <th className="px-6 py-3 font-semibold">Status</th>
-                  <th className="px-6 py-3 font-semibold">Notes</th>
-                  <th className="px-6 py-3 font-semibold">Created</th>
-                  <th className="px-6 py-3 font-semibold text-right">Actions</th>
+                  <th className="px-6 py-3 font-semibold">{t("Email")}</th>
+                  <th className="px-6 py-3 font-semibold">{t("Merchant Name")}</th>
+                  <th className="px-6 py-3 font-semibold">{t("Status")}</th>
+                  <th className="px-6 py-3 font-semibold">{t("Notes")}</th>
+                  <th className="px-6 py-3 font-semibold">{t("Created")}</th>
+                  <th className="px-6 py-3 font-semibold text-right">{t("Actions")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -335,7 +338,7 @@ export default function WhitelistPage() {
                               : "border-border bg-background-subtle text-foreground-muted"
                           }`}
                         >
-                          {isActive ? "Active" : "Paused"}
+                          {isActive ? t("Active") : t("Paused")}
                         </span>
                       </td>
                       <td className="px-6 py-4 text-xs text-foreground-muted">
@@ -355,14 +358,14 @@ export default function WhitelistPage() {
                                 await api.whitelist.update(item.id, { isActive: !isActive });
                                 await fetchWhitelist();
                               } catch (err: unknown) {
-                                setListError(getErrorMessage(err, "Failed to update whitelist status."));
+                                setListError(getErrorMessage(err, t("Failed to update whitelist status.")));
                               } finally {
                                 setBusyRowId(null);
                               }
                             }}
                             className="rounded-lg border border-border bg-background px-2.5 py-1 text-xs font-semibold text-foreground hover:bg-card-hover disabled:opacity-50"
                           >
-                            {isActive ? "Pause" : "Activate"}
+                            {isActive ? t("Pause") : t("Activate")}
                           </button>
                           <button
                             type="button"
@@ -370,7 +373,7 @@ export default function WhitelistPage() {
                             onClick={() => setDeleteTarget(item)}
                             className="rounded-lg border border-error/30 bg-error-subtle px-2.5 py-1 text-xs font-semibold text-error hover:bg-error/20 disabled:opacity-50"
                           >
-                            Delete
+                            {t("Delete")}
                           </button>
                         </div>
                       </td>
@@ -385,13 +388,13 @@ export default function WhitelistPage() {
 
       <ConfirmDialog
         open={Boolean(deleteTarget)}
-        title="Remove Whitelisted Merchant"
+        title={t("Remove Whitelisted Merchant")}
         description={
           deleteTarget
-            ? `Remove ${deleteTarget.email} (${deleteTarget.merchantName}) from the crypto whitelist? They will no longer be able to onboard with CVR 00000000.`
+            ? t("Remove {email} ({merchantName}) from the crypto whitelist? They will no longer be able to onboard with CVR 00000000.", { email: deleteTarget.email, merchantName: deleteTarget.merchantName })
             : ""
         }
-        confirmLabel="Remove Entry"
+        confirmLabel={t("Remove Entry")}
         destructive
         isBusy={busyRowId !== null}
         onClose={() => setDeleteTarget(null)}
@@ -403,7 +406,7 @@ export default function WhitelistPage() {
             setDeleteTarget(null);
             await fetchWhitelist();
           } catch (err: unknown) {
-            setListError(getErrorMessage(err, "Failed to remove whitelist entry."));
+            setListError(getErrorMessage(err, t("Failed to remove whitelist entry.")));
           } finally {
             setBusyRowId(null);
           }

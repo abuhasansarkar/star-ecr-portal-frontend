@@ -3,6 +3,7 @@
 import React, { useEffect } from "react";
 import Link from "next/link";
 
+import { useT } from "@/i18n";
 export default function GlobalSegmentError({
   error,
   reset,
@@ -10,6 +11,7 @@ export default function GlobalSegmentError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  const { t } = useT();
   useEffect(() => {
     console.error("Unhandled application error:", error);
   }, [error]);
@@ -28,10 +30,10 @@ export default function GlobalSegmentError({
         </div>
         <div className="space-y-2">
           <h1 className="text-xl font-extrabold tracking-tight text-foreground">
-            Something went wrong
+            {t("Something went wrong")}
           </h1>
           <p className="text-xs sm:text-sm text-foreground-muted leading-relaxed">
-            An unexpected error occurred while rendering this view. You can retry or return to the portal home.
+            {t("An unexpected error occurred while rendering this view. You can retry or return to the portal home.")}
           </p>
         </div>
         <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-1">
@@ -40,13 +42,13 @@ export default function GlobalSegmentError({
             onClick={() => reset()}
             className="w-full sm:w-auto rounded-xl bg-accent px-5 py-2.5 text-sm font-semibold text-white hover:bg-accent/90 transition-colors shadow-xs"
           >
-            Try Again
+            {t("Try Again")}
           </button>
           <Link
             href="/"
             className="w-full sm:w-auto rounded-xl border border-border bg-card px-5 py-2.5 text-sm font-semibold text-foreground hover:bg-card-hover transition-colors"
           >
-            Return Home
+            {t("Return Home")}
           </Link>
         </div>
       </div>

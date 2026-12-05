@@ -3,9 +3,11 @@
 import React, { useSyncExternalStore } from "react";
 import { useTheme } from "../context/ThemeContext";
 
+import { useT } from "@/i18n";
 const emptySubscribe = () => () => {};
 
 export default function ThemeToggle() {
+  const { t } = useT();
   const { theme, toggleTheme } = useTheme();
   const mounted = useSyncExternalStore(
     emptySubscribe,
@@ -21,7 +23,7 @@ export default function ThemeToggle() {
     <button
       type="button"
       onClick={toggleTheme}
-      aria-label="Toggle dark/light mode"
+      aria-label={t("Toggle dark/light mode")}
       className="flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-card text-foreground-muted hover:text-foreground hover:bg-card-hover transition-colors"
     >
       {theme === "dark" ? (

@@ -8,6 +8,8 @@ import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import ToastBanner, { type ToastMessage } from "@/components/ui/ToastBanner";
 import type { ProductCategory } from "@/types/api";
 
+import { useT } from "@/i18n";
+import { CardSkeleton } from "@/components/ui/primitives";
 interface BatchRow {
   barcode: string;
   name: string;
@@ -17,6 +19,7 @@ interface BatchRow {
 }
 
 export default function CategoriesPage() {
+  const { t } = useT();
   const [categories, setCategories] = useState<ProductCategory[]>([]);
   const [includeInactive, setIncludeInactive] = useState(true);
   const [loading, setLoading] = useState(true);
@@ -48,11 +51,11 @@ export default function CategoriesPage() {
       const res = await api.categories.list({ includeProducts: true, includeInactive });
       setCategories(res.data || []);
     } catch (err: unknown) {
-      setToast({ type: "error", message: getErrorMessage(err, "Failed to load categories.") });
+      setToast({ type: "error", message: getErrorMessage(err, t("Failed to load categories.")) });
     } finally {
       setLoading(false);
     }
-  }, [includeInactive]);
+  }, [includeInactive, t]);
 
   useEffect(() => {
     let active = true;
@@ -62,7 +65,7 @@ export default function CategoriesPage() {
         if (active) setCategories(res.data || []);
       })
       .catch((err: unknown) => {
-        if (active) setToast({ type: "error", message: getErrorMessage(err, "Failed to load categories.") });
+        if (active) setToast({ type: "error", message: getErrorMessage(err, t("Failed to load categories.")) });
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -70,7 +73,7 @@ export default function CategoriesPage() {
     return () => {
       active = false;
     };
-  }, [includeInactive]);
+  }, [includeInactive, t]);
 
   const openCreateCategory = () => {
     setEditingCategory(null);
@@ -114,7 +117,7 @@ export default function CategoriesPage() {
       setCatModalOpen(false);
       await loadCategories();
     } catch (err: unknown) {
-      setToast({ type: "error", message: getErrorMessage(err, "Failed to save category.") });
+      setToast({ type: "error", message: getErrorMessage(err, t("Failed to save category.")) });
     } finally {
       setSavingCat(false);
     }
@@ -125,7 +128,7 @@ export default function CategoriesPage() {
     if (!batchCategory) return;
     const valid = batchRows.filter((r) => r.barcode.trim() && r.name.trim());
     if (valid.length === 0) {
-      setToast({ type: "error", message: "Enter at least one product with barcode and name." });
+      setToast({ type: "error", message: t("Enter at least one product with barcode and name.") });
       return;
     }
 
@@ -145,12 +148,12 @@ export default function CategoriesPage() {
       );
       setToast({
         type: "success",
-        message: `Added ${res.data.length} product(s) to "${batchCategory.name}".`,
+        message: t("Added {length} product(s) to \"{name}\".", { length: res.data.length, name: batchCategory.name }),
       });
       setBatchCategory(null);
       await loadCategories();
     } catch (err: unknown) {
-      setToast({ type: "error", message: getErrorMessage(err, "Batch product creation failed.") });
+      setToast({ type: "error", message: getErrorMessage(err, t("Batch product creation failed.")) });
     } finally {
       setSavingBatch(false);
     }
@@ -164,13 +167,13 @@ export default function CategoriesPage() {
       setToast({
         type: "info",
         message: res.data?.archived
-          ? `Archived category "${deleteTarget.name}". It is kept hidden because deleted products in past receipts still reference it.`
-          : `Deleted category "${deleteTarget.name}".`,
+          ? t("Archived category \"{name}\". It is kept hidden because deleted products in past receipts still reference it.", { name: deleteTarget.name })
+          : t("Deleted category \"{name}\".", { name: deleteTarget.name }),
       });
       setDeleteTarget(null);
       await loadCategories();
     } catch (err: unknown) {
-      setToast({ type: "error", message: getErrorMessage(err, "Cannot delete category.") });
+      setToast({ type: "error", message: getErrorMessage(err, t("Cannot delete category.")) });
       setDeleteTarget(null);
     } finally {
       setDeleting(false);
@@ -185,7 +188,7 @@ export default function CategoriesPage() {
         <div>
           <h2 className="text-lg font-extrabold text-foreground">Category Menus &amp; Multi-Product Groups</h2>
           <p className="text-xs text-foreground-muted">
-            Organize multiple POS products under each category and batch-create SKUs together.
+            {t("Organize multiple POS products under each category and batch-create SKUs together.")}
           </p>
         </div>
 
@@ -197,32 +200,30 @@ export default function CategoriesPage() {
               onChange={(e) => setIncludeInactive(e.target.checked)}
               className="accent-accent"
             />
-            Show Inactive
+            {t("Show Inactive")}
           </label>
           <button
             type="button"
             onClick={openCreateCategory}
             className="rounded-xl bg-accent px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-accent/90"
           >
-            + New Category
+            {t("+ New Category")}
           </button>
         </div>
       </div>
 
       {loading ? (
-        <div className="rounded-2xl border border-border bg-card p-12 text-center text-xs text-foreground-muted">
-          Loading categories and nested products...
-        </div>
+        <CardSkeleton count={4} className="h-16" />
       ) : categories.length === 0 ? (
         <div className="rounded-2xl border border-border bg-card p-12 text-center space-y-3">
-          <div className="text-base font-bold text-foreground">No Categories Yet</div>
-          <p className="text-xs text-foreground-muted">Create your first category (e.g. Drinks, Bakery) or seed demo data from Overview.</p>
+          <div className="text-base font-bold text-foreground">{t("No Categories Yet")}</div>
+          <p className="text-xs text-foreground-muted">{t("Create your first category (e.g. Drinks, Bakery) or seed demo data from Overview.")}</p>
           <button
             type="button"
             onClick={openCreateCategory}
             className="rounded-xl bg-accent px-4 py-2 text-xs font-semibold text-white"
           >
-            Create Category
+            {t("Create Category")}
           </button>
         </div>
       ) : (
@@ -243,7 +244,7 @@ export default function CategoriesPage() {
                     </span>
                   </div>
                   <div className="text-[11px] text-foreground-subtle mt-0.5">
-                    Sequence #{cat.sequence} • {cat.isActive ? "Active" : "Inactive"}
+                    {t("Sequence #")}{cat.sequence} • {cat.isActive ? t("Active") : t("Inactive")}
                   </div>
                 </div>
 
@@ -259,21 +260,21 @@ export default function CategoriesPage() {
                     }}
                     className="rounded-lg bg-accent px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-accent/90"
                   >
-                    + Batch Products
+                    {t("+ Batch Products")}
                   </button>
                   <button
                     type="button"
                     onClick={() => openEditCategory(cat)}
                     className="rounded-lg border border-border bg-card px-2.5 py-1.5 text-[11px] font-semibold text-foreground hover:bg-card-hover"
                   >
-                    Edit
+                    {t("Edit")}
                   </button>
                   <button
                     type="button"
                     onClick={() => setDeleteTarget(cat)}
                     className="rounded-lg border border-error/30 bg-error-subtle px-2.5 py-1.5 text-[11px] font-semibold text-error hover:bg-error/20"
                   >
-                    Delete
+                    {t("Delete")}
                   </button>
                 </div>
               </div>
@@ -281,7 +282,7 @@ export default function CategoriesPage() {
               <div className="divide-y divide-border flex-1">
                 {!cat.products || cat.products.length === 0 ? (
                   <div className="p-6 text-center text-xs text-foreground-muted">
-                    No products assigned to this category yet.
+                    {t("No products assigned to this category yet.")}
                   </div>
                 ) : (
                   cat.products.map((prod) => (
@@ -292,13 +293,13 @@ export default function CategoriesPage() {
                           {prod.name}
                         </div>
                         <div className="font-mono text-[11px] text-foreground-muted">
-                          #{prod.barcode} • Margin {prod.grossMarginPct.toFixed(1)}%
+                          #{prod.barcode} • {t("Margin")} {prod.grossMarginPct.toFixed(1)}%
                         </div>
                       </div>
                       <div className="text-right shrink-0">
                         <div className="font-mono font-bold text-foreground">{formatDkk(prod.salePrice)}</div>
                         <div className="text-[10px] text-foreground-subtle">
-                          Cost {formatDkk(prod.purchasePrice)}
+                          {t("Cost")} {formatDkk(prod.purchasePrice)}
                         </div>
                       </div>
                     </div>
@@ -314,7 +315,7 @@ export default function CategoriesPage() {
       <ModalDrawer
         open={catModalOpen}
         onClose={() => setCatModalOpen(false)}
-        title={editingCategory ? `Edit Category — ${editingCategory.name}` : "New Product Category"}
+        title={editingCategory ? t("Edit Category — {name}", { name: editingCategory.name }) : t("New Product Category")}
         variant="modal"
         size="md"
         footer={
@@ -324,7 +325,7 @@ export default function CategoriesPage() {
               onClick={() => setCatModalOpen(false)}
               className="rounded-xl border border-border bg-card px-4 py-2 text-xs font-semibold"
             >
-              Cancel
+              {t("Cancel")}
             </button>
             <button
               type="submit"
@@ -332,27 +333,27 @@ export default function CategoriesPage() {
               disabled={savingCat}
               className="rounded-xl bg-accent px-4 py-2 text-xs font-semibold text-white disabled:opacity-50"
             >
-              {savingCat ? "Saving..." : "Save Category"}
+              {savingCat ? t("Saving...") : t("Save Category")}
             </button>
           </div>
         }
       >
         <form id="category-form" onSubmit={handleSaveCategory} className="space-y-4 text-xs">
           <div>
-            <label className="block font-semibold text-foreground mb-1">Category Name *</label>
-            <input
+            <label htmlFor="categories-category-name" className="block font-semibold text-foreground mb-1">{t("Category Name *")}</label>
+            <input id="categories-category-name"
               type="text"
               required
               value={catName}
               onChange={(e) => setCatName(e.target.value)}
-              placeholder="Cold Drinks"
+              placeholder={t("Cold Drinks")}
               className="w-full rounded-xl border border-border bg-background px-3.5 py-2 text-sm text-foreground"
             />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block font-semibold text-foreground mb-1">Category Code</label>
-              <input
+              <label htmlFor="categories-category-code" className="block font-semibold text-foreground mb-1">{t("Category Code")}</label>
+              <input id="categories-category-code"
                 type="text"
                 value={catCode}
                 onChange={(e) => setCatCode(e.target.value)}
@@ -361,8 +362,8 @@ export default function CategoriesPage() {
               />
             </div>
             <div>
-              <label className="block font-semibold text-foreground mb-1">Sequence</label>
-              <input
+              <label htmlFor="categories-sequence" className="block font-semibold text-foreground mb-1">{t("Sequence")}</label>
+              <input id="categories-sequence"
                 type="number"
                 min={0}
                 value={catSeq}
@@ -378,7 +379,7 @@ export default function CategoriesPage() {
               onChange={(e) => setCatActive(e.target.checked)}
               className="accent-accent"
             />
-            Active category
+            {t("Active category")}
           </label>
         </form>
       </ModalDrawer>
@@ -387,8 +388,8 @@ export default function CategoriesPage() {
       <ModalDrawer
         open={Boolean(batchCategory)}
         onClose={() => setBatchCategory(null)}
-        title={`Batch Add Products → ${batchCategory?.name || ""}`}
-        subtitle="Add multiple products to this category at once"
+        title={t("Batch Add Products → {name}", { name: batchCategory?.name || "" })}
+        subtitle={t("Add multiple products to this category at once")}
         variant="modal"
         size="xl"
         footer={
@@ -403,7 +404,7 @@ export default function CategoriesPage() {
               }
               className="rounded-xl border border-border bg-card px-3.5 py-2 text-xs font-semibold text-foreground hover:bg-card-hover"
             >
-              + Add Another Row
+              {t("+ Add Another Row")}
             </button>
             <div className="flex gap-2">
               <button
@@ -411,7 +412,7 @@ export default function CategoriesPage() {
                 onClick={() => setBatchCategory(null)}
                 className="rounded-xl border border-border bg-card px-4 py-2 text-xs font-semibold"
               >
-                Cancel
+                {t("Cancel")}
               </button>
               <button
                 type="submit"
@@ -419,7 +420,7 @@ export default function CategoriesPage() {
                 disabled={savingBatch}
                 className="rounded-xl bg-accent px-5 py-2 text-xs font-semibold text-white disabled:opacity-50"
               >
-                {savingBatch ? "Creating..." : "Create All Products"}
+                {savingBatch ? t("Creating...") : t("Create All Products")}
               </button>
             </div>
           </div>
@@ -430,7 +431,7 @@ export default function CategoriesPage() {
             <div key={idx} className="grid grid-cols-2 sm:grid-cols-12 gap-2 items-center rounded-xl border border-border bg-background-subtle p-2.5">
               <input
                 type="text"
-                placeholder="Barcode *"
+                placeholder={t("Barcode *")}
                 value={row.barcode}
                 onChange={(e) =>
                   setBatchRows((prev) =>
@@ -441,7 +442,7 @@ export default function CategoriesPage() {
               />
               <input
                 type="text"
-                placeholder="Product Name *"
+                placeholder={t("Product Name *")}
                 value={row.name}
                 onChange={(e) =>
                   setBatchRows((prev) =>
@@ -454,7 +455,7 @@ export default function CategoriesPage() {
                 type="number"
                 min={0}
                 step="0.01"
-                placeholder="Sale (25.00)"
+                placeholder={t("Sale (25.00)")}
                 value={row.salePrice}
                 onChange={(e) =>
                   setBatchRows((prev) =>
@@ -467,7 +468,7 @@ export default function CategoriesPage() {
                 type="number"
                 min={0}
                 step="0.01"
-                placeholder="Cost (8.00)"
+                placeholder={t("Cost (8.00)")}
                 value={row.purchasePrice}
                 onChange={(e) =>
                   setBatchRows((prev) =>
@@ -476,7 +477,7 @@ export default function CategoriesPage() {
                 }
                 className="col-span-1 sm:col-span-2 rounded-lg border border-border bg-background px-2.5 py-1.5 font-mono"
               />
-              <label className="col-span-1 sm:col-span-1 flex items-center justify-center gap-1 cursor-pointer" title="Starred">
+              <label className="col-span-1 sm:col-span-1 flex items-center justify-center gap-1 cursor-pointer" title={t("Starred")}>
                 <input
                   type="checkbox"
                   checked={row.isStarred}
@@ -494,7 +495,7 @@ export default function CategoriesPage() {
                 disabled={batchRows.length <= 1}
                 onClick={() => setBatchRows((prev) => prev.filter((_, i) => i !== idx))}
                 className="col-span-1 text-error font-bold disabled:opacity-30"
-                title="Remove row"
+                title={t("Remove row")}
               >
                 ✕
               </button>
@@ -507,9 +508,9 @@ export default function CategoriesPage() {
         open={Boolean(deleteTarget)}
         onClose={() => setDeleteTarget(null)}
         onConfirm={handleDeleteCategory}
-        title="Delete Category"
-        description={`Delete "${deleteTarget?.name}"? Categories with products must have them moved first. If only deleted products reference it, the category is archived instead.`}
-        confirmLabel="Delete Category"
+        title={t("Delete Category")}
+        description={t("Delete \"{name}\"? Categories with products must have them moved first. If only deleted products reference it, the category is archived instead.", { name: deleteTarget?.name })}
+        confirmLabel={t("Delete Category")}
         destructive
         isBusy={deleting}
       />

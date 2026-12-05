@@ -9,9 +9,13 @@ import PasswordInput from "@/components/ui/PasswordInput";
 import ThemeToggle from "@/components/ThemeToggle";
 import { getErrorMessage } from "@/utils/format";
 
+import { LanguageToggle, useT } from "@/i18n";
+import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 type ForgotPasswordStep = "email" | "otp" | "password";
 
 export default function ForgotPasswordPage() {
+  const { t } = useT();
+  useDocumentTitle(t("Reset password"));
   const router = useRouter();
   const { resetPasswordWithOtp } = useAuth();
   const {
@@ -36,7 +40,7 @@ export default function ForgotPasswordPage() {
     e.preventDefault();
     const cleanEmail = email.trim().toLowerCase();
     if (!cleanEmail) {
-      setErrorMessage("Please enter your registered account email.");
+      setErrorMessage(t("Please enter your registered account email."));
       return;
     }
     setEmail(cleanEmail);
@@ -49,7 +53,7 @@ export default function ForgotPasswordPage() {
       setStep("otp");
     } catch (err: unknown) {
       setErrorMessage(
-        getErrorMessage(err, "Failed to send reset code. Please check your email address.")
+        getErrorMessage(err, t("Failed to send reset code. Please check your email address."))
       );
     } finally {
       setIsSubmitting(false);
@@ -58,7 +62,7 @@ export default function ForgotPasswordPage() {
 
   const handleVerifyOtp = async (code: string) => {
     if (!code || code.length !== 6) {
-      setErrorMessage("Please enter the complete 6-digit code.");
+      setErrorMessage(t("Please enter the complete 6-digit code."));
       return;
     }
 
@@ -68,7 +72,7 @@ export default function ForgotPasswordPage() {
     try {
       const valid = await verifyResetCode(email.trim(), code);
       if (!valid) {
-        setErrorMessage("Invalid or expired verification code. Please try again.");
+        setErrorMessage(t("Invalid or expired verification code. Please try again."));
         return;
       }
       setVerifiedOtp(code);
@@ -77,7 +81,7 @@ export default function ForgotPasswordPage() {
       setErrorMessage(
         getErrorMessage(
           err,
-          "Invalid or expired verification code. Please check your email or request a new code."
+          t("Invalid or expired verification code. Please check your email or request a new code.")
         )
       );
     } finally {
@@ -91,7 +95,7 @@ export default function ForgotPasswordPage() {
       await sendOtp(email.trim(), "forget-password");
       startResendTimer();
     } catch (err: unknown) {
-      setErrorMessage(getErrorMessage(err, "Failed to resend verification code."));
+      setErrorMessage(getErrorMessage(err, t("Failed to resend verification code.")));
     }
   };
 
@@ -99,11 +103,11 @@ export default function ForgotPasswordPage() {
     e.preventDefault();
 
     if (!password || password.length < 8) {
-      setErrorMessage("Password must be at least 8 characters long.");
+      setErrorMessage(t("Password must be at least 8 characters long."));
       return;
     }
     if (password !== confirmPassword) {
-      setErrorMessage("Passwords do not match. Please re-enter.");
+      setErrorMessage(t("Passwords do not match. Please re-enter."));
       return;
     }
 
@@ -112,13 +116,13 @@ export default function ForgotPasswordPage() {
 
     try {
       await resetPasswordWithOtp(email.trim(), verifiedOtp, password);
-      setSuccessMessage("Password updated! Redirecting to sign in...");
+      setSuccessMessage(t("Password updated! Redirecting to sign in..."));
       setTimeout(() => {
         router.push("/login");
       }, 1500);
     } catch (err: unknown) {
       setErrorMessage(
-        getErrorMessage(err, "Failed to update password. Your verification code may have expired.")
+        getErrorMessage(err, t("Failed to update password. Your verification code may have expired."))
       );
     } finally {
       setIsSubmitting(false);
@@ -139,14 +143,17 @@ export default function ForgotPasswordPage() {
           </div>
           <span className="text-base font-extrabold tracking-tight text-foreground">StarPay</span>
         </Link>
-        <ThemeToggle />
+        <div className="flex items-center gap-2">
+          <LanguageToggle />
+          <ThemeToggle />
+        </div>
       </div>
 
       <div className="relative z-10 mx-auto w-full max-w-lg my-auto py-6">
         <div className="rounded-2xl border border-border bg-card p-6 sm:p-8 shadow-xl space-y-6">
           <div className="flex items-center justify-between text-[11px] font-medium text-foreground-subtle border-b border-border pb-3">
-            <span>Password Recovery</span>
-            <span className="font-mono">Step {stepNumber} of 3</span>
+            <span>{t("Password Recovery")}</span>
+            <span className="font-mono">{t("Step")} {stepNumber} {t("of 3")}</span>
           </div>
 
           {errorMessage && (
@@ -174,23 +181,23 @@ export default function ForgotPasswordPage() {
                   🔑
                 </div>
                 <h1 className="text-2xl font-extrabold tracking-tight text-foreground">
-                  Reset your password
+                  {t("Reset your password")}
                 </h1>
                 <p className="text-xs sm:text-sm text-foreground-muted max-w-sm mx-auto">
-                  Enter your registered merchant email to receive a 6-digit verification code.
+                  {t("Enter your registered merchant email to receive a 6-digit verification code.")}
                 </p>
               </div>
 
               <div>
                 <label htmlFor="email" className="block text-xs font-bold text-foreground mb-1.5">
-                  Work Email <span className="text-error">*</span>
+                  {t("Work Email")} <span className="text-error">*</span>
                 </label>
                 <input
                   id="email"
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="merchant@company.dk"
+                  placeholder={t("merchant@company.dk")}
                   required
                   autoComplete="email"
                   disabled={isLoading}
@@ -203,12 +210,12 @@ export default function ForgotPasswordPage() {
                 disabled={isLoading || !email.trim()}
                 className="flex h-12 w-full items-center justify-center rounded-xl bg-accent px-6 text-sm font-bold text-white shadow-sm hover:bg-accent/90 transition-all disabled:opacity-50"
               >
-                {isLoading ? "Sending code..." : "Send Verification Code →"}
+                {isLoading ? t("Sending code...") : t("Send Verification Code →")}
               </button>
 
               <div className="text-center">
                 <Link href="/login" className="text-xs font-semibold text-foreground-muted hover:text-foreground">
-                  ← Back to sign in
+                  {t("← Back to sign in")}
                 </Link>
               </div>
             </form>
@@ -221,10 +228,10 @@ export default function ForgotPasswordPage() {
                   ✉️
                 </div>
                 <h1 className="text-2xl font-extrabold tracking-tight text-foreground">
-                  Verify your email address
+                  {t("Verify your email address")}
                 </h1>
                 <p className="text-xs sm:text-sm text-foreground-muted">
-                  Enter the 6-digit code sent to your email address.
+                  {t("Enter the 6-digit code sent to your email address.")}
                 </p>
               </div>
 
@@ -247,20 +254,20 @@ export default function ForgotPasswordPage() {
             <form onSubmit={handleUpdatePassword} className="space-y-4">
               <div>
                 <h1 className="text-2xl font-extrabold tracking-tight text-foreground">
-                  Set new password
+                  {t("Set new password")}
                 </h1>
                 <p className="mt-1 text-xs sm:text-sm text-foreground-muted">
-                  Create a new password for{" "}
+                  {t("Create a new password for")}{" "}
                   <span className="font-mono font-semibold text-foreground">{email}</span>.
                 </p>
               </div>
 
               <PasswordInput
                 id="newPassword"
-                label="New Password"
+                label={t("New Password")}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Enter new password"
+                placeholder={t("Enter new password")}
                 showStrength
                 disabled={isLoading}
                 autoComplete="new-password"
@@ -269,10 +276,10 @@ export default function ForgotPasswordPage() {
 
               <PasswordInput
                 id="confirmNewPassword"
-                label="Confirm Password"
+                label={t("Confirm Password")}
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
-                placeholder="Re-enter password"
+                placeholder={t("Re-enter password")}
                 disabled={isLoading}
                 autoComplete="new-password"
                 required
@@ -283,12 +290,12 @@ export default function ForgotPasswordPage() {
                 disabled={isLoading || !password || !confirmPassword}
                 className="flex h-12 w-full items-center justify-center rounded-xl bg-accent px-6 text-sm font-bold text-white shadow-sm hover:bg-accent/90 transition-all disabled:opacity-50"
               >
-                {isLoading ? "Updating password..." : "Reset Password & Sign In →"}
+                {isLoading ? t("Updating password...") : t("Reset Password & Sign In →")}
               </button>
 
               <div className="text-center pt-1">
                 <Link href="/login" className="text-xs font-semibold text-foreground-muted hover:text-foreground">
-                  ← Back to Sign In
+                  {t("← Back to Sign In")}
                 </Link>
               </div>
             </form>

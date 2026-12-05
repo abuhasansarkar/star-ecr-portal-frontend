@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { api, ApiError } from "@/lib/api";
 import { getErrorMessage } from "@/utils/format";
 
+import { useT } from "@/i18n";
 interface SocialLoginButtonsProps {
   isLoading?: boolean;
   actionLabel?: string;
@@ -13,6 +14,7 @@ export default function SocialLoginButtons({
   isLoading = false,
   actionLabel = "Continue",
 }: SocialLoginButtonsProps) {
+  const { t } = useT();
   const [isRedirecting, setIsRedirecting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -31,18 +33,18 @@ export default function SocialLoginButtons({
       if (data?.url) {
         window.location.href = data.url;
       } else {
-        throw new Error("No OAuth redirect URL returned from authentication server.");
+        throw new Error(t("No OAuth redirect URL returned from authentication server."));
       }
     } catch (err: unknown) {
       const rawMessage = getErrorMessage(
         err,
-        "Failed to initialize Google sign-in. Please try again."
+        t("Failed to initialize Google sign-in. Please try again.")
       );
       if (rawMessage.toLowerCase().includes("provider not found")) {
-        setErrorMessage("Google sign-in is not currently enabled on the backend server.");
+        setErrorMessage(t("Google sign-in is not currently enabled on the backend server."));
       } else if (err instanceof ApiError && err.statusCode >= 500) {
         setErrorMessage(
-          "Google sign-in failed on the authentication server (HTTP 500). Please verify the backend OAuth configuration and database connection."
+          t("Google sign-in failed on the authentication server (HTTP 500). Please verify the backend OAuth configuration and database connection.")
         );
       } else {
         setErrorMessage(rawMessage);
@@ -74,7 +76,7 @@ export default function SocialLoginButtons({
             <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" />
           </svg>
         )}
-        <span>{isRedirecting ? "Connecting to Google..." : `${actionLabel} with Google`}</span>
+        <span>{isRedirecting ? t("Connecting to Google...") : t("{actionLabel} with Google", { actionLabel: t(actionLabel) })}</span>
       </button>
 
       {errorMessage && (

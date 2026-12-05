@@ -3,6 +3,7 @@
 import React, { useEffect } from "react";
 import Link from "next/link";
 
+import { useT } from "@/i18n";
 export default function DashboardError({
   error,
   reset,
@@ -10,6 +11,7 @@ export default function DashboardError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  const { t } = useT();
   useEffect(() => {
     console.error("Dashboard view error:", error);
   }, [error]);
@@ -27,9 +29,9 @@ export default function DashboardError({
           </svg>
         </div>
         <div className="space-y-1.5">
-          <h2 className="text-lg font-bold text-foreground">Unable to load dashboard view</h2>
+          <h2 className="text-lg font-bold text-foreground">{t("Unable to load dashboard view")}</h2>
           <p className="text-xs text-foreground-muted leading-relaxed">
-            A temporary error occurred while loading this merchant section.
+            {t("A temporary error occurred while loading this merchant section.")}
           </p>
         </div>
         <div className="flex items-center justify-center gap-2.5 pt-1">
@@ -38,13 +40,13 @@ export default function DashboardError({
             onClick={() => reset()}
             className="rounded-xl bg-accent px-4 py-2 text-xs font-semibold text-white hover:bg-accent/90 transition-colors"
           >
-            Retry
+            {t("Retry")}
           </button>
           <Link
             href="/dashboard"
             className="rounded-xl border border-border bg-card px-4 py-2 text-xs font-semibold text-foreground hover:bg-card-hover transition-colors"
           >
-            Overview
+            {t("Overview")}
           </Link>
         </div>
       </div>

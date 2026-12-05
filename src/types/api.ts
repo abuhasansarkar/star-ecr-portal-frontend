@@ -686,6 +686,40 @@ export interface PairingCode {
   branchId: string | null;
 }
 
+export type PaymentIntentStatus = "pending" | "approved" | "declined" | "canceled" | "failed" | "expired";
+
+export interface PaymentConfig {
+  provider: string;
+  label: string;
+  simulated: boolean;
+  /** False when only training card payments are possible (simulator in production). */
+  liveAllowed: boolean;
+  cardMethodCode: string;
+  intentTtlSeconds: number;
+  testAmounts?: Record<string, string>;
+}
+
+export interface PaymentIntent {
+  id: string;
+  kind: "sale" | "refund";
+  provider: string;
+  providerReference: string | null;
+  registerId: string | null;
+  amount: number;
+  currency: string;
+  status: PaymentIntentStatus;
+  isTraining: boolean;
+  cardBrand: string | null;
+  maskedPan: string | null;
+  authCode: string | null;
+  failureReason: string | null;
+  transactionId: string | null;
+  refundedAmount: number;
+  expiresAt: string;
+  completedAt: string | null;
+  createdAt: string;
+}
+
 export interface PairedDevice {
   id: string;
   registerId: string;

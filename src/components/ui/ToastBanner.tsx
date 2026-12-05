@@ -2,6 +2,7 @@
 
 import React from "react";
 
+import { useT } from "@/i18n";
 export interface ToastMessage {
   type: "success" | "error" | "info";
   message: string;
@@ -16,6 +17,7 @@ export default function ToastBanner({
   toast: ToastMessage | null;
   onDismiss: () => void;
 }) {
+  const { t } = useT();
   if (!toast) return null;
 
   const tone =
@@ -48,7 +50,7 @@ export default function ToastBanner({
           type="button"
           onClick={onDismiss}
           className="rounded-lg px-2 py-1 text-[11px] font-bold opacity-75 hover:opacity-100"
-          aria-label="Dismiss message"
+          aria-label={t("Dismiss message")}
         >
           ✕
         </button>

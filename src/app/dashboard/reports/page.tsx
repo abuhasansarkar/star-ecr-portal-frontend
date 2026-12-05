@@ -9,6 +9,8 @@ import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import ModalDrawer from "@/components/ui/ModalDrawer";
 import type { CashRegisterReport, PosRegister, ZReportVerifyResult } from "@/types/api";
 
+import { useT } from "@/i18n";
+import { CardSkeleton, TableSkeleton } from "@/components/ui/primitives";
 const WEB_SCOPE = "web";
 
 function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
@@ -23,31 +25,32 @@ function Stat({ label, value, hint }: { label: string; value: string; hint?: str
 
 /** Totals, VAT and payment tables shared by the live X-report and a stored Z-report. */
 function ReportBreakdown({ report }: { report: CashRegisterReport }) {
+  const { t } = useT();
   const paymentsTotal = report.paymentBreakdown.reduce((sum, p) => sum + p.amount, 0);
   return (
     <div className="space-y-4 text-xs">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Receipts" value={String(report.transactionCount)} hint={`${report.saleCount} sales · ${report.refundCount} refunds`} />
-        <Stat label="Gross sales" value={formatDkk(report.grossSales)} />
-        <Stat label="Refunds" value={formatDkk(report.refunds)} />
-        <Stat label="Amount due" value={formatDkk(report.amountDue)} hint={`Incl. cash rounding ${formatDkk(report.rounding)}`} />
+        <Stat label={t("Receipts")} value={String(report.transactionCount)} hint={t("{sales} sales · {refunds} refunds", { sales: report.saleCount, refunds: report.refundCount })} />
+        <Stat label={t("Gross sales")} value={formatDkk(report.grossSales)} />
+        <Stat label={t("Refunds")} value={formatDkk(report.refunds)} />
+        <Stat label={t("Amount due")} value={formatDkk(report.amountDue)} hint={t("Incl. cash rounding {amount}", { amount: formatDkk(report.rounding) })} />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="overflow-hidden rounded-xl border border-border">
           <table className="w-full text-left">
-            <caption className="bg-background-subtle p-2.5 text-left text-[11px] font-bold uppercase text-foreground-muted">VAT (moms) by rate</caption>
+            <caption className="bg-background-subtle p-2.5 text-left text-[11px] font-bold uppercase text-foreground-muted">{t("VAT (moms) by rate")}</caption>
             <thead>
               <tr className="border-y border-border text-[11px] text-foreground-muted">
-                <th className="p-2.5">Rate</th>
-                <th className="p-2.5 text-right">Net</th>
+                <th className="p-2.5">{t("Rate")}</th>
+                <th className="p-2.5 text-right">{t("Net")}</th>
                 <th className="p-2.5 text-right">VAT</th>
-                <th className="p-2.5 text-right">Gross</th>
+                <th className="p-2.5 text-right">{t("Gross")}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border font-mono">
               {report.vatBreakdown.length === 0 ? (
-                <tr><td colSpan={4} className="p-3 text-center font-sans text-foreground-muted">No sales in this period.</td></tr>
+                <tr><td colSpan={4} className="p-3 text-center font-sans text-foreground-muted">{t("No sales in this period.")}</td></tr>
               ) : (
                 report.vatBreakdown.map((v) => (
                   <tr key={v.rate}>
@@ -61,7 +64,7 @@ function ReportBreakdown({ report }: { report: CashRegisterReport }) {
             </tbody>
             <tfoot>
               <tr className="border-t border-border font-mono font-bold">
-                <td className="p-2.5 font-sans">Total</td>
+                <td className="p-2.5 font-sans">{t("Total")}</td>
                 <td className="p-2.5 text-right">{formatDkk(report.netAmount, false)}</td>
                 <td className="p-2.5 text-right">{formatDkk(report.vatAmount, false)}</td>
                 <td className="p-2.5 text-right">{formatDkk(report.grossAmount, false)}</td>
@@ -72,23 +75,23 @@ function ReportBreakdown({ report }: { report: CashRegisterReport }) {
 
         <div className="overflow-hidden rounded-xl border border-border">
           <table className="w-full text-left">
-            <caption className="bg-background-subtle p-2.5 text-left text-[11px] font-bold uppercase text-foreground-muted">Payments by method</caption>
+            <caption className="bg-background-subtle p-2.5 text-left text-[11px] font-bold uppercase text-foreground-muted">{t("Payments by method")}</caption>
             <thead>
               <tr className="border-y border-border text-[11px] text-foreground-muted">
-                <th className="p-2.5">Method</th>
-                <th className="p-2.5 text-right">Count</th>
-                <th className="p-2.5 text-right">Amount</th>
+                <th className="p-2.5">{t("Method")}</th>
+                <th className="p-2.5 text-right">{t("Count")}</th>
+                <th className="p-2.5 text-right">{t("Amount")}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
               {report.paymentBreakdown.length === 0 ? (
-                <tr><td colSpan={3} className="p-3 text-center text-foreground-muted">No payments in this period.</td></tr>
+                <tr><td colSpan={3} className="p-3 text-center text-foreground-muted">{t("No payments in this period.")}</td></tr>
               ) : (
                 report.paymentBreakdown.map((p) => (
                   <tr key={p.code}>
                     <td className="p-2.5">
                       <span className="font-semibold text-foreground">{p.description || p.code}</span>{" "}
-                      <span className="font-mono text-[11px] text-foreground-muted">{p.code}{p.isDigital ? " · digital" : ""}</span>
+                      <span className="font-mono text-[11px] text-foreground-muted">{p.code}{p.isDigital ? t(" · digital") : ""}</span>
                     </td>
                     <td className="p-2.5 text-right font-mono">{p.count}</td>
                     <td className="p-2.5 text-right font-mono">{formatDkk(p.amount, false)}</td>
@@ -98,7 +101,7 @@ function ReportBreakdown({ report }: { report: CashRegisterReport }) {
             </tbody>
             <tfoot>
               <tr className="border-t border-border font-bold">
-                <td className="p-2.5" colSpan={2}>Total</td>
+                <td className="p-2.5" colSpan={2}>{t("Total")}</td>
                 <td className="p-2.5 text-right font-mono">{formatDkk(paymentsTotal, false)}</td>
               </tr>
             </tfoot>
@@ -107,14 +110,14 @@ function ReportBreakdown({ report }: { report: CashRegisterReport }) {
       </div>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <Stat label="Grand total sales" value={formatDkk(report.grandTotalSales)} hint="Cumulative since the first Z-report" />
-        <Stat label="Grand total refunds" value={formatDkk(report.grandTotalRefunds)} />
-        <Stat label="Grand total (net)" value={formatDkk(report.grandTotal)} />
+        <Stat label={t("Grand total sales")} value={formatDkk(report.grandTotalSales)} hint={t("Cumulative since the first Z-report")} />
+        <Stat label={t("Grand total refunds")} value={formatDkk(report.grandTotalRefunds)} />
+        <Stat label={t("Grand total (net)")} value={formatDkk(report.grandTotal)} />
       </div>
 
       {report.trainingCount > 0 ? (
         <p className="rounded-xl border border-border bg-background-subtle p-3 text-foreground-muted">
-          {report.trainingCount} training receipt(s) totalling {formatDkk(report.trainingGross)} are listed separately and are not part of the totals.
+          {report.trainingCount} training receipt(s) totalling {formatDkk(report.trainingGross)} {t("are listed separately and are not part of the totals.")}
         </p>
       ) : null}
     </div>
@@ -122,6 +125,7 @@ function ReportBreakdown({ report }: { report: CashRegisterReport }) {
 }
 
 export default function ReportsPage() {
+  const { t } = useT();
   const [registers, setRegisters] = useState<PosRegister[]>([]);
   const [scope, setScope] = useState<string>(WEB_SCOPE);
   const [xReport, setXReport] = useState<CashRegisterReport | null>(null);
@@ -161,7 +165,7 @@ export default function ReportsPage() {
         setLoadError(null);
       })
       .catch((err: unknown) => {
-        if (active) setLoadError(getErrorMessage(err, "Could not load the reports."));
+        if (active) setLoadError(getErrorMessage(err, t("Could not load the reports.")));
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -169,19 +173,19 @@ export default function ReportsPage() {
     return () => {
       active = false;
     };
-  }, [scope, reloadKey]);
+  }, [scope, reloadKey, t]);
 
   const handleCloseDay = async () => {
     setClosing(true);
     try {
       const res = await api.reports.createZ(scope === WEB_SCOPE ? null : scope);
       setConfirmOpen(false);
-      setToast({ type: "success", message: `Z-report no. ${res.data.zNumber} closed (${res.data.transactionCount} receipts).` });
+      setToast({ type: "success", message: t("Z-report no. {zNumber} closed ({transactionCount} receipts).", { zNumber: res.data.zNumber, transactionCount: res.data.transactionCount }) });
       setSelected(res.data);
       setVerifyResult(null);
       reload();
     } catch (err: unknown) {
-      setToast({ type: "error", message: getErrorMessage(err, "Could not close the day.") });
+      setToast({ type: "error", message: getErrorMessage(err, t("Could not close the day.")) });
     } finally {
       setClosing(false);
     }
@@ -190,9 +194,9 @@ export default function ReportsPage() {
   const handlePrint = async (key: string, load: () => Promise<string>) => {
     setPrinting(key);
     try {
-      await printHtml(await load(), "Report");
+      await printHtml(await load(), t("Report"));
     } catch (err: unknown) {
-      setToast({ type: "error", message: getErrorMessage(err, "Could not print the report.") });
+      setToast({ type: "error", message: getErrorMessage(err, t("Could not print the report.")) });
     } finally {
       setPrinting(null);
     }
@@ -204,7 +208,7 @@ export default function ReportsPage() {
       const res = await api.reports.verify();
       setVerifyResult(res.data);
     } catch (err: unknown) {
-      setToast({ type: "error", message: getErrorMessage(err, "Verification failed.") });
+      setToast({ type: "error", message: getErrorMessage(err, t("Verification failed.")) });
     } finally {
       setVerifying(false);
     }
@@ -212,10 +216,10 @@ export default function ReportsPage() {
 
   const scopeLabel =
     scope === WEB_SCOPE
-      ? "Portal web terminal"
+      ? t("Portal web terminal")
       : (() => {
           const r = registers.find((reg) => reg.id === scope);
-          return r ? `${r.terminalId} (${r.name})` : "Register";
+          return r ? `${r.terminalId} (${r.name})` : t("Register");
         })();
 
   return (
@@ -225,13 +229,12 @@ export default function ReportsPage() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="text-xs text-foreground-muted max-w-2xl">
-            The X-report is a live preview of the current period. Closing the day creates a numbered Z-report that can never be changed or deleted,
-            is chained to the previous one with a hash and is recorded in the electronic journal.
+            {t("The X-report is a live preview of the current period. Closing the day creates a numbered Z-report that can never be changed or deleted, is chained to the previous one with a hash and is recorded in the electronic journal.")}
           </p>
         </div>
         <div className="flex flex-wrap items-end gap-2 text-xs">
           <div>
-            <label htmlFor="report-scope" className="block font-semibold text-foreground mb-1">Register</label>
+            <label htmlFor="report-scope" className="block font-semibold text-foreground mb-1">{t("Register")}</label>
             <select
               id="report-scope"
               value={scope}
@@ -244,7 +247,7 @@ export default function ReportsPage() {
               }}
               className="rounded-xl border border-border bg-background px-3 py-2"
             >
-              <option value={WEB_SCOPE}>Portal web terminal</option>
+              <option value={WEB_SCOPE}>{t("Portal web terminal")}</option>
               {registers.map((r) => (
                 <option key={r.id} value={r.id}>
                   {r.terminalId} ({r.name})
@@ -258,7 +261,7 @@ export default function ReportsPage() {
             disabled={verifying}
             className="rounded-xl border border-border px-3 py-2 font-semibold text-foreground hover:bg-card-hover disabled:opacity-50"
           >
-            {verifying ? "Verifying..." : "Verify Z-report chain"}
+            {verifying ? t("Verifying...") : t("Verify Z-report chain")}
           </button>
         </div>
       </div>
@@ -271,8 +274,8 @@ export default function ReportsPage() {
           }`}
         >
           {verifyResult.valid
-            ? `Z-report chain intact: ${verifyResult.checkedReports} report(s) checked.`
-            : `Z-report chain BROKEN at Z no. ${verifyResult.brokenAt?.zNumber}: ${verifyResult.brokenAt?.reason}. Possible tampering, contact support.`}
+            ? t("Z-report chain intact: {checkedReports} report(s) checked.", { checkedReports: verifyResult.checkedReports })
+            : t("Z-report chain BROKEN at Z no. {zNumber}: {reason}. Possible tampering, contact support.", { zNumber: verifyResult.brokenAt?.zNumber, reason: verifyResult.brokenAt?.reason })}
         </div>
       ) : null}
 
@@ -280,7 +283,7 @@ export default function ReportsPage() {
         <div role="alert" className="rounded-2xl border border-error/30 bg-error-subtle p-5 text-xs text-error">
           {loadError}{" "}
           <button type="button" onClick={reload} className="font-semibold underline">
-            Try again
+            {t("Try again")}
           </button>
         </div>
       ) : null}
@@ -290,14 +293,18 @@ export default function ReportsPage() {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 id="x-report-title" className="text-base font-bold text-foreground">
-              X-report · {scopeLabel}
+              {t("X-report ·")} {scopeLabel}
             </h2>
             <p className="text-xs text-foreground-muted">
               {xReport
-                ? `Since ${xReport.periodStart ? formatDateTime(xReport.periodStart) : "the first sale"} · next Z-report will be no. ${xReport.zNumber}${
-                    xReport.fromReceiptNumber ? ` · receipts ${xReport.fromReceiptNumber}–${xReport.toReceiptNumber}` : ""
-                  }`
-                : "Not closed yet."}
+                ? t("Since {start} · next Z-report will be no. {zNumber}", {
+                    start: xReport.periodStart ? formatDateTime(xReport.periodStart) : t("the first sale"),
+                    zNumber: xReport.zNumber,
+                  }) +
+                  (xReport.fromReceiptNumber
+                    ? " · " + t("receipts {from}–{to}", { from: xReport.fromReceiptNumber, to: xReport.toReceiptNumber })
+                    : "")
+                : t("Not closed yet.")}
             </p>
           </div>
           <div className="flex flex-wrap gap-2 text-xs">
@@ -307,7 +314,7 @@ export default function ReportsPage() {
               disabled={loading}
               className="rounded-xl border border-border px-3 py-2 font-semibold text-foreground hover:bg-card-hover disabled:opacity-50"
             >
-              Refresh
+              {t("Refresh")}
             </button>
             <button
               type="button"
@@ -315,7 +322,7 @@ export default function ReportsPage() {
               disabled={!xReport || printing === "x"}
               className="rounded-xl border border-border px-3 py-2 font-semibold text-accent hover:bg-card-hover disabled:opacity-50"
             >
-              {printing === "x" ? "Preparing..." : "Print X-report"}
+              {printing === "x" ? t("Preparing...") : t("Print X-report")}
             </button>
             <button
               type="button"
@@ -323,12 +330,12 @@ export default function ReportsPage() {
               disabled={!xReport || loading}
               className="rounded-xl bg-accent px-4 py-2 font-semibold text-white hover:bg-accent/90 disabled:opacity-50"
             >
-              Close day (Z-report)
+              {t("Close day (Z-report)")}
             </button>
           </div>
         </div>
         {loading && !xReport ? (
-          <p className="p-8 text-center text-xs text-foreground-muted">Loading X-report...</p>
+          <div className="p-5 pt-0"><CardSkeleton count={2} className="h-24" /></div>
         ) : xReport ? (
           <ReportBreakdown report={xReport} />
         ) : null}
@@ -337,26 +344,28 @@ export default function ReportsPage() {
       {/* Z-report history */}
       <section className="rounded-2xl border border-border bg-card shadow-xs overflow-hidden" aria-labelledby="z-history-title">
         <div className="p-5 pb-3">
-          <h2 id="z-history-title" className="text-base font-bold text-foreground">Z-report history · {scopeLabel}</h2>
+          <h2 id="z-history-title" className="text-base font-bold text-foreground">{t("Z-report history ·")} {scopeLabel}</h2>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
               <tr className="border-y border-border bg-background-subtle text-[11px] font-bold uppercase text-foreground-muted">
-                <th className="p-3.5">Z no.</th>
-                <th className="p-3.5">Closed</th>
-                <th className="p-3.5">Receipts</th>
-                <th className="p-3.5 text-right">Amount due</th>
+                <th className="p-3.5">{t("Z no.")}</th>
+                <th className="p-3.5">{t("Closed")}</th>
+                <th className="p-3.5">{t("Receipts")}</th>
+                <th className="p-3.5 text-right">{t("Amount due")}</th>
                 <th className="p-3.5 text-right">VAT</th>
-                <th className="p-3.5 text-right">Grand total</th>
-                <th className="p-3.5 text-right">Actions</th>
+                <th className="p-3.5 text-right">{t("Grand total")}</th>
+                <th className="p-3.5 text-right">{t("Actions")}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
-              {history.length === 0 ? (
+              {loading && history.length === 0 ? (
+                <TableSkeleton rows={4} cols={7} />
+              ) : history.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="p-8 text-center text-foreground-muted">
-                    {loading ? "Loading..." : "No Z-reports for this register yet. Close the day to create the first one."}
+                    {t("No Z-reports for this register yet. Close the day to create the first one.")}
                   </td>
                 </tr>
               ) : (
@@ -377,16 +386,16 @@ export default function ReportsPage() {
                         onClick={() => setSelected(z)}
                         className="rounded-lg border border-border px-3 py-1 font-semibold text-foreground hover:bg-card-hover"
                       >
-                        View
+                        {t("View")}
                       </button>{" "}
                       <button
                         type="button"
                         onClick={() => z.id && handlePrint(z.id, () => api.reports.zHtml(z.id as string))}
                         disabled={!z.id || printing === z.id}
-                        aria-label={`Print Z-report ${z.zNumber}`}
+                        aria-label={t("Print Z-report {zNumber}", { zNumber: z.zNumber })}
                         className="rounded-lg border border-border px-3 py-1 font-semibold text-accent hover:bg-card-hover disabled:opacity-50"
                       >
-                        {printing === z.id ? "..." : "Print"}
+                        {printing === z.id ? "..." : t("Print")}
                       </button>
                     </td>
                   </tr>
@@ -402,22 +411,24 @@ export default function ReportsPage() {
         onClose={() => !closing && setConfirmOpen(false)}
         onConfirm={handleCloseDay}
         isBusy={closing}
-        title={`Close the day for ${scopeLabel}?`}
+        title={t("Close the day for {scopeLabel}?", { scopeLabel })}
         description={
           xReport
-            ? `This creates Z-report no. ${xReport.zNumber} with ${xReport.transactionCount} receipt(s) and an amount due of ${formatDkk(
-                xReport.amountDue
-              )}. A Z-report is permanent and cannot be undone. Sales after this moment go into the next report.`
-            : "This creates a permanent Z-report."
+            ? t("This creates Z-report no. {zNumber} with {count} receipt(s) and an amount due of {amount}. A Z-report is permanent and cannot be undone. Sales after this moment go into the next report.", {
+                zNumber: xReport.zNumber,
+                count: xReport.transactionCount,
+                amount: formatDkk(xReport.amountDue),
+              })
+            : t("This creates a permanent Z-report.")
         }
-        confirmLabel="Close day"
+        confirmLabel={t("Close day")}
       />
 
       <ModalDrawer
         open={Boolean(selected)}
         onClose={() => setSelected(null)}
-        title={selected ? `Z-report no. ${selected.zNumber}` : "Z-report"}
-        subtitle={selected ? `${selected.scopeLabel ?? scopeLabel} · closed ${formatDateTime(selected.periodEnd)}` : undefined}
+        title={selected ? t("Z-report no. {zNumber}", { zNumber: selected.zNumber }) : "Z-report"}
+        subtitle={selected ? t("{scope} · closed {date}", { scope: selected.scopeLabel ?? scopeLabel, date: formatDateTime(selected.periodEnd) }) : undefined}
         size="xl"
         footer={
           selected?.id ? (
@@ -427,7 +438,7 @@ export default function ReportsPage() {
               disabled={printing === selected.id}
               className="rounded-xl bg-accent px-4 py-2 text-xs font-semibold text-white hover:bg-accent/90 disabled:opacity-50"
             >
-              {printing === selected.id ? "Preparing..." : "Print Z-report"}
+              {printing === selected.id ? t("Preparing...") : t("Print Z-report")}
             </button>
           ) : undefined
         }
@@ -435,13 +446,13 @@ export default function ReportsPage() {
         {selected ? (
           <div className="space-y-4">
             <p className="text-xs text-foreground-muted">
-              Period {selected.periodStart ? formatDateTime(selected.periodStart) : "start of trading"} → {formatDateTime(selected.periodEnd)}
+              {t("Period")} {selected.periodStart ? formatDateTime(selected.periodStart) : t("start of trading")} → {formatDateTime(selected.periodEnd)}
             </p>
             <ReportBreakdown report={selected} />
             <div className="rounded-xl border border-border bg-background-subtle p-3 text-[11px]">
-              <p className="font-semibold text-foreground">Integrity hash</p>
+              <p className="font-semibold text-foreground">{t("Integrity hash")}</p>
               <p className="break-all font-mono text-foreground-muted">{selected.hash}</p>
-              <p className="mt-1 font-semibold text-foreground">Previous hash</p>
+              <p className="mt-1 font-semibold text-foreground">{t("Previous hash")}</p>
               <p className="break-all font-mono text-foreground-muted">{selected.prevHash}</p>
             </div>
           </div>

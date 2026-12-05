@@ -6,6 +6,8 @@ import { formatDkk, getErrorMessage } from "@/utils/format";
 import ToastBanner, { type ToastMessage } from "@/components/ui/ToastBanner";
 import type { SalesAnalyticsReport, SalesGroupBy, VatReport } from "@/types/api";
 
+import { useT } from "@/i18n";
+import { TableSkeleton } from "@/components/ui/primitives";
 /** Local calendar date as YYYY-MM-DD (the API interprets it in Danish time). */
 function isoDay(d: Date): string {
   return d.toLocaleDateString("en-CA");
@@ -59,6 +61,7 @@ const GROUPS: { id: SalesGroupBy; label: string; column: string }[] = [
 ];
 
 export default function AnalyticsPage() {
+  const { t } = useT();
   const [range, setRange] = useState(() => presetRange("month"));
   const [activePreset, setActivePreset] = useState<Preset | null>("month");
   const [groupBy, setGroupBy] = useState<SalesGroupBy>("product");
@@ -82,7 +85,7 @@ export default function AnalyticsPage() {
         setLoadError(null);
       })
       .catch((err: unknown) => {
-        if (active) setLoadError(getErrorMessage(err, "Could not load the reports."));
+        if (active) setLoadError(getErrorMessage(err, t("Could not load the reports.")));
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -90,7 +93,7 @@ export default function AnalyticsPage() {
     return () => {
       active = false;
     };
-  }, [range, groupBy, invalidRange]);
+  }, [range, groupBy, invalidRange, t]);
 
   const choosePreset = (preset: Preset) => {
     setActivePreset(preset);
@@ -111,7 +114,7 @@ export default function AnalyticsPage() {
       if (kind === "sales") await api.reports.downloadSalesCsv({ ...range, groupBy });
       else await api.reports.downloadVatCsv(range);
     } catch (err: unknown) {
-      setToast({ type: "error", message: getErrorMessage(err, "Download failed.") });
+      setToast({ type: "error", message: getErrorMessage(err, t("Download failed.")) });
     } finally {
       setDownloading(null);
     }
@@ -128,7 +131,7 @@ export default function AnalyticsPage() {
 
       {/* Period */}
       <div className="rounded-2xl border border-border bg-card p-4 shadow-xs flex flex-wrap items-end gap-3 text-xs">
-        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Period presets">
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label={t("Period presets")}>
           {PRESETS.map((p) => (
             <button
               key={p.id}
@@ -139,24 +142,24 @@ export default function AnalyticsPage() {
                 activePreset === p.id ? "bg-accent text-white" : "border border-border text-foreground-muted hover:text-foreground"
               }`}
             >
-              {p.label}
+              {t(p.label)}
             </button>
           ))}
         </div>
         <div className="flex items-end gap-2 ml-auto">
           <div>
-            <label htmlFor="an-from" className="block font-semibold text-foreground mb-1">From</label>
+            <label htmlFor="an-from" className="block font-semibold text-foreground mb-1">{t("From")}</label>
             <input id="an-from" type="date" value={range.from} onChange={(e) => setBound("from", e.target.value)} className="rounded-xl border border-border bg-background px-3 py-1.5 font-mono" />
           </div>
           <div>
-            <label htmlFor="an-to" className="block font-semibold text-foreground mb-1">To</label>
+            <label htmlFor="an-to" className="block font-semibold text-foreground mb-1">{t("To")}</label>
             <input id="an-to" type="date" value={range.to} onChange={(e) => setBound("to", e.target.value)} className="rounded-xl border border-border bg-background px-3 py-1.5 font-mono" />
           </div>
         </div>
       </div>
 
       {invalidRange ? (
-        <p role="alert" className="rounded-xl border border-error/30 bg-error-subtle p-3 text-xs text-error">The end date must be on or after the start date.</p>
+        <p role="alert" className="rounded-xl border border-error/30 bg-error-subtle p-3 text-xs text-error">{t("The end date must be on or after the start date.")}</p>
       ) : null}
       {loadError ? (
         <p role="alert" className="rounded-xl border border-error/30 bg-error-subtle p-3 text-xs text-error">{loadError}</p>
@@ -172,7 +175,7 @@ export default function AnalyticsPage() {
           { label: "Average sale", value: formatDkk(sales?.totals.averageSale ?? 0) },
         ].map((k) => (
           <div key={k.label} className="rounded-2xl border border-border bg-card p-4 shadow-xs">
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-foreground-muted">{k.label}</p>
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-foreground-muted">{t(k.label)}</p>
             <p className="mt-1 font-mono text-lg font-bold text-foreground">{loading && !sales ? "…" : k.value}</p>
           </div>
         ))}
@@ -182,17 +185,17 @@ export default function AnalyticsPage() {
         {/* Sales breakdown */}
         <section className="lg:col-span-2 rounded-2xl border border-border bg-card shadow-xs overflow-hidden" aria-labelledby="sales-title">
           <div className="flex flex-wrap items-center justify-between gap-3 p-5 pb-3">
-            <h2 id="sales-title" className="text-base font-bold text-foreground">Sales by {group.label.toLowerCase()}</h2>
+            <h2 id="sales-title" className="text-base font-bold text-foreground">{t("Sales by")} {t(group.label).toLowerCase()}</h2>
             <button
               type="button"
               onClick={() => download("sales")}
               disabled={downloading === "sales" || invalidRange}
               className="rounded-lg border border-border px-3 py-1.5 text-xs font-semibold text-accent hover:bg-card-hover disabled:opacity-50"
             >
-              {downloading === "sales" ? "Preparing..." : "Download CSV"}
+              {downloading === "sales" ? t("Preparing...") : t("Download CSV")}
             </button>
           </div>
-          <div role="tablist" aria-label="Group sales by" className="flex flex-wrap gap-1 px-5 pb-3">
+          <div role="tablist" aria-label={t("Group sales by")} className="flex flex-wrap gap-1 px-5 pb-3">
             {GROUPS.map((g) => (
               <button
                 key={g.id}
@@ -207,7 +210,7 @@ export default function AnalyticsPage() {
                   groupBy === g.id ? "bg-accent-subtle text-accent" : "text-foreground-muted hover:text-foreground"
                 }`}
               >
-                {g.label}
+                {t(g.label)}
               </button>
             ))}
           </div>
@@ -215,20 +218,22 @@ export default function AnalyticsPage() {
             <table className="w-full text-left text-xs">
               <thead>
                 <tr className="border-y border-border bg-background-subtle text-[11px] font-bold uppercase text-foreground-muted">
-                  <th className="p-3">{group.column}</th>
-                  <th className="p-3 text-right">Receipts</th>
-                  {hasQuantity ? <th className="p-3 text-right">Units</th> : null}
-                  {!isPayment ? <th className="p-3 text-right">Excl. VAT</th> : null}
+                  <th className="p-3">{t(group.column)}</th>
+                  <th className="p-3 text-right">{t("Receipts")}</th>
+                  {hasQuantity ? <th className="p-3 text-right">{t("Units")}</th> : null}
+                  {!isPayment ? <th className="p-3 text-right">{t("Excl. VAT")}</th> : null}
                   {!isPayment ? <th className="p-3 text-right">VAT</th> : null}
-                  <th className="p-3 text-right">{isPayment ? "Amount" : "Incl. VAT"}</th>
-                  <th className="p-3 text-right">Share</th>
+                  <th className="p-3 text-right">{isPayment ? t("Amount") : t("Incl. VAT")}</th>
+                  <th className="p-3 text-right">{t("Share")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {!sales || sales.rows.length === 0 ? (
+                {loading && !sales ? (
+                  <TableSkeleton rows={6} cols={7} />
+                ) : !sales || sales.rows.length === 0 ? (
                   <tr>
                     <td colSpan={7} className="p-8 text-center text-foreground-muted">
-                      {loading ? "Loading..." : "No live sales in this period."}
+                      {t("No live sales in this period.")}
                     </td>
                   </tr>
                 ) : (
@@ -255,8 +260,8 @@ export default function AnalyticsPage() {
         <section className="rounded-2xl border border-border bg-card p-5 shadow-xs space-y-4 text-xs" aria-labelledby="vat-title">
           <div className="flex items-start justify-between gap-2">
             <div>
-              <h2 id="vat-title" className="text-base font-bold text-foreground">VAT (moms)</h2>
-              <p className="text-foreground-muted">Output VAT on live sales, after refunds.</p>
+              <h2 id="vat-title" className="text-base font-bold text-foreground">{t("VAT (moms)")}</h2>
+              <p className="text-foreground-muted">{t("Output VAT on live sales, after refunds.")}</p>
             </div>
             <button
               type="button"
@@ -268,20 +273,20 @@ export default function AnalyticsPage() {
             </button>
           </div>
           <div className="rounded-xl border border-accent/30 bg-accent-subtle p-4">
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-foreground-muted">Salgsmoms for the period</p>
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-foreground-muted">{t("Salgsmoms for the period")}</p>
             <p className="mt-1 font-mono text-2xl font-extrabold text-foreground" data-testid="vat-total">{formatDkk(vat?.totals.vatAmount ?? 0)}</p>
           </div>
           <table className="w-full text-left">
             <thead>
               <tr className="border-b border-border text-[11px] text-foreground-muted">
-                <th className="py-2">Rate</th>
-                <th className="py-2 text-right">Turnover excl. VAT</th>
+                <th className="py-2">{t("Rate")}</th>
+                <th className="py-2 text-right">{t("Turnover excl. VAT")}</th>
                 <th className="py-2 text-right">VAT</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border font-mono">
               {(vat?.rates ?? []).length === 0 ? (
-                <tr><td colSpan={3} className="py-3 text-center font-sans text-foreground-muted">No VAT in this period.</td></tr>
+                <tr><td colSpan={3} className="py-3 text-center font-sans text-foreground-muted">{t("No VAT in this period.")}</td></tr>
               ) : (
                 vat!.rates.map((r) => (
                   <tr key={r.rate}>
@@ -294,7 +299,7 @@ export default function AnalyticsPage() {
             </tbody>
           </table>
           {vat && vat.totals.zeroRatedNet !== 0 ? (
-            <p className="text-foreground-muted">VAT-free turnover (0 %): <span className="font-mono">{formatDkk(vat.totals.zeroRatedNet)}</span></p>
+            <p className="text-foreground-muted">{t("VAT-free turnover (0 %):")} <span className="font-mono">{formatDkk(vat.totals.zeroRatedNet)}</span></p>
           ) : null}
           <p className="text-[11px] text-foreground-muted">
             Use the figures as a basis for your VAT return. Purchase VAT (købsmoms) is not tracked in StarPay. Training receipts are excluded.

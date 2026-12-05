@@ -5,11 +5,13 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/hooks";
 import PortalShell from "@/components/dashboard/PortalShell";
 
+import { useT } from "@/i18n";
 export default function AdminLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  const { t } = useT();
   const router = useRouter();
   const { user, isLoading } = useAuth();
 
@@ -29,7 +31,7 @@ export default function AdminLayout({
           <div className="flex flex-col items-center gap-3">
             <div className="h-8 w-8 animate-spin rounded-full border-2 border-accent border-t-transparent" />
             <p className="text-xs font-medium text-foreground-muted">
-              Verifying administrator access...
+              {t("Verifying administrator access...")}
             </p>
           </div>
         </div>

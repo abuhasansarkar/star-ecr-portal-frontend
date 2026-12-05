@@ -23,6 +23,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
         sales: vi.fn(), vat: vi.fn(), downloadSalesCsv: vi.fn(), downloadVatCsv: vi.fn(),
       },
       devices: { list: vi.fn(), createPairingCode: vi.fn(), revoke: vi.fn() },
+      payments: { config: vi.fn(), createIntent: vi.fn(), getIntent: vi.fn(), cancelIntent: vi.fn(), listIntents: vi.fn() },
       cvrOwnership: { sendCode: vi.fn(), verifyCode: vi.fn(), adminListUnverified: vi.fn(), adminVerify: vi.fn() },
       compliance: {
         listSaftExports: vi.fn(),
@@ -70,6 +71,16 @@ const receipt = {
   grossAmount: 42.3, rounding: 0.2, amountDue: 42.5, status: "completed", isTraining: false, createdAt: "",
 };
 
+const cardConfig = {
+  provider: "simulated", label: "Simulated terminal (test mode, no money moves)", simulated: true, liveAllowed: true,
+  cardMethodCode: "CARD", intentTtlSeconds: 180,
+};
+const intent = (status: string, extra: Record<string, unknown> = {}) => ({
+  id: "pi1", kind: "sale", provider: "simulated", providerReference: "SIM-1", registerId: null, amount: 42.3, currency: "DKK",
+  status, isTraining: false, cardBrand: null, maskedPan: null, authCode: null, failureReason: null, transactionId: null,
+  refundedAmount: 0, expiresAt: "", completedAt: null, createdAt: "", ...extra,
+});
+
 beforeEach(() => {
   vi.clearAllMocks();
   authState.user.cvrVerifiedAt = "2026-12-01T00:00:00Z";
@@ -79,6 +90,7 @@ beforeEach(() => {
   ]));
   m.branches.list.mockReturnValue(ok([{ id: "b1", merchantId: "u", name: "Nørrebro", timeZone: "Europe/Copenhagen", active: true, createdAt: "", updatedAt: "" }]));
   m.products.list.mockReturnValue(ok({ items: [product], pagination: { page: 1, limit: 100, total: 1, totalPages: 1 }, summary: {}, categoryCounts: [] }));
+  m.payments.config.mockReturnValue(ok(cardConfig));
   m.shifts.list.mockReturnValue(ok([]));
   m.staff.list.mockReturnValue(ok([]));
   m.staff.listRoles.mockReturnValue(ok([]));
@@ -164,6 +176,47 @@ describe("Payments page", () => {
     fireEvent.submit(document.getElementById("pos-sale-form") as HTMLFormElement);
     expect(await screen.findByText(/must cover the amount due/i)).toBeInTheDocument();
     expect(m.transactions.create).not.toHaveBeenCalled();
+  });
+});
+
+describe("Card terminal", () => {
+  const openCardSale = async () => {
+    render(<PaymentsPage />);
+    fireEvent.click(await screen.findByRole("button", { name: /new pos sale/i }));
+    fireEvent.change(await screen.findByLabelText("Payment method"), { target: { value: "CARD" } });
+    expect(await screen.findByLabelText(/card amount/i)).toHaveValue("42.30");
+  };
+
+  it("charges the card, waits for approval and records the sale with the payment", async () => {
+    m.payments.createIntent.mockReturnValue(ok(intent("pending")));
+    m.payments.getIntent.mockReturnValue(ok(intent("approved", { cardBrand: "Visa", maskedPan: "**** 4242", authCode: "123456" })));
+    m.transactions.create.mockReturnValue(ok({ ...receipt, rounding: 0, amountDue: 42.3 }));
+    await openCardSale();
+    expect(screen.getByTestId("card-terminal-status")).toHaveTextContent(/simulated terminal/i);
+    fireEvent.click(screen.getByRole("button", { name: /charge card/i }));
+    await waitFor(() => expect(m.payments.createIntent).toHaveBeenCalledWith({ amount: 42.3, isTraining: false, deviceId: null }));
+    await waitFor(() => expect(m.transactions.create).toHaveBeenCalled(), { timeout: 3000 });
+    expect(m.transactions.create.mock.calls[0][0].payments[0]).toEqual({ paymentMethodCode: "CARD", amount: 42.3, paymentIntentId: "pi1" });
+    expect(await screen.findByText(/recorded receipt #1001/i)).toBeInTheDocument();
+  });
+
+  it("shows a decline and records nothing", async () => {
+    m.payments.createIntent.mockReturnValue(ok(intent("pending")));
+    m.payments.getIntent.mockReturnValue(ok(intent("declined", { failureReason: "Declined by the card issuer: insufficient funds." })));
+    await openCardSale();
+    fireEvent.click(screen.getByRole("button", { name: /charge card/i }));
+    expect(await screen.findAllByText(/insufficient funds/i, {}, { timeout: 3000 })).not.toHaveLength(0);
+    expect(m.transactions.create).not.toHaveBeenCalled();
+  });
+
+  it("releases the approval when the sale cannot be recorded", async () => {
+    m.payments.createIntent.mockReturnValue(ok(intent("approved")));
+    m.transactions.create.mockRejectedValue(new ApiError(400, "Shift is closed."));
+    m.payments.cancelIntent.mockReturnValue(ok(intent("canceled")));
+    await openCardSale();
+    fireEvent.click(screen.getByRole("button", { name: /charge card/i }));
+    expect(await screen.findByText(/shift is closed/i)).toBeInTheDocument();
+    expect(m.payments.cancelIntent).toHaveBeenCalledWith("pi1");
   });
 });
 

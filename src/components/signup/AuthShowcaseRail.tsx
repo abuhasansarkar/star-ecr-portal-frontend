@@ -3,6 +3,7 @@
 import React from "react";
 import Link from "next/link";
 
+import { useT } from "@/i18n";
 const PORTAL_CAPABILITIES = [
   {
     title: "Danish CVR Verification",
@@ -31,6 +32,7 @@ const PORTAL_CAPABILITIES = [
 ];
 
 export default function AuthShowcaseRail({ mode = "signup" }: { mode?: "signup" | "login" }) {
+  const { t } = useT();
   const isLogin = mode === "login";
 
   return (
@@ -46,7 +48,7 @@ export default function AuthShowcaseRail({ mode = "signup" }: { mode?: "signup" 
           <div>
             <div className="text-lg font-extrabold tracking-tight text-white leading-none">StarPay</div>
             <div className="text-[10px] font-bold tracking-[0.18em] text-slate-400 uppercase mt-1">
-              Merchant Portal
+              {t("Merchant Portal")}
             </div>
           </div>
         </Link>
@@ -54,21 +56,20 @@ export default function AuthShowcaseRail({ mode = "signup" }: { mode?: "signup" 
         <div className="space-y-3">
           <span className="inline-flex items-center gap-2 rounded-full border border-slate-700/80 bg-slate-900/90 px-3 py-1 text-xs font-semibold text-slate-200">
             <span className="h-2 w-2 rounded-full bg-emerald-400" />
-            Erhvervsstyrelsen Virk API
+            {t("Erhvervsstyrelsen Virk API")}
           </span>
 
           <h2 className="text-4xl xl:text-[42px] font-extrabold tracking-tight leading-[1.08] text-white">
-            {isLogin ? "Welcome back." : "Accept payments."}
+            {isLogin ? t("Welcome back.") : t("Accept payments.")}
             <br />
             <span className="bg-gradient-to-r from-indigo-400 via-sky-300 to-indigo-300 bg-clip-text text-transparent">
-              {isLogin ? "Manage your business." : "Move business forward."}
+              {isLogin ? t("Manage your business.") : t("Move business forward.")}
             </span>
           </h2>
 
           <p className="text-sm text-slate-400 leading-relaxed max-w-md">
             {isLogin
-              ? "Sign in to manage your verified Danish merchant account, product catalog, and daily operations."
-              : "Onboard your Danish business with instant CVR verification or approved crypto merchant access."}
+              ? t("Sign in to manage your verified Danish merchant account, product catalog, and daily operations.") : t("Onboard your Danish business with instant CVR verification or approved crypto merchant access.")}
           </p>
         </div>
 
@@ -80,16 +81,16 @@ export default function AuthShowcaseRail({ mode = "signup" }: { mode?: "signup" 
             >
               <div className="flex items-center gap-2 text-xs font-bold text-white">
                 <span className={item.iconColor}>{item.icon}</span>
-                <span>{item.title}</span>
+                <span>{t(item.title)}</span>
               </div>
-              <p className="text-[11px] text-slate-400 leading-relaxed">{item.description}</p>
+              <p className="text-[11px] text-slate-400 leading-relaxed">{t(item.description)}</p>
             </div>
           ))}
         </div>
       </div>
 
       <div className="relative z-10 pt-6 text-xs text-slate-500">
-        © 2026 StarPay Merchant Portal
+        {t("© 2026 StarPay Merchant Portal")}
       </div>
     </aside>
   );

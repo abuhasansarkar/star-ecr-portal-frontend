@@ -5,7 +5,9 @@ import { usePathname } from "next/navigation";
 import { useAuth } from "../context/AuthContext";
 import ThemeToggle from "./ThemeToggle";
 
+import { useT } from "@/i18n";
 export default function Navbar() {
+  const { t } = useT();
   const pathname = usePathname();
   const { user, signOut, isLoading } = useAuth();
 
@@ -42,7 +44,7 @@ export default function Navbar() {
                     : "text-foreground-muted hover:text-foreground hover:bg-card-hover"
                 }`}
               >
-                {link.label}
+                {t(link.label)}
               </Link>
             );
           })}
@@ -67,7 +69,7 @@ export default function Navbar() {
                 onClick={() => signOut()}
                 className="rounded-xl px-3 py-1.5 text-xs font-semibold text-foreground-muted hover:text-error hover:bg-error-subtle transition-colors"
               >
-                Sign Out
+                {t("Sign Out")}
               </button>
             </div>
           ) : (
@@ -76,13 +78,13 @@ export default function Navbar() {
                 href="/login"
                 className="rounded-xl px-3.5 py-2 text-xs sm:text-sm font-semibold text-foreground-muted hover:text-foreground hover:bg-card-hover transition-colors"
               >
-                Sign In
+                {t("Sign In")}
               </Link>
               <Link
                 href="/signup"
                 className="rounded-xl bg-accent px-4 py-2 text-xs sm:text-sm font-semibold text-white shadow-xs hover:bg-accent/90 transition-all hover:shadow-sm"
               >
-                Get Started
+                {t("Get Started")}
               </Link>
             </div>
           )}

@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/hooks";
 import ThemeToggle from "@/components/ThemeToggle";
 
+import { useT } from "@/i18n";
 interface SidebarProps {
   isOpen?: boolean;
   onClose?: () => void;
@@ -199,6 +200,7 @@ export default function Sidebar({
   isCollapsed = false,
   onToggleCollapse,
 }: SidebarProps) {
+  const { t } = useT();
   const pathname = usePathname();
   const router = useRouter();
   const { user, signOut } = useAuth();
@@ -213,7 +215,7 @@ export default function Sidebar({
 
   const isCrypto = user?.cvr === "00000000";
   const hasCvr = Boolean(user?.cvr);
-  const statusLabel = !hasCvr ? "Pending CVR" : isCrypto ? "Crypto Merchant" : "Virk Verified";
+  const statusLabel = !hasCvr ? t("Pending CVR") : isCrypto ? t("Crypto Merchant") : t("Virk Verified");
 
   return (
     <>
@@ -240,7 +242,7 @@ export default function Sidebar({
         >
           <Link
             href="/dashboard"
-            title="StarPay Merchant Portal"
+            title={t("StarPay Merchant Portal")}
             className="flex items-center gap-3 group min-w-0"
             onClick={onClose}
           >
@@ -254,7 +256,7 @@ export default function Sidebar({
             <div className={isCollapsed ? "min-w-0 lg:hidden" : "min-w-0"}>
               <div className="text-base font-extrabold tracking-tight text-foreground">StarPay</div>
               <div className="text-[10px] font-semibold text-foreground-muted tracking-wider uppercase truncate">
-                Merchant Portal
+                {t("Merchant Portal")}
               </div>
             </div>
           </Link>
@@ -264,8 +266,8 @@ export default function Sidebar({
               <button
                 type="button"
                 onClick={onToggleCollapse}
-                title={isCollapsed ? "Show sidebar text" : "Hide sidebar text"}
-                aria-label={isCollapsed ? "Show sidebar text" : "Hide sidebar text"}
+                title={isCollapsed ? t("Show sidebar text") : t("Hide sidebar text")}
+                aria-label={isCollapsed ? t("Show sidebar text") : t("Hide sidebar text")}
                 className={`hidden lg:inline-flex items-center justify-center rounded-lg text-foreground-muted hover:bg-card-hover hover:text-foreground transition-colors ${
                   isCollapsed ? "h-7 w-7" : "h-8 w-8"
                 }`}
@@ -289,7 +291,7 @@ export default function Sidebar({
               type="button"
               onClick={onClose}
               className="rounded-lg p-1.5 text-foreground-muted hover:bg-card-hover hover:text-foreground lg:hidden"
-              aria-label="Close menu"
+              aria-label={t("Close menu")}
             >
               <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
@@ -307,7 +309,7 @@ export default function Sidebar({
                   isCollapsed ? "lg:hidden" : ""
                 }`}
               >
-                {group.title}
+                {t(group.title)}
               </p>
               {isCollapsed && groupIdx > 0 && (
                 <div className="hidden lg:block mx-2 mb-2 h-px bg-border" />
@@ -326,7 +328,7 @@ export default function Sidebar({
                     key={item.href}
                     href={item.href}
                     onClick={onClose}
-                    title={isCollapsed ? item.label : undefined}
+                    title={isCollapsed ? t(item.label) : undefined}
                     className={`group flex items-center rounded-xl py-2 text-sm font-semibold transition-all ${
                       isCollapsed ? "gap-3 px-3.5 lg:justify-center lg:px-2" : "gap-3 px-3.5"
                     } ${
@@ -342,7 +344,7 @@ export default function Sidebar({
                     >
                       {item.icon}
                     </span>
-                    <span className={isCollapsed ? "truncate lg:hidden" : "truncate"}>{item.label}</span>
+                    <span className={isCollapsed ? "truncate lg:hidden" : "truncate"}>{t(item.label)}</span>
                   </Link>
                 );
               })}
@@ -363,7 +365,7 @@ export default function Sidebar({
                 isCollapsed ? "lg:hidden" : ""
               }`}
             >
-              Interface Theme
+              {t("Interface Theme")}
             </span>
             <ThemeToggle />
           </div>
@@ -376,7 +378,7 @@ export default function Sidebar({
               }`}
             >
               <div
-                title={`${user.name || "Merchant"} • ${statusLabel}`}
+                title={`${user.name || t("Merchant")} • ${statusLabel}`}
                 className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent text-white text-xs font-bold uppercase shadow-xs"
               >
                 {(user.name || user.email || "M")[0]}
@@ -384,7 +386,7 @@ export default function Sidebar({
 
               <div className={`min-w-0 flex-1 ${isCollapsed ? "lg:hidden" : ""}`}>
                 <div className="truncate text-xs font-bold text-foreground">
-                  {user.name || "Merchant"}
+                  {user.name || t("Merchant")}
                 </div>
                 <div className="flex items-center gap-1.5 mt-0.5">
                   <span
@@ -409,9 +411,9 @@ export default function Sidebar({
               <button
                 type="button"
                 onClick={handleSignOut}
-                title="Sign out of portal"
+                title={t("Sign out of portal")}
                 className="shrink-0 rounded-lg p-1.5 text-foreground-muted hover:text-error hover:bg-error-subtle transition-colors"
-                aria-label="Sign out"
+                aria-label={t("Sign out")}
               >
                 <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                   <path strokeLinecap="round" strokeLinejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />

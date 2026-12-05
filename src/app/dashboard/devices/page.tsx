@@ -7,6 +7,8 @@ import ToastBanner, { type ToastMessage } from "@/components/ui/ToastBanner";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import type { Branch, PairedDevice, PairingCode } from "@/types/api";
 
+import { useT } from "@/i18n";
+import { TableSkeleton } from "@/components/ui/primitives";
 function useSecondsLeft(expiresAt: string | null): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -18,6 +20,7 @@ function useSecondsLeft(expiresAt: string | null): number {
 }
 
 export default function DevicesPage() {
+  const { t } = useT();
   const [devices, setDevices] = useState<PairedDevice[]>([]);
   const [branches, setBranches] = useState<Branch[]>([]);
   const [loading, setLoading] = useState(true);
@@ -49,7 +52,7 @@ export default function DevicesPage() {
         setLoadError(null);
       })
       .catch((err: unknown) => {
-        if (active) setLoadError(getErrorMessage(err, "Could not load POS devices."));
+        if (active) setLoadError(getErrorMessage(err, t("Could not load POS devices.")));
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -57,12 +60,12 @@ export default function DevicesPage() {
     return () => {
       active = false;
     };
-  }, [reloadKey]);
+  }, [reloadKey, t]);
 
   const handleCreateCode = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) {
-      setToast({ type: "error", message: "Give the register a name, for example “Kasse 1”." });
+      setToast({ type: "error", message: t("Give the register a name, for example “Kasse 1”.") });
       return;
     }
     setCreating(true);
@@ -71,7 +74,7 @@ export default function DevicesPage() {
       setPairing(res.data);
       setName("");
     } catch (err: unknown) {
-      setToast({ type: "error", message: getErrorMessage(err, "Could not create a pairing code.") });
+      setToast({ type: "error", message: getErrorMessage(err, t("Could not create a pairing code.")) });
     } finally {
       setCreating(false);
     }
@@ -82,17 +85,17 @@ export default function DevicesPage() {
     setRevoking(true);
     try {
       await api.devices.revoke(revokeTarget.id);
-      setToast({ type: "success", message: `${revokeTarget.registerName} can no longer reach StarPay.` });
+      setToast({ type: "success", message: t("{registerName} can no longer reach StarPay.", { registerName: revokeTarget.registerName }) });
       setRevokeTarget(null);
       reload();
     } catch (err: unknown) {
-      setToast({ type: "error", message: getErrorMessage(err, "Could not revoke the device.") });
+      setToast({ type: "error", message: getErrorMessage(err, t("Could not revoke the device.")) });
     } finally {
       setRevoking(false);
     }
   };
 
-  const branchName = (id: string | null) => branches.find((b) => b.id === id)?.name ?? "No branch";
+  const branchName = (id: string | null) => branches.find((b) => b.id === id)?.name ?? t("No branch");
   const activeCount = devices.filter((d) => d.active).length;
 
   return (
@@ -102,32 +105,31 @@ export default function DevicesPage() {
       <div className="grid gap-6 lg:grid-cols-5">
         <form onSubmit={handleCreateCode} className="lg:col-span-2 rounded-2xl border border-border bg-card p-5 shadow-xs space-y-4 text-xs">
           <div>
-            <h2 className="text-base font-bold text-foreground">Pair a new POS device</h2>
+            <h2 className="text-base font-bold text-foreground">{t("Pair a new POS device")}</h2>
             <p className="text-foreground-muted">
-              Create a one-time code and type it on the register. The device gets its own key that only works for selling, shifts and
-              reports on that register, never for your portal settings.
+              {t("Create a one-time code and type it on the register. The device gets its own key that only works for selling, shifts and reports on that register, never for your portal settings.")}
             </p>
           </div>
           <div>
-            <label htmlFor="device-name" className="block font-semibold text-foreground mb-1">Register name</label>
+            <label htmlFor="device-name" className="block font-semibold text-foreground mb-1">{t("Register name")}</label>
             <input
               id="device-name"
               value={name}
               onChange={(e) => setName(e.target.value)}
               maxLength={100}
-              placeholder="Kasse 1"
+              placeholder={t("Kasse 1")}
               className="w-full rounded-xl border border-border bg-background px-3 py-2"
             />
           </div>
           <div>
-            <label htmlFor="device-branch" className="block font-semibold text-foreground mb-1">Branch</label>
+            <label htmlFor="device-branch" className="block font-semibold text-foreground mb-1">{t("Branch")}</label>
             <select
               id="device-branch"
               value={branchId}
               onChange={(e) => setBranchId(e.target.value)}
               className="w-full rounded-xl border border-border bg-background px-3 py-2"
             >
-              <option value="">No branch</option>
+              <option value="">{t("No branch")}</option>
               {branches.map((b) => (
                 <option key={b.id} value={b.id}>
                   {b.name}
@@ -140,37 +142,37 @@ export default function DevicesPage() {
             disabled={creating}
             className="w-full rounded-xl bg-accent px-4 py-2.5 font-semibold text-white hover:bg-accent/90 disabled:opacity-50"
           >
-            {creating ? "Creating..." : "Create pairing code"}
+            {creating ? t("Creating...") : t("Create pairing code")}
           </button>
         </form>
 
         <div className="lg:col-span-3 rounded-2xl border border-border bg-card p-5 shadow-xs flex flex-col items-center justify-center text-center text-xs min-h-[220px]">
           {pairing && secondsLeft > 0 ? (
             <div className="space-y-3" role="status" aria-live="polite">
-              <p className="font-semibold text-foreground-muted">Pairing code for {pairing.name}</p>
+              <p className="font-semibold text-foreground-muted">{t("Pairing code for")} {pairing.name}</p>
               <p className="font-mono text-4xl font-extrabold tracking-[0.2em] text-foreground" data-testid="pairing-code">
                 {pairing.code}
               </p>
               <p className="text-foreground-muted">
-                Expires in {Math.floor(secondsLeft / 60)}:{String(secondsLeft % 60).padStart(2, "0")} · works once
+                {t("Expires in")} {Math.floor(secondsLeft / 60)}:{String(secondsLeft % 60).padStart(2, "0")} {t("· works once")}
               </p>
               <p className="text-foreground-muted max-w-sm">
-                On the register, open <strong>Settings → Pair with StarPay</strong> and enter this code. Then refresh the list below.
+                {t("On the register, open")} <strong>{t("Settings → Pair with StarPay")}</strong> {t("and enter this code. Then refresh the list below.")}
               </p>
               <button type="button" onClick={reload} className="rounded-xl border border-border px-3 py-2 font-semibold text-foreground hover:bg-card-hover">
-                Refresh device list
+                {t("Refresh device list")}
               </button>
             </div>
           ) : pairing ? (
             <div className="space-y-3">
-              <p className="text-foreground-muted">The pairing code for {pairing.name} has expired.</p>
+              <p className="text-foreground-muted">{t("The pairing code for")} {pairing.name} {t("has expired.")}</p>
               <button type="button" onClick={() => setPairing(null)} className="font-semibold text-accent hover:underline">
-                Dismiss
+                {t("Dismiss")}
               </button>
             </div>
           ) : (
             <p className="text-foreground-muted max-w-sm">
-              A pairing code appears here. Codes expire after 10 minutes and can be used once. Re-pairing a register replaces its old key.
+              {t("A pairing code appears here. Codes expire after 10 minutes and can be used once. Re-pairing a register replaces its old key.")}
             </p>
           )}
         </div>
@@ -179,35 +181,37 @@ export default function DevicesPage() {
       {loadError ? (
         <div role="alert" className="rounded-2xl border border-error/30 bg-error-subtle p-5 text-xs text-error">
           {loadError}{" "}
-          <button type="button" onClick={reload} className="font-semibold underline">Try again</button>
+          <button type="button" onClick={reload} className="font-semibold underline">{t("Try again")}</button>
         </div>
       ) : null}
 
       <section className="rounded-2xl border border-border bg-card shadow-xs overflow-hidden" aria-labelledby="devices-title">
         <div className="p-5 pb-3 flex items-center justify-between">
-          <h2 id="devices-title" className="text-base font-bold text-foreground">Paired devices ({activeCount} active)</h2>
+          <h2 id="devices-title" className="text-base font-bold text-foreground">{t("Paired devices (")}{activeCount} active)</h2>
           <button type="button" onClick={reload} disabled={loading} className="rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-foreground hover:bg-card-hover disabled:opacity-50">
-            {loading ? "Refreshing..." : "↻ Refresh"}
+            {loading ? t("Refreshing...") : t("↻ Refresh")}
           </button>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
               <tr className="border-y border-border bg-background-subtle text-[11px] font-bold uppercase text-foreground-muted">
-                <th className="p-3.5">Register</th>
-                <th className="p-3.5">Branch</th>
-                <th className="p-3.5">Key</th>
-                <th className="p-3.5">Paired</th>
-                <th className="p-3.5">Last seen</th>
-                <th className="p-3.5">Status</th>
-                <th className="p-3.5 text-right">Action</th>
+                <th className="p-3.5">{t("Register")}</th>
+                <th className="p-3.5">{t("Branch")}</th>
+                <th className="p-3.5">{t("Key")}</th>
+                <th className="p-3.5">{t("Paired")}</th>
+                <th className="p-3.5">{t("Last seen")}</th>
+                <th className="p-3.5">{t("Status")}</th>
+                <th className="p-3.5 text-right">{t("Action")}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
-              {devices.length === 0 ? (
+              {loading && devices.length === 0 ? (
+                <TableSkeleton rows={3} cols={7} />
+              ) : devices.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="p-8 text-center text-foreground-muted">
-                    {loading ? "Loading..." : "No devices paired yet. Create a pairing code to connect your first register."}
+                    {t("No devices paired yet. Create a pairing code to connect your first register.")}
                   </td>
                 </tr>
               ) : (
@@ -226,9 +230,9 @@ export default function DevicesPage() {
                     </td>
                     <td className="p-3.5">
                       {d.active ? (
-                        <span className="rounded-full bg-success-subtle px-2 py-0.5 font-semibold text-success-foreground">Active</span>
+                        <span className="rounded-full bg-success-subtle px-2 py-0.5 font-semibold text-success-foreground">{t("Active")}</span>
                       ) : (
-                        <span className="rounded-full bg-error-subtle px-2 py-0.5 font-semibold text-error">Revoked {formatDateTime(d.revokedAt)}</span>
+                        <span className="rounded-full bg-error-subtle px-2 py-0.5 font-semibold text-error">{t("Revoked")} {formatDateTime(d.revokedAt)}</span>
                       )}
                     </td>
                     <td className="p-3.5 text-right">
@@ -238,7 +242,7 @@ export default function DevicesPage() {
                           onClick={() => setRevokeTarget(d)}
                           className="rounded-lg border border-error/30 px-3 py-1 font-semibold text-error hover:bg-error-subtle"
                         >
-                          Revoke
+                          {t("Revoke")}
                         </button>
                       ) : null}
                     </td>
@@ -253,8 +257,8 @@ export default function DevicesPage() {
       <ConfirmDialog
         open={Boolean(revokeTarget)}
         title={`Revoke ${revokeTarget?.registerName ?? "device"}?`}
-        description="The register is disconnected immediately and can no longer record sales. Use this for lost, stolen or replaced devices. You can pair it again with a new code."
-        confirmLabel="Revoke device"
+        description={t("The register is disconnected immediately and can no longer record sales. Use this for lost, stolen or replaced devices. You can pair it again with a new code.")}
+        confirmLabel={t("Revoke device")}
         destructive
         isBusy={revoking}
         onClose={() => !revoking && setRevokeTarget(null)}

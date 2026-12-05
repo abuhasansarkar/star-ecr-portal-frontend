@@ -11,6 +11,7 @@ import {
 import { api, SESSION_EXPIRED_EVENT } from "../lib/api";
 import { getErrorMessage } from "../utils/format";
 
+import { useT } from "@/i18n";
 interface AuthContextType {
   user: User | null;
   session: Session | null;
@@ -58,6 +59,7 @@ async function fetchCurrentSessionState(): Promise<{ user: User | null; session:
 }
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const { t } = useT();
   const [user, setUser] = useState<User | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -78,11 +80,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const handleExpired = () => {
       setUser(null);
       setSession(null);
-      setError("Your session has expired. Please sign in again.");
+      setError(t("Your session has expired. Please sign in again."));
     };
     window.addEventListener(SESSION_EXPIRED_EVENT, handleExpired);
     return () => window.removeEventListener(SESSION_EXPIRED_EVENT, handleExpired);
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     let active = true;
@@ -108,7 +110,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       await refreshUser();
       return { twoFactorRequired: false };
     } catch (err: unknown) {
-      const msg = getErrorMessage(err, "Failed to sign in");
+      const msg = getErrorMessage(err, t("Failed to sign in"));
       setError(msg);
       throw err;
     }
@@ -140,7 +142,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // Do not populate `user` in auth state until email OTP verification succeeds
       await api.merchant.signup(data);
     } catch (err: unknown) {
-      const msg = getErrorMessage(err, "Failed to sign up");
+      const msg = getErrorMessage(err, t("Failed to sign up"));
       setError(msg);
       throw err;
     }
@@ -151,7 +153,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       await api.otp.send(email, type);
     } catch (err: unknown) {
-      const msg = getErrorMessage(err, "Failed to send OTP");
+      const msg = getErrorMessage(err, t("Failed to send OTP"));
       setError(msg);
       throw err;
     }
@@ -163,7 +165,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       await api.otp.verify(email, otp);
       await refreshUser();
     } catch (err: unknown) {
-      const msg = getErrorMessage(err, "Failed to verify OTP");
+      const msg = getErrorMessage(err, t("Failed to verify OTP"));
       setError(msg);
       throw err;
     }
@@ -174,7 +176,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       await api.otp.resetPasswordWithOtp(email, otp, password);
     } catch (err: unknown) {
-      const msg = getErrorMessage(err, "Failed to reset password");
+      const msg = getErrorMessage(err, t("Failed to reset password"));
       setError(msg);
       throw err;
     }
@@ -186,7 +188,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const res = await api.whitelist.check(email);
       return res.data;
     } catch (err: unknown) {
-      const msg = getErrorMessage(err, "Failed to check crypto whitelist");
+      const msg = getErrorMessage(err, t("Failed to check crypto whitelist"));
       setError(msg);
       throw err;
     }

@@ -21,6 +21,7 @@ import type {
   TaxRate,
 } from "@/types/api";
 
+import { useT } from "@/i18n";
 interface ProductFormDrawerProps {
   open: boolean;
   onClose: () => void;
@@ -45,8 +46,9 @@ function ProductFormBody({
   onSaved,
   onDeleted,
 }: Omit<ProductFormDrawerProps, "open">) {
+  const { t } = useT();
   const isEdit = Boolean(product);
-  const defaultTax = taxes.find((t) => t.isDefault) || taxes[0];
+  const defaultTax = taxes.find((tax) => tax.isDefault) || taxes[0];
   const defaultAcct = revenueAccounts.find((a) => a.isDefault) || revenueAccounts[0];
 
   const [tab, setTab] = useState<"details" | "history">("details");
@@ -98,7 +100,7 @@ function ProductFormBody({
     }
   };
 
-  const selectedTax = taxes.find((t) => t.id === taxId);
+  const selectedTax = taxes.find((tax) => tax.id === taxId);
   const taxRatePct = selectedTax ? selectedTax.rate : product?.taxRate ?? 25;
   const preview = computeProductPreviewMetrics({
     salePrice,
@@ -112,18 +114,18 @@ function ProductFormBody({
     setError(null);
 
     if (!barcode.trim() || !name.trim() || !categoryId) {
-      setError("Barcode, Product Name, and Category are required.");
+      setError(t("Barcode, Product Name, and Category are required."));
       return;
     }
 
     const parsedSalePrice = parseMoneyInput(salePrice);
     const parsedPurchasePrice = parseMoneyInput(purchasePrice);
     if (parsedSalePrice === null || parsedSalePrice < 0) {
-      setError("Sale price must be a valid non-negative number.");
+      setError(t("Sale price must be a valid non-negative number."));
       return;
     }
     if (parsedPurchasePrice === null || parsedPurchasePrice < 0) {
-      setError("Purchase price must be a valid non-negative number.");
+      setError(t("Purchase price must be a valid non-negative number."));
       return;
     }
 
@@ -155,7 +157,7 @@ function ProductFormBody({
       onSaved(res.data, !isEdit);
       onClose();
     } catch (err: unknown) {
-      setError(getErrorMessage(err, "Failed to save product."));
+      setError(getErrorMessage(err, t("Failed to save product.")));
     } finally {
       setSaving(false);
     }
@@ -170,7 +172,7 @@ function ProductFormBody({
       onDeleted(product.id, hardDelete);
       onClose();
     } catch (err: unknown) {
-      setError(getErrorMessage(err, "Failed to delete product."));
+      setError(getErrorMessage(err, t("Failed to delete product.")));
       setConfirmDeleteOpen(false);
     } finally {
       setDeleting(false);
@@ -182,11 +184,11 @@ function ProductFormBody({
       <ModalDrawer
         open
         onClose={onClose}
-        title={isEdit ? `Edit Product — ${product?.name}` : "New POS Product"}
+        title={isEdit ? t("Edit Product — {name}", { name: product?.name }) : t("New POS Product")}
         subtitle={
           isEdit
-            ? `Version v${product?.version} • Barcode ${product?.barcode}`
-            : "Configure POS item fields, Moms VAT & margin"
+            ? t("Version v{version} • Barcode {barcode}", { version: product?.version, barcode: product?.barcode })
+            : t("Configure POS item fields, Moms VAT & margin")
         }
         variant="drawer"
         size="lg"
@@ -200,7 +202,7 @@ function ProductFormBody({
                     onClick={() => setConfirmDeleteOpen(true)}
                     className="rounded-xl border border-error/40 bg-error-subtle px-4 py-2 text-xs font-semibold text-error hover:bg-error/20 transition-colors"
                   >
-                    Delete
+                    {t("Delete")}
                   </button>
                 )}
               </div>
@@ -210,7 +212,7 @@ function ProductFormBody({
                   onClick={onClose}
                   className="rounded-xl border border-border bg-card px-4 py-2 text-xs font-semibold text-foreground hover:bg-card-hover transition-colors"
                 >
-                  Cancel
+                  {t("Cancel")}
                 </button>
                 <button
                   type="submit"
@@ -218,7 +220,7 @@ function ProductFormBody({
                   disabled={saving}
                   className="rounded-xl bg-accent px-5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-accent/90 transition-colors disabled:opacity-50"
                 >
-                  {saving ? "Saving..." : "Save"}
+                  {saving ? t("Saving...") : t("Save")}
                 </button>
               </div>
             </div>
@@ -236,7 +238,7 @@ function ProductFormBody({
                   : "text-foreground-muted hover:bg-card-hover hover:text-foreground"
               }`}
             >
-              Product Details
+              {t("Product Details")}
             </button>
             <button
               type="button"
@@ -247,7 +249,7 @@ function ProductFormBody({
                   : "text-foreground-muted hover:bg-card-hover hover:text-foreground"
               }`}
             >
-              Price History
+              {t("Price History")}
             </button>
           </div>
         )}
@@ -262,11 +264,11 @@ function ProductFormBody({
           <div className="space-y-3">
             {loadingHistory ? (
               <div className="py-10 text-center text-xs text-foreground-muted">
-                Loading SAF-T price history...
+                {t("Loading SAF-T price history...")}
               </div>
             ) : history.length === 0 ? (
               <div className="rounded-xl border border-border bg-background-subtle p-6 text-center text-xs text-foreground-muted">
-                No historical price snapshots recorded yet.
+                {t("No historical price snapshots recorded yet.")}
               </div>
             ) : (
               <div className="divide-y divide-border rounded-xl border border-border overflow-hidden">
@@ -274,15 +276,15 @@ function ProductFormBody({
                   <div key={item.id} className="flex items-center justify-between gap-4 bg-background px-4 py-3 text-xs">
                     <div>
                       <div className="font-semibold text-foreground">
-                        {item.validFrom} → {item.validTo || "Current"}
+                        {item.validFrom} → {item.validTo || t("Current")}
                       </div>
                       <div className="text-[11px] text-foreground-subtle">
-                        Logged {formatDateTime(item.createdAt)}
+                        {t("Logged")} {formatDateTime(item.createdAt)}
                       </div>
                     </div>
                     <div className="text-right font-mono">
-                      <div className="font-bold text-foreground">{formatDkk(item.priceInclVat)} incl. VAT</div>
-                      <div className="text-[11px] text-foreground-muted">{formatDkk(item.priceExVat)} ex-VAT</div>
+                      <div className="font-bold text-foreground">{formatDkk(item.priceInclVat)} {t("incl. VAT")}</div>
+                      <div className="text-[11px] text-foreground-muted">{formatDkk(item.priceExVat)} {t("ex-VAT")}</div>
                     </div>
                   </div>
                 ))}
@@ -293,10 +295,10 @@ function ProductFormBody({
           <form id="product-editor-form" onSubmit={handleSubmit} className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
-                <label className="block text-xs font-semibold text-foreground mb-1">
-                  Barcode <span className="text-error">*</span>
+                <label htmlFor="productformdrawer-barcode" className="block text-xs font-semibold text-foreground mb-1">
+                  {t("Barcode")} <span className="text-error">*</span>
                 </label>
-                <input
+                <input id="productformdrawer-barcode"
                   type="text"
                   required
                   value={barcode}
@@ -307,10 +309,10 @@ function ProductFormBody({
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-foreground mb-1">
-                  Name <span className="text-error">*</span>
+                <label htmlFor="productformdrawer-name" className="block text-xs font-semibold text-foreground mb-1">
+                  {t("Name")} <span className="text-error">*</span>
                 </label>
-                <input
+                <input id="productformdrawer-name"
                   type="text"
                   required
                   value={name}
@@ -323,8 +325,8 @@ function ProductFormBody({
 
             <div className="grid gap-4 sm:grid-cols-3">
               <div>
-                <label className="block text-xs font-semibold text-foreground mb-1">Sequence</label>
-                <input
+                <label htmlFor="productformdrawer-sequence" className="block text-xs font-semibold text-foreground mb-1">{t("Sequence")}</label>
+                <input id="productformdrawer-sequence"
                   type="number"
                   min={0}
                   value={sequence}
@@ -334,8 +336,8 @@ function ProductFormBody({
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-foreground mb-1">Product Code</label>
-                <input
+                <label htmlFor="productformdrawer-product-code" className="block text-xs font-semibold text-foreground mb-1">{t("Product Code")}</label>
+                <input id="productformdrawer-product-code"
                   type="text"
                   value={productCode}
                   onChange={(e) => setProductCode(e.target.value)}
@@ -345,34 +347,34 @@ function ProductFormBody({
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-foreground mb-1">Unit</label>
-                <input
+                <label htmlFor="productformdrawer-unit" className="block text-xs font-semibold text-foreground mb-1">{t("Unit")}</label>
+                <input id="productformdrawer-unit"
                   type="text"
                   value={unit}
                   onChange={(e) => setUnit(e.target.value)}
-                  placeholder="pcs / cup"
+                  placeholder={t("pcs / cup")}
                   className="w-full rounded-xl border border-border bg-background px-3.5 py-2 text-sm text-foreground focus:border-accent focus:outline-none"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-foreground mb-1">Description</label>
-              <input
+              <label htmlFor="productformdrawer-description" className="block text-xs font-semibold text-foreground mb-1">{t("Description")}</label>
+              <input id="productformdrawer-description"
                 type="text"
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                placeholder="coca cola"
+                placeholder={t("coca cola")}
                 className="w-full rounded-xl border border-border bg-background px-3.5 py-2 text-sm text-foreground focus:border-accent focus:outline-none"
               />
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
-                <label className="block text-xs font-semibold text-foreground mb-1">
-                  Sale price (DKK) <span className="text-error">*</span>
+                <label htmlFor="productformdrawer-sale-price-dkk" className="block text-xs font-semibold text-foreground mb-1">
+                  {t("Sale price (DKK)")} <span className="text-error">*</span>
                 </label>
-                <input
+                <input id="productformdrawer-sale-price-dkk"
                   type="number"
                   min={0}
                   step="0.01"
@@ -385,10 +387,10 @@ function ProductFormBody({
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-foreground mb-1">
-                  Purchase price (DKK) <span className="text-error">*</span>
+                <label htmlFor="productformdrawer-purchase-price-dkk" className="block text-xs font-semibold text-foreground mb-1">
+                  {t("Purchase price (DKK)")} <span className="text-error">*</span>
                 </label>
-                <input
+                <input id="productformdrawer-purchase-price-dkk"
                   type="number"
                   min={0}
                   step="0.01"
@@ -403,15 +405,15 @@ function ProductFormBody({
 
             <div className="grid grid-cols-3 gap-2 rounded-xl border border-border bg-background-subtle p-3 text-xs">
               <div>
-                <div className="text-[10px] uppercase font-bold text-foreground-muted">Net (ex-VAT)</div>
+                <div className="text-[10px] uppercase font-bold text-foreground-muted">{t("Net (ex-VAT)")}</div>
                 <div className="font-mono font-bold text-foreground">{formatDkk(preview.netPrice)}</div>
               </div>
               <div>
-                <div className="text-[10px] uppercase font-bold text-foreground-muted">Gross (inc-VAT)</div>
+                <div className="text-[10px] uppercase font-bold text-foreground-muted">{t("Gross (inc-VAT)")}</div>
                 <div className="font-mono font-bold text-foreground">{formatDkk(preview.grossPrice)}</div>
               </div>
               <div>
-                <div className="text-[10px] uppercase font-bold text-foreground-muted">Ex-VAT Margin</div>
+                <div className="text-[10px] uppercase font-bold text-foreground-muted">{t("Ex-VAT Margin")}</div>
                 <div
                   className={`font-mono font-bold ${
                     preview.isLowMargin ? "text-warning" : "text-success"
@@ -424,16 +426,16 @@ function ProductFormBody({
 
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
-                <label className="block text-xs font-semibold text-foreground mb-1">
-                  Category <span className="text-error">*</span>
+                <label htmlFor="productformdrawer-category" className="block text-xs font-semibold text-foreground mb-1">
+                  {t("Category")} <span className="text-error">*</span>
                 </label>
-                <select
+                <select id="productformdrawer-category"
                   required
                   value={categoryId}
                   onChange={(e) => setCategoryId(e.target.value)}
                   className="w-full rounded-xl border border-border bg-background px-3.5 py-2 text-sm text-foreground focus:border-accent focus:outline-none"
                 >
-                  <option value="">Select category...</option>
+                  <option value="">{t("Select category...")}</option>
                   {categories.map((cat) => (
                     <option key={cat.id} value={cat.id}>
                       {cat.name}
@@ -443,16 +445,16 @@ function ProductFormBody({
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-foreground mb-1">Tax</label>
-                <select
+                <label htmlFor="productformdrawer-tax" className="block text-xs font-semibold text-foreground mb-1">{t("Tax")}</label>
+                <select id="productformdrawer-tax"
                   value={taxId}
                   onChange={(e) => setTaxId(e.target.value)}
                   className="w-full rounded-xl border border-border bg-background px-3.5 py-2 text-sm text-foreground focus:border-accent focus:outline-none"
                 >
-                  <option value="">Default 25% Moms</option>
-                  {taxes.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.code ? `${t.code} · ` : ""}{t.name} ({t.rate}%)
+                  <option value="">{t("Default 25% Moms")}</option>
+                  {taxes.map((tax) => (
+                    <option key={tax.id} value={tax.id}>
+                      {tax.code ? `${tax.code} · ` : ""}{tax.name} ({tax.rate}%)
                     </option>
                   ))}
                 </select>
@@ -461,13 +463,13 @@ function ProductFormBody({
 
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
-                <label className="block text-xs font-semibold text-foreground mb-1">Revenue account</label>
-                <select
+                <label htmlFor="productformdrawer-revenue-account" className="block text-xs font-semibold text-foreground mb-1">{t("Revenue account")}</label>
+                <select id="productformdrawer-revenue-account"
                   value={revenueAccountId}
                   onChange={(e) => setRevenueAccountId(e.target.value)}
                   className="w-full rounded-xl border border-border bg-background px-3.5 py-2 text-sm text-foreground focus:border-accent focus:outline-none"
                 >
-                  <option value="">Unassigned</option>
+                  <option value="">{t("Unassigned")}</option>
                   {revenueAccounts.map((acc) => (
                     <option key={acc.id} value={acc.id}>
                       {acc.code} · {acc.name}
@@ -477,13 +479,13 @@ function ProductFormBody({
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-foreground mb-1">Branch (Optional)</label>
-                <select
+                <label htmlFor="productformdrawer-branch-optional" className="block text-xs font-semibold text-foreground mb-1">{t("Branch (Optional)")}</label>
+                <select id="productformdrawer-branch-optional"
                   value={branchId}
                   onChange={(e) => setBranchId(e.target.value)}
                   className="w-full rounded-xl border border-border bg-background px-3.5 py-2 text-sm text-foreground focus:border-accent focus:outline-none"
                 >
-                  <option value="">All merchant branches</option>
+                  <option value="">{t("All merchant branches")}</option>
                   {branches.map((b) => (
                     <option key={b.id} value={b.id}>
                       {b.name}
@@ -501,7 +503,7 @@ function ProductFormBody({
                   onChange={(e) => setIsTaxInclusive(e.target.checked)}
                   className="h-4 w-4 rounded accent-accent"
                 />
-                Is tax inclusive
+                {t("Is tax inclusive")}
               </label>
 
               <label className="flex items-center gap-2 rounded-xl border border-border bg-background-subtle px-3 py-2.5 text-xs font-semibold text-foreground cursor-pointer">
@@ -511,7 +513,7 @@ function ProductFormBody({
                   onChange={(e) => setIsStarred(e.target.checked)}
                   className="h-4 w-4 rounded accent-accent"
                 />
-                Is starred
+                {t("Is starred")}
               </label>
 
               <label className="flex items-center gap-2 rounded-xl border border-border bg-background-subtle px-3 py-2.5 text-xs font-semibold text-foreground cursor-pointer">
@@ -521,7 +523,7 @@ function ProductFormBody({
                   onChange={(e) => setIsActive(e.target.checked)}
                   className="h-4 w-4 rounded accent-accent"
                 />
-                Is active
+                {t("Is active")}
               </label>
             </div>
           </form>
@@ -532,9 +534,9 @@ function ProductFormBody({
         open={confirmDeleteOpen}
         onClose={() => setConfirmDeleteOpen(false)}
         onConfirm={handleConfirmDelete}
-        title="Delete Product"
-        description={`Soft-deleting "${product?.name}" keeps audit history and can be reverted with Undo. Enable permanent deletion only if this SKU was entered by mistake.`}
-        confirmLabel={hardDelete ? "Permanently Delete" : "Soft Delete Product"}
+        title={t("Delete Product")}
+        description={t("Soft-deleting \"{name}\" keeps audit history and can be reverted with Undo. Enable permanent deletion only if this SKU was entered by mistake.", { name: product?.name })}
+        confirmLabel={hardDelete ? t("Permanently Delete") : t("Soft Delete Product")}
         destructive
         isBusy={deleting}
       >

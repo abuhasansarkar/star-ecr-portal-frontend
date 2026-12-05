@@ -13,6 +13,8 @@ import { useAuth, useOtp, useCvr } from "@/hooks";
 import { api } from "@/lib/api";
 import { getErrorMessage } from "@/utils/format";
 
+import { LanguageToggle, useT } from "@/i18n";
+import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 interface FormData {
   email: string;
   password: string;
@@ -40,6 +42,8 @@ const initialFormData: FormData = {
 };
 
 export default function SignupPage() {
+  const { t } = useT();
+  useDocumentTitle(t("Create account"));
   const router = useRouter();
   const { signUp, signIn, refreshUser, checkCryptoWhitelist, isLoading: authLoading } = useAuth();
   const { lookupCvr, isLoading: cvrLoading } = useCvr();
@@ -73,7 +77,7 @@ export default function SignupPage() {
     async (rawCvr: string): Promise<CvrLookupResult | null> => {
       const clean = rawCvr.replace(/\D/g, "").slice(0, 8);
       if (clean.length !== 8) {
-        setErrors((prev) => ({ ...prev, cvr: "Please enter a valid 8-digit Danish CVR number." }));
+        setErrors((prev) => ({ ...prev, cvr: t("Please enter a valid 8-digit Danish CVR number.") }));
         return null;
       }
 
@@ -109,7 +113,7 @@ export default function SignupPage() {
           setAutoPopulatedFromCvr(false);
           setErrors((prev) => ({
             ...prev,
-            cvr: `This business (${data.companyName}) is marked DEACTIVE (${data.statusCode || "Dissolved"}) in Erhvervsstyrelsen Virk registry.`,
+            cvr: t("This business ({companyName}) is marked DEACTIVE ({statusCode}) in Erhvervsstyrelsen Virk registry.", { companyName: data.companyName, statusCode: data.statusCode || "Dissolved" }),
           }));
           return data;
         }
@@ -132,7 +136,7 @@ export default function SignupPage() {
             setCvrAlreadyRegistered(true);
             setErrors((prev) => ({
               ...prev,
-              cvr: `CVR ${data.cvr} (${data.companyName}) is already registered. Each company can have one account.`,
+              cvr: t("CVR {cvr} ({companyName}) is already registered. Each company can have one account.", { cvr: data.cvr, companyName: data.companyName }),
             }));
           }
         } catch {
@@ -145,12 +149,12 @@ export default function SignupPage() {
         setAutoPopulatedFromCvr(false);
         setErrors((prev) => ({
           ...prev,
-          cvr: getErrorMessage(err, "No company found for this CVR number. Please check and try again."),
+          cvr: getErrorMessage(err, t("No company found for this CVR number. Please check and try again.")),
         }));
         return null;
       }
     },
-    [lookupCvr]
+    [lookupCvr, t]
   );
 
   const handleCvrInputChange = (rawValue: string) => {
@@ -188,7 +192,7 @@ export default function SignupPage() {
       if (!result.isWhitelisted) {
         setErrors((prev) => ({
           ...prev,
-          email: "This email is not whitelisted for crypto-only (00000000) registration.",
+          email: t("This email is not whitelisted for crypto-only (00000000) registration."),
         }));
       } else {
         setErrors((prev) => {
@@ -214,12 +218,12 @@ export default function SignupPage() {
     }
 
     if (activeCvr.isActive === false || activeCvr.status === "Deactive") {
-      setSubmitError("Cannot register an inactive or dissolved Danish business.");
+      setSubmitError(t("Cannot register an inactive or dissolved Danish business."));
       return;
     }
 
     if (cvrAlreadyRegistered) {
-      setSubmitError("This CVR number is already linked to an existing StarPay merchant account.");
+      setSubmitError(t("This CVR number is already linked to an existing StarPay merchant account."));
       return;
     }
 
@@ -227,30 +231,30 @@ export default function SignupPage() {
     const newErrors: Partial<Record<keyof FormData | "terms", string>> = {};
 
     if (!cryptoMode) {
-      if (!formData.companyName.trim()) newErrors.companyName = "Company name is required";
-      if (!formData.addressStreet.trim()) newErrors.addressStreet = "Street address is required";
-      if (!formData.postCode.trim()) newErrors.postCode = "Post code is required";
-      if (!formData.city.trim()) newErrors.city = "City is required";
+      if (!formData.companyName.trim()) newErrors.companyName = t("Company name is required");
+      if (!formData.addressStreet.trim()) newErrors.addressStreet = t("Street address is required");
+      if (!formData.postCode.trim()) newErrors.postCode = t("Post code is required");
+      if (!formData.city.trim()) newErrors.city = t("City is required");
     } else if (!formData.companyName.trim()) {
-      newErrors.companyName = "Merchant / business name is required";
+      newErrors.companyName = t("Merchant / business name is required");
     }
 
     if (!formData.name.trim() || formData.name.trim().length < 2) {
-      newErrors.name = "Contact person name must be at least 2 characters";
+      newErrors.name = t("Contact person name must be at least 2 characters");
     }
     if (!formData.email.trim()) {
-      newErrors.email = "Work email is required";
+      newErrors.email = t("Work email is required");
     } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email.trim())) {
-      newErrors.email = "Please enter a valid work email address";
+      newErrors.email = t("Please enter a valid work email address");
     }
     if (!formData.password || formData.password.length < 8) {
-      newErrors.password = "Password must be at least 8 characters";
+      newErrors.password = t("Password must be at least 8 characters");
     }
     if (formData.password !== formData.confirmPassword) {
-      newErrors.confirmPassword = "Passwords do not match";
+      newErrors.confirmPassword = t("Passwords do not match");
     }
     if (!acceptedTerms) {
-      newErrors.terms = "Please accept the Terms of Service & Merchant Acquiring Agreement.";
+      newErrors.terms = t("Please accept the Terms of Service & Merchant Acquiring Agreement.");
     }
 
     setErrors(newErrors);
@@ -262,13 +266,13 @@ export default function SignupPage() {
         if (!wl.isWhitelisted) {
           setWhitelistStatus("denied");
           setErrors({
-            email: "This email is not whitelisted for crypto-only (00000000) registration.",
+            email: t("This email is not whitelisted for crypto-only (00000000) registration."),
           });
           return;
         }
         setWhitelistStatus("approved");
       } catch (err: unknown) {
-        setSubmitError(getErrorMessage(err, "Failed to verify crypto whitelist eligibility."));
+        setSubmitError(getErrorMessage(err, t("Failed to verify crypto whitelist eligibility.")));
         return;
       }
     }
@@ -290,7 +294,7 @@ export default function SignupPage() {
       startResendTimer();
       setStep("verify");
     } catch (err: unknown) {
-      setSubmitError(getErrorMessage(err, "Registration failed. Please review your details and try again."));
+      setSubmitError(getErrorMessage(err, t("Registration failed. Please review your details and try again.")));
     } finally {
       setIsSubmitting(false);
     }
@@ -308,7 +312,7 @@ export default function SignupPage() {
       }
       router.push("/dashboard");
     } catch (err: unknown) {
-      setSubmitError(getErrorMessage(err, "Verification failed. Please check the code and try again."));
+      setSubmitError(getErrorMessage(err, t("Verification failed. Please check the code and try again.")));
     }
   };
 
@@ -319,7 +323,7 @@ export default function SignupPage() {
       await sendOtp(formData.email.trim(), "email-verification");
       startResendTimer();
     } catch (err: unknown) {
-      setSubmitError(getErrorMessage(err, "Failed to resend verification code."));
+      setSubmitError(getErrorMessage(err, t("Failed to resend verification code.")));
     }
   };
 
@@ -341,9 +345,12 @@ export default function SignupPage() {
             <span className="lg:hidden flex h-7 w-7 items-center justify-center rounded-lg bg-accent text-white font-bold text-xs">
               ★
             </span>
-            <span>← Back to StarPay</span>
+            <span>{t("← Back to StarPay")}</span>
           </Link>
-          <ThemeToggle />
+          <div className="flex items-center gap-2">
+            <LanguageToggle />
+            <ThemeToggle />
+          </div>
         </div>
 
         {/* Main Card */}
@@ -358,10 +365,10 @@ export default function SignupPage() {
                     </svg>
                   </div>
                   <h1 className="text-xl sm:text-2xl font-extrabold text-foreground">
-                    Verify Your Email Address
+                    {t("Verify Your Email Address")}
                   </h1>
                   <p className="mt-1.5 text-xs sm:text-sm text-foreground-muted">
-                    Enter the 6-digit verification code to activate your merchant account.
+                    {t("Enter the 6-digit verification code to activate your merchant account.")}
                   </p>
                 </div>
 
@@ -387,7 +394,7 @@ export default function SignupPage() {
                     onClick={() => setStep("form")}
                     className="text-xs font-semibold text-foreground-muted hover:text-foreground"
                   >
-                    ← Return to registration details
+                    {t("← Return to registration details")}
                   </button>
                 </div>
               </div>
@@ -397,19 +404,19 @@ export default function SignupPage() {
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <h1 className="text-2xl font-extrabold tracking-tight text-foreground">
-                      Create your merchant account
+                      {t("Create your merchant account")}
                     </h1>
                     <p className="mt-1 text-xs sm:text-sm text-foreground-muted">
-                      Start accepting card, local and digital payments across Denmark and the Nordics.
+                      {t("Start accepting card, local and digital payments across Denmark and the Nordics.")}
                     </p>
                   </div>
                   <span className="shrink-0 rounded-full border border-border bg-background-subtle px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-foreground-muted">
-                    Step 1 of 2
+                    {t("Step 1 of 2")}
                   </span>
                 </div>
 
                 {/* Top Google OAuth */}
-                <SocialLoginButtons isLoading={isBusy} actionLabel="Continue" />
+                <SocialLoginButtons isLoading={isBusy} actionLabel={t("Continue")} />
 
                 <div className="relative">
                   <div className="absolute inset-0 flex items-center">
@@ -417,7 +424,7 @@ export default function SignupPage() {
                   </div>
                   <div className="relative flex justify-center text-[11px] uppercase tracking-wider">
                     <span className="bg-card px-3 text-foreground-subtle font-bold">
-                      Or continue with CVR
+                      {t("Or continue with CVR")}
                     </span>
                   </div>
                 </div>
@@ -437,13 +444,13 @@ export default function SignupPage() {
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <label htmlFor="cvr" className="text-xs font-bold text-foreground">
-                        CVR Number <span className="text-error">*</span>
+                        {t("CVR Number")} <span className="text-error">*</span>
                       </label>
                       <span className="rounded bg-accent-subtle px-2 py-0.5 text-[10px] font-bold text-accent">
-                        DK Tax Registry
+                        {t("DK Tax Registry")}
                       </span>
                     </div>
-                    <span className="text-[11px] text-foreground-subtle">Danish 8-digit format</span>
+                    <span className="text-[11px] text-foreground-subtle">{t("Danish 8-digit format")}</span>
                   </div>
 
                   <div className="flex gap-2">
@@ -471,7 +478,7 @@ export default function SignupPage() {
                         <button
                           type="button"
                           onClick={() => handleCvrInputChange("")}
-                          aria-label="Clear CVR"
+                          aria-label={t("Clear CVR")}
                           className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-foreground-muted hover:text-foreground"
                         >
                           ✕
@@ -485,7 +492,7 @@ export default function SignupPage() {
                       disabled={isBusy || cvrLoading || formData.cvr.length !== 8}
                       className="rounded-xl border border-accent/40 bg-accent-subtle px-4 py-2.5 text-xs font-bold text-accent hover:bg-accent hover:text-white transition-colors disabled:opacity-40 shrink-0"
                     >
-                      {cvrLoading ? "Looking up..." : "Lookup"}
+                      {cvrLoading ? t("Looking up...") : t("Lookup")}
                     </button>
                   </div>
 
@@ -495,7 +502,7 @@ export default function SignupPage() {
                       {cvrAlreadyRegistered && (
                         <div>
                           <Link href="/login" className="font-bold underline">
-                            Sign in to your existing account →
+                            {t("Sign in to your existing account →")}
                           </Link>
                         </div>
                       )}
@@ -506,7 +513,7 @@ export default function SignupPage() {
                   {cvrData && !isCrypto && !isDeactiveCvr && !cvrAlreadyRegistered && (
                     <div className="rounded-xl border border-success/40 bg-success-subtle px-4 py-3 text-xs space-y-0.5">
                       <div className="flex items-center justify-between gap-2 text-success-foreground font-bold">
-                        <span>✓ Verified via Erhvervsstyrelsen • Status: Active (Aktiv)</span>
+                        <span>{t("✓ Verified via Erhvervsstyrelsen • Status: Active (Aktiv)")}</span>
                       </div>
                       <div className="font-extrabold text-sm text-foreground">{cvrData.companyName}</div>
                       <div className="text-foreground-muted">
@@ -526,7 +533,7 @@ export default function SignupPage() {
                     }`}
                   >
                     <div>
-                      <span className="font-bold text-foreground">₿ Crypto-only merchant?</span>{" "}
+                      <span className="font-bold text-foreground">{t("₿ Crypto-only merchant?")}</span>{" "}
                       Enter CVR{" "}
                       <button
                         type="button"
@@ -535,11 +542,11 @@ export default function SignupPage() {
                       >
                         00000000
                       </button>{" "}
-                      for specialized digital asset acquiring without registry lookup.
+                      {t("for specialized digital asset acquiring without registry lookup.")}
                     </div>
                     {isCrypto && (
                       <span className="rounded-full bg-warning/20 px-2 py-0.5 text-[10px] font-bold uppercase text-warning-foreground shrink-0">
-                        Crypto Mode
+                        {t("Crypto Mode")}
                       </span>
                     )}
                   </div>
@@ -550,12 +557,12 @@ export default function SignupPage() {
                   <div>
                     <div className="flex items-center justify-between mb-1">
                       <label htmlFor="companyName" className="text-xs font-bold text-foreground">
-                        {isCrypto ? "Merchant / Business Name" : "Company Name"}{" "}
+                        {isCrypto ? t("Merchant / Business Name") : t("Company Name")}{" "}
                         <span className="text-error">*</span>
                       </label>
                       {autoPopulatedFromCvr && !isCrypto && (
                         <span className="text-[11px] font-semibold text-success">
-                          ⟳ Auto-populated from CVR
+                          {t("⟳ Auto-populated from CVR")}
                         </span>
                       )}
                     </div>
@@ -565,7 +572,7 @@ export default function SignupPage() {
                       value={formData.companyName}
                       onChange={(e) => setFormData((prev) => ({ ...prev, companyName: e.target.value }))}
                       disabled={isBusy}
-                      placeholder={isCrypto ? "CryptoVault Nordic Ltd" : "Nordic Brew Tech ApS"}
+                      placeholder={isCrypto ? t("CryptoVault Nordic Ltd") : t("Nordic Brew Tech ApS")}
                       className={`w-full rounded-xl border bg-background px-3.5 py-2.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-accent/20 focus:border-accent ${
                         errors.companyName ? "border-error" : "border-border"
                       }`}
@@ -580,7 +587,7 @@ export default function SignupPage() {
                       <div className="grid grid-cols-3 gap-3">
                         <div className="col-span-2">
                           <label htmlFor="addressStreet" className="block text-xs font-bold text-foreground mb-1">
-                            Address (Street) <span className="text-error">*</span>
+                            {t("Address (Street)")} <span className="text-error">*</span>
                           </label>
                           <input
                             id="addressStreet"
@@ -590,7 +597,7 @@ export default function SignupPage() {
                               setFormData((prev) => ({ ...prev, addressStreet: e.target.value }))
                             }
                             disabled={isBusy}
-                            placeholder="Vesterbrogade"
+                            placeholder={t("Vesterbrogade")}
                             className={`w-full rounded-xl border bg-background px-3.5 py-2.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-accent/20 focus:border-accent ${
                               errors.addressStreet ? "border-error" : "border-border"
                             }`}
@@ -601,7 +608,7 @@ export default function SignupPage() {
                         </div>
                         <div>
                           <label htmlFor="addressNumber" className="block text-xs font-bold text-foreground mb-1">
-                            Number
+                            {t("Number")}
                           </label>
                           <input
                             id="addressNumber"
@@ -620,7 +627,7 @@ export default function SignupPage() {
                       <div className="grid grid-cols-3 gap-3">
                         <div>
                           <label htmlFor="postCode" className="block text-xs font-bold text-foreground mb-1">
-                            Post Code <span className="text-error">*</span>
+                            {t("Post Code")} <span className="text-error">*</span>
                           </label>
                           <input
                             id="postCode"
@@ -639,7 +646,7 @@ export default function SignupPage() {
                         </div>
                         <div className="col-span-2">
                           <label htmlFor="city" className="block text-xs font-bold text-foreground mb-1">
-                            City <span className="text-error">*</span>
+                            {t("City")} <span className="text-error">*</span>
                           </label>
                           <input
                             id="city"
@@ -647,7 +654,7 @@ export default function SignupPage() {
                             value={formData.city}
                             onChange={(e) => setFormData((prev) => ({ ...prev, city: e.target.value }))}
                             disabled={isBusy}
-                            placeholder="København V"
+                            placeholder={t("København V")}
                             className={`w-full rounded-xl border bg-background px-3.5 py-2.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-accent/20 focus:border-accent ${
                               errors.city ? "border-error" : "border-border"
                             }`}
@@ -669,7 +676,7 @@ export default function SignupPage() {
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div>
                       <label htmlFor="name" className="block text-xs font-bold text-foreground mb-1">
-                        Authorized Contact Name <span className="text-error">*</span>
+                        {t("Authorized Contact Name")} <span className="text-error">*</span>
                       </label>
                       <input
                         id="name"
@@ -677,7 +684,7 @@ export default function SignupPage() {
                         value={formData.name}
                         onChange={(e) => setFormData((prev) => ({ ...prev, name: e.target.value }))}
                         disabled={isBusy}
-                        placeholder="Anders Møller"
+                        placeholder={t("Anders Møller")}
                         className={`w-full rounded-xl border bg-background px-3.5 py-2.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-accent/20 focus:border-accent ${
                           errors.name ? "border-error" : "border-border"
                         }`}
@@ -688,10 +695,10 @@ export default function SignupPage() {
                     <div>
                       <div className="flex items-center justify-between mb-1">
                         <label htmlFor="email" className="text-xs font-bold text-foreground">
-                          Work Email <span className="text-error">*</span>
+                          {t("Work Email")} <span className="text-error">*</span>
                         </label>
                         {whitelistStatus === "approved" && (
-                          <span className="text-[10px] font-bold text-success">✓ Whitelisted</span>
+                          <span className="text-[10px] font-bold text-success">{t("✓ Whitelisted")}</span>
                         )}
                       </div>
                       <input
@@ -704,7 +711,7 @@ export default function SignupPage() {
                         }}
                         onBlur={(e) => handleCheckEmailWhitelist(e.target.value)}
                         disabled={isBusy}
-                        placeholder="merchant@company.dk"
+                        placeholder={t("merchant@company.dk")}
                         className={`w-full rounded-xl border bg-background px-3.5 py-2.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-accent/20 focus:border-accent ${
                           errors.email ? "border-error" : "border-border"
                         }`}
@@ -716,11 +723,11 @@ export default function SignupPage() {
                   <div className="grid gap-3 sm:grid-cols-2">
                     <PasswordInput
                       id="password"
-                      label="Master Password"
+                      label={t("Master Password")}
                       value={formData.password}
                       onChange={(e) => setFormData((prev) => ({ ...prev, password: e.target.value }))}
                       disabled={isBusy}
-                      placeholder="Min 8 characters"
+                      placeholder={t("Min 8 characters")}
                       showStrength
                       error={errors.password}
                       autoComplete="new-password"
@@ -728,10 +735,10 @@ export default function SignupPage() {
 
                     <PasswordInput
                       id="confirmPassword"
-                      label="Confirm Password"
+                      label={t("Confirm Password")}
                       rightLabel={
                         formData.confirmPassword && formData.password === formData.confirmPassword
-                          ? "✓ Passwords match"
+                          ? t("✓ Passwords match")
                           : undefined
                       }
                       value={formData.confirmPassword}
@@ -739,7 +746,7 @@ export default function SignupPage() {
                         setFormData((prev) => ({ ...prev, confirmPassword: e.target.value }))
                       }
                       disabled={isBusy}
-                      placeholder="Re-enter password"
+                      placeholder={t("Re-enter password")}
                       error={errors.confirmPassword}
                       autoComplete="new-password"
                     />
@@ -756,9 +763,9 @@ export default function SignupPage() {
                       className="mt-0.5 h-4 w-4 rounded accent-accent shrink-0"
                     />
                     <span>
-                      I agree to StarPay <strong className="text-foreground">Terms of Service</strong>,{" "}
-                      <strong className="text-foreground">Merchant Acquiring Agreement</strong>, and{" "}
-                      <strong className="text-foreground">Privacy Policy</strong> under Danish GDPR compliance.
+                      {t("I agree to StarPay")} <strong className="text-foreground">{t("Terms of Service")}</strong>,{" "}
+                      <strong className="text-foreground">{t("Merchant Acquiring Agreement")}</strong>{t(", and")}{" "}
+                      <strong className="text-foreground">{t("Privacy Policy")}</strong> {t("under Danish GDPR compliance.")}
                     </span>
                   </label>
                   {errors.terms && <p className="mt-1 text-xs text-error font-medium">{errors.terms}</p>}
@@ -770,13 +777,13 @@ export default function SignupPage() {
                   disabled={isBusy || cvrLoading || isDeactiveCvr || cvrAlreadyRegistered}
                   className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-accent px-6 text-sm font-bold text-white shadow-sm hover:bg-accent/90 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  {isSubmitting ? "Creating Merchant Account..." : "Create Merchant Account"}
+                  {isSubmitting ? t("Creating Merchant Account...") : t("Create Merchant Account")}
                 </button>
 
                 <p className="text-center text-xs text-foreground-muted pt-1">
-                  Already have a merchant account?{" "}
+                  {t("Already have a merchant account?")}{" "}
                   <Link href="/login" className="text-accent font-bold hover:underline">
-                    Sign in
+                    {t("Sign in")}
                   </Link>
                 </p>
               </form>
@@ -784,11 +791,11 @@ export default function SignupPage() {
           </div>
         </div>
         <div className="mx-auto w-full max-w-xl pt-4 pb-2 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[11px] text-foreground-subtle">
-          <span>Terms of Service</span>
+          <span>{t("Terms of Service")}</span>
           <span>•</span>
-          <span>Privacy Policy</span>
+          <span>{t("Privacy Policy")}</span>
           <span>•</span>
-          <span>Danish Financial Supervision (Finanstilsynet) Notice</span>
+          <span>{t("Danish Financial Supervision (Finanstilsynet) Notice")}</span>
         </div>
       </div>
     </div>

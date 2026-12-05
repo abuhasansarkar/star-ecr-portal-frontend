@@ -11,7 +11,11 @@ import PasswordInput from "@/components/ui/PasswordInput";
 import ThemeToggle from "@/components/ThemeToggle";
 import { getErrorMessage } from "@/utils/format";
 
+import { LanguageToggle, useT } from "@/i18n";
+import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 export default function LoginPage() {
+  const { t } = useT();
+  useDocumentTitle(t("Sign in"));
   const router = useRouter();
   const { signIn, completeTwoFactor, user, isLoading: authLoading, error: authError } = useAuth();
   const {
@@ -47,7 +51,7 @@ export default function LoginPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!email.trim() || !password) {
-      setErrorMessage("Please enter both email and password.");
+      setErrorMessage(t("Please enter both email and password."));
       return;
     }
 
@@ -64,7 +68,7 @@ export default function LoginPage() {
       }
       router.push("/dashboard");
     } catch (err: unknown) {
-      const msg = getErrorMessage(err, "Invalid email or password. Please check your credentials.");
+      const msg = getErrorMessage(err, t("Invalid email or password. Please check your credentials."));
       setErrorMessage(msg);
       if (msg.toLowerCase().includes("verif")) {
         setNeedsEmailVerification(true);
@@ -83,7 +87,7 @@ export default function LoginPage() {
       startResendTimer();
       setShowOtpStep(true);
     } catch (err: unknown) {
-      setErrorMessage(getErrorMessage(err, "Failed to send verification OTP."));
+      setErrorMessage(getErrorMessage(err, t("Failed to send verification OTP.")));
     }
   };
 
@@ -100,7 +104,7 @@ export default function LoginPage() {
       }
       router.push("/dashboard");
     } catch (err: unknown) {
-      setErrorMessage(getErrorMessage(err, "OTP verification failed. Please check the code and try again."));
+      setErrorMessage(getErrorMessage(err, t("OTP verification failed. Please check the code and try again.")));
     }
   };
 
@@ -108,11 +112,11 @@ export default function LoginPage() {
     e.preventDefault();
     const code = twoFactorCode.trim();
     if (!useBackupCode && !/^\d{6}$/.test(code.replace(/\s/g, ""))) {
-      setErrorMessage("Enter the 6-digit code from your authenticator app.");
+      setErrorMessage(t("Enter the 6-digit code from your authenticator app."));
       return;
     }
     if (useBackupCode && code.length < 6) {
-      setErrorMessage("Enter one of your backup codes.");
+      setErrorMessage(t("Enter one of your backup codes."));
       return;
     }
     setIsLoading(true);
@@ -121,7 +125,7 @@ export default function LoginPage() {
       await completeTwoFactor(code, { backupCode: useBackupCode, trustDevice });
       router.push("/dashboard");
     } catch (err: unknown) {
-      setErrorMessage(getErrorMessage(err, "That code is not valid. Please try again."));
+      setErrorMessage(getErrorMessage(err, t("That code is not valid. Please try again.")));
     } finally {
       setIsLoading(false);
     }
@@ -142,9 +146,12 @@ export default function LoginPage() {
             <span className="lg:hidden flex h-7 w-7 items-center justify-center rounded-lg bg-accent text-white font-bold text-xs">
               ★
             </span>
-            <span>← Back to StarPay</span>
+            <span>{t("← Back to StarPay")}</span>
           </Link>
-          <ThemeToggle />
+          <div className="flex items-center gap-2">
+            <LanguageToggle />
+            <ThemeToggle />
+          </div>
         </div>
 
         <div className="mx-auto w-full max-w-md my-auto">
@@ -153,12 +160,11 @@ export default function LoginPage() {
               <form onSubmit={handleTwoFactorSubmit} className="space-y-4" aria-labelledby="tfa-title">
                 <div className="space-y-1.5">
                   <h1 id="tfa-title" className="text-2xl font-extrabold tracking-tight text-foreground">
-                    Two-factor verification
+                    {t("Two-factor verification")}
                   </h1>
                   <p className="text-xs sm:text-sm text-foreground-muted">
                     {useBackupCode
-                      ? "Enter one of the backup codes you saved when you set up two-factor login. Each code works once."
-                      : "Open your authenticator app and enter the 6-digit code for StarPay."}
+                      ? t("Enter one of the backup codes you saved when you set up two-factor login. Each code works once.") : t("Open your authenticator app and enter the 6-digit code for StarPay.")}
                   </p>
                 </div>
                 {errorMessage && (
@@ -168,7 +174,7 @@ export default function LoginPage() {
                 )}
                 <div>
                   <label htmlFor="tfa-code" className="block text-xs font-bold text-foreground mb-1.5">
-                    {useBackupCode ? "Backup code" : "Authentication code"}
+                    {useBackupCode ? t("Backup code") : t("Authentication code")}
                   </label>
                   <input
                     id="tfa-code"
@@ -184,14 +190,14 @@ export default function LoginPage() {
                 </div>
                 <label className="flex items-center gap-2 text-xs font-medium text-foreground">
                   <input type="checkbox" checked={trustDevice} onChange={(e) => setTrustDevice(e.target.checked)} className="accent-accent" />
-                  Trust this browser for 30 days
+                  {t("Trust this browser for 30 days")}
                 </label>
                 <button
                   type="submit"
                   disabled={busy}
                   className="flex h-12 w-full items-center justify-center rounded-xl bg-accent px-6 text-sm font-bold text-white shadow-sm hover:bg-accent/90 disabled:opacity-50"
                 >
-                  {isLoading ? "Verifying..." : "Verify and sign in →"}
+                  {isLoading ? t("Verifying...") : t("Verify and sign in →")}
                 </button>
                 <div className="flex items-center justify-between text-xs">
                   <button
@@ -203,7 +209,7 @@ export default function LoginPage() {
                     }}
                     className="font-semibold text-accent hover:underline"
                   >
-                    {useBackupCode ? "Use authenticator app instead" : "Use a backup code"}
+                    {useBackupCode ? t("Use authenticator app instead") : t("Use a backup code")}
                   </button>
                   <button
                     type="button"
@@ -214,7 +220,7 @@ export default function LoginPage() {
                     }}
                     className="font-semibold text-foreground-muted hover:text-foreground"
                   >
-                    ← Back
+                    {t("← Back")}
                   </button>
                 </div>
               </form>
@@ -225,10 +231,10 @@ export default function LoginPage() {
                     ✉️
                   </div>
                   <h1 className="text-xl sm:text-2xl font-extrabold text-foreground">
-                    Verify your email address
+                    {t("Verify your email address")}
                   </h1>
                   <p className="text-xs sm:text-sm text-foreground-muted">
-                    Enter the 6-digit verification code sent to your email.
+                    {t("Enter the 6-digit verification code sent to your email.")}
                   </p>
                 </div>
 
@@ -255,7 +261,7 @@ export default function LoginPage() {
                     onClick={() => setShowOtpStep(false)}
                     className="text-xs font-semibold text-foreground-muted hover:text-foreground"
                   >
-                    ← Back to sign in
+                    {t("← Back to sign in")}
                   </button>
                 </div>
               </div>
@@ -263,10 +269,10 @@ export default function LoginPage() {
               <>
                 <div className="space-y-1.5">
                   <h1 className="text-2xl font-extrabold tracking-tight text-foreground">
-                    Sign in to StarPay
+                    {t("Sign in to StarPay")}
                   </h1>
                   <p className="text-xs sm:text-sm text-foreground-muted">
-                    Enter your merchant credentials or continue with Google.
+                    {t("Enter your merchant credentials or continue with Google.")}
                   </p>
                 </div>
 
@@ -276,7 +282,7 @@ export default function LoginPage() {
                   </div>
                 )}
 
-                <SocialLoginButtons isLoading={busy} actionLabel="Continue" />
+                <SocialLoginButtons isLoading={busy} actionLabel={t("Continue")} />
 
                 <div className="relative">
                   <div className="absolute inset-0 flex items-center">
@@ -284,7 +290,7 @@ export default function LoginPage() {
                   </div>
                   <div className="relative flex justify-center text-[10px] uppercase tracking-widest">
                     <span className="bg-card px-3 text-foreground-subtle font-bold">
-                      Or continue with email
+                      {t("Or continue with email")}
                     </span>
                   </div>
                 </div>
@@ -308,7 +314,7 @@ export default function LoginPage() {
                         onClick={handleStartVerification}
                         className="rounded-lg bg-accent px-3 py-1.5 text-xs font-bold text-white hover:bg-accent/90 transition-colors"
                       >
-                        Send Verification OTP →
+                        {t("Send Verification OTP →")}
                       </button>
                     )}
                   </div>
@@ -317,14 +323,14 @@ export default function LoginPage() {
                 <form onSubmit={handleSubmit} className="space-y-4">
                   <div>
                     <label htmlFor="email" className="block text-xs font-bold text-foreground mb-1.5">
-                      Work Email
+                      {t("Work Email")}
                     </label>
                     <input
                       id="email"
                       type="email"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      placeholder="merchant@company.dk"
+                      placeholder={t("merchant@company.dk")}
                       required
                       autoComplete="email"
                       disabled={busy}
@@ -335,10 +341,10 @@ export default function LoginPage() {
                   <div>
                     <div className="flex items-center justify-between mb-1.5">
                       <label htmlFor="password" className="text-xs font-bold text-foreground">
-                        Password
+                        {t("Password")}
                       </label>
                       <Link href="/forgot-password" className="text-xs font-semibold text-accent hover:underline">
-                        Forgot password?
+                        {t("Forgot password?")}
                       </Link>
                     </div>
                     <PasswordInput
@@ -358,14 +364,14 @@ export default function LoginPage() {
                     disabled={busy}
                     className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-accent px-6 text-sm font-bold text-white shadow-sm hover:bg-accent/90 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
                   >
-                    {isLoading ? "Signing in..." : "Sign In →"}
+                    {isLoading ? t("Signing in...") : t("Sign In →")}
                   </button>
                 </form>
 
                 <div className="pt-4 text-center border-t border-border text-xs sm:text-sm text-foreground-muted">
                   Don&apos;t have a merchant account?{" "}
                   <Link href="/signup" className="text-accent font-bold hover:underline">
-                    Create an account
+                    {t("Create an account")}
                   </Link>
                 </div>
               </>

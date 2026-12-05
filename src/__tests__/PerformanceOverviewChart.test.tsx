@@ -48,7 +48,7 @@ describe("PerformanceOverviewChart", () => {
     render(<PerformanceOverviewChart txData={sampleTxData} loading={false} />);
 
     expect(screen.getByText("Performance Overview")).toBeInTheDocument();
-    expect(screen.getByText(/DKK 1,200/)).toBeInTheDocument();
+    expect(screen.getByText(/DKK 1.200/)).toBeInTheDocument();
     expect(screen.getByText(/2 receipts/)).toBeInTheDocument();
 
     const txTab = screen.getByRole("tab", { name: "Transactions" });

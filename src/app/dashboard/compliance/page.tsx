@@ -13,6 +13,7 @@ import type {
   SaftExportRecord,
 } from "@/types/api";
 
+import { useT } from "@/i18n";
 /** Pretty-prints a JSON string stored by the backend; falls back to the raw text. */
 function prettyJson(raw: string | null | undefined): string {
   if (!raw) return "";
@@ -32,6 +33,7 @@ function firstOfYearIso(): string {
 }
 
 export default function CompliancePage() {
+  const { t } = useT();
   const [tab, setTab] = useState<"saft" | "journal" | "audit" | "sync">("saft");
   const [branches, setBranches] = useState<Branch[]>([]);
   const [exportsList, setExportsList] = useState<SaftExportRecord[]>([]);
@@ -70,11 +72,11 @@ export default function CompliancePage() {
       setAuditLogs(auRes.data || []);
       setSyncQueue(syRes.data || []);
     } catch (err: unknown) {
-      setToast({ type: "error", message: getErrorMessage(err, "Failed to load compliance telemetry.") });
+      setToast({ type: "error", message: getErrorMessage(err, t("Failed to load compliance telemetry.")) });
     } finally {
       setLoading(false);
     }
-  }, [journalEventFilter, syncStatusFilter]);
+  }, [journalEventFilter, syncStatusFilter, t]);
 
   useEffect(() => {
     let active = true;
@@ -95,7 +97,7 @@ export default function CompliancePage() {
       })
       .catch((err: unknown) => {
         if (active) {
-          setToast({ type: "error", message: getErrorMessage(err, "Failed to load compliance telemetry.") });
+          setToast({ type: "error", message: getErrorMessage(err, t("Failed to load compliance telemetry.")) });
         }
       })
       .finally(() => {
@@ -104,7 +106,7 @@ export default function CompliancePage() {
     return () => {
       active = false;
     };
-  }, [journalEventFilter, syncStatusFilter]);
+  }, [journalEventFilter, syncStatusFilter, t]);
 
   const handleVerifyJournal = async () => {
     setVerifying(true);
@@ -113,11 +115,11 @@ export default function CompliancePage() {
       setVerifyResult(res.data);
       setToast(
         res.data.valid
-          ? { type: "success", message: `Journal chain intact: ${res.data.checkedEvents} event(s) verified.` }
-          : { type: "error", message: `Journal chain BROKEN at event #${res.data.brokenAt?.id}: ${res.data.brokenAt?.reason}.` }
+          ? { type: "success", message: t("Journal chain intact: {checkedEvents} event(s) verified.", { checkedEvents: res.data.checkedEvents }) }
+          : { type: "error", message: t("Journal chain BROKEN at event #{id}: {reason}.", { id: res.data.brokenAt?.id, reason: res.data.brokenAt?.reason }) }
       );
     } catch (err: unknown) {
-      setToast({ type: "error", message: getErrorMessage(err, "Journal verification failed.") });
+      setToast({ type: "error", message: getErrorMessage(err, t("Journal verification failed.")) });
     } finally {
       setVerifying(false);
     }
@@ -128,7 +130,7 @@ export default function CompliancePage() {
     try {
       await api.compliance.downloadSaftExport(id);
     } catch (err: unknown) {
-      setToast({ type: "error", message: getErrorMessage(err, "Download failed.") });
+      setToast({ type: "error", message: getErrorMessage(err, t("Download failed.")) });
     } finally {
       setDownloadingId(null);
     }
@@ -137,7 +139,7 @@ export default function CompliancePage() {
   const handleGenerateSaft = async (e: React.FormEvent) => {
     e.preventDefault();
     if (periodEnd < periodStart) {
-      setToast({ type: "error", message: "Period end must be on or after period start." });
+      setToast({ type: "error", message: t("Period end must be on or after period start.") });
       return;
     }
     setGenerating(true);
@@ -150,11 +152,11 @@ export default function CompliancePage() {
       });
       setToast({
         type: "success",
-        message: `SAF-T ${res.data.exportType} export generated (${res.data.summaryJson.transactionCount} receipts).`,
+        message: t("SAF-T {exportType} export generated ({transactionCount} receipts).", { exportType: res.data.exportType, transactionCount: res.data.summaryJson.transactionCount }),
       });
       await loadAll();
     } catch (err: unknown) {
-      setToast({ type: "error", message: getErrorMessage(err, "SAF-T export failed.") });
+      setToast({ type: "error", message: getErrorMessage(err, t("SAF-T export failed.")) });
     } finally {
       setGenerating(false);
     }
@@ -168,11 +170,11 @@ export default function CompliancePage() {
       const res = await api.compliance.ackOutboundSync(ids);
       setToast({
         type: "success",
-        message: `Acknowledged ${res.data.acknowledgedCount} outbound sync event(s).`,
+        message: t("Acknowledged {acknowledgedCount} outbound sync event(s).", { acknowledgedCount: res.data.acknowledgedCount }),
       });
       await loadAll();
     } catch (err: unknown) {
-      setToast({ type: "error", message: getErrorMessage(err, "Ack failed.") });
+      setToast({ type: "error", message: getErrorMessage(err, t("Ack failed.")) });
     } finally {
       setAckBusy(false);
     }
@@ -183,12 +185,12 @@ export default function CompliancePage() {
       <ToastBanner toast={toast} onDismiss={() => setToast(null)} />
 
       {/* Section Switcher */}
-      <div role="tablist" aria-label="Compliance sections" className="inline-flex flex-wrap rounded-xl border border-border bg-card p-1">
+      <div role="tablist" aria-label={t("Compliance sections")} className="inline-flex flex-wrap rounded-xl border border-border bg-card p-1">
         {[
           { id: "saft", label: `SAF-T Exports (${exportsList.length})` },
-          { id: "journal", label: `Electronic Journal (${journal.length})` },
-          { id: "audit", label: `Config Audit Logs (${auditLogs.length})` },
-          { id: "sync", label: `Outbound Sync Queue (${syncQueue.length})` },
+          { id: "journal", label: t("Electronic Journal ({length})", { length: journal.length }) },
+          { id: "audit", label: t("Config Audit Logs ({length})", { length: auditLogs.length }) },
+          { id: "sync", label: t("Outbound Sync Queue ({length})", { length: syncQueue.length }) },
         ].map((item) => (
           <button
             key={item.id}
@@ -217,21 +219,21 @@ export default function CompliancePage() {
             className="rounded-2xl border border-border bg-card p-5 shadow-xs space-y-4 text-xs"
           >
             <div>
-              <h2 className="text-base font-bold text-foreground">Generate Danish SAF-T Export</h2>
+              <h2 className="text-base font-bold text-foreground">{t("Generate Danish SAF-T Export")}</h2>
               <p className="text-foreground-muted">
                 Aggregates live POS sales &amp; VAT over a date window into a SAF-T Cash Register XML file sealed with a SHA-256 hash. Training receipts are excluded.
               </p>
             </div>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5 items-end">
               <div>
-                <label htmlFor="saft-branch" className="block font-semibold text-foreground mb-1">Branch</label>
+                <label htmlFor="saft-branch" className="block font-semibold text-foreground mb-1">{t("Branch")}</label>
                 <select
                   id="saft-branch"
                   value={saftBranchId}
                   onChange={(e) => setSaftBranchId(e.target.value)}
                   className="w-full rounded-xl border border-border bg-background px-3 py-2"
                 >
-                  <option value="">All Branches</option>
+                  <option value="">{t("All Branches")}</option>
                   {branches.map((b) => (
                     <option key={b.id} value={b.id}>
                       {b.name}
@@ -240,8 +242,8 @@ export default function CompliancePage() {
                 </select>
               </div>
               <div>
-                <label className="block font-semibold text-foreground mb-1">Export Type</label>
-                <select
+                <label htmlFor="compliance-export-type" className="block font-semibold text-foreground mb-1">{t("Export Type")}</label>
+                <select id="compliance-export-type"
                   value={exportType}
                   onChange={(e) => setExportType(e.target.value as "PERIODIC" | "ANNUAL" | "AUDIT")}
                   className="w-full rounded-xl border border-border bg-background px-3 py-2"
@@ -252,8 +254,8 @@ export default function CompliancePage() {
                 </select>
               </div>
               <div>
-                <label className="block font-semibold text-foreground mb-1">Period Start</label>
-                <input
+                <label htmlFor="compliance-period-start" className="block font-semibold text-foreground mb-1">{t("Period Start")}</label>
+                <input id="compliance-period-start"
                   type="date"
                   required
                   value={periodStart}
@@ -262,8 +264,8 @@ export default function CompliancePage() {
                 />
               </div>
               <div>
-                <label className="block font-semibold text-foreground mb-1">Period End</label>
-                <input
+                <label htmlFor="compliance-period-end" className="block font-semibold text-foreground mb-1">{t("Period End")}</label>
+                <input id="compliance-period-end"
                   type="date"
                   required
                   value={periodEnd}
@@ -276,7 +278,7 @@ export default function CompliancePage() {
                 disabled={generating}
                 className="rounded-xl bg-accent px-4 py-2 font-semibold text-white hover:bg-accent/90 disabled:opacity-50"
               >
-                {generating ? "Generating..." : "Generate SAF-T Export"}
+                {generating ? t("Generating...") : t("Generate SAF-T Export")}
               </button>
             </div>
           </form>
@@ -287,20 +289,20 @@ export default function CompliancePage() {
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
                   <tr className="border-b border-border bg-background-subtle text-[11px] font-bold uppercase text-foreground-muted">
-                    <th className="p-3.5">Generated</th>
-                    <th className="p-3.5">Type / Version</th>
-                    <th className="p-3.5">Period</th>
-                    <th className="p-3.5">Receipts</th>
-                    <th className="p-3.5">Net / VAT / Gross</th>
-                    <th className="p-3.5">SHA-256 Hash</th>
-                    <th className="p-3.5 text-right">File</th>
+                    <th className="p-3.5">{t("Generated")}</th>
+                    <th className="p-3.5">{t("Type / Version")}</th>
+                    <th className="p-3.5">{t("Period")}</th>
+                    <th className="p-3.5">{t("Receipts")}</th>
+                    <th className="p-3.5">{t("Net / VAT / Gross")}</th>
+                    <th className="p-3.5">{t("SHA-256 Hash")}</th>
+                    <th className="p-3.5 text-right">{t("File")}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
                   {exportsList.length === 0 ? (
                     <tr>
                       <td colSpan={7} className="p-8 text-center text-foreground-muted">
-                        No SAF-T exports generated yet.
+                        {t("No SAF-T exports generated yet.")}
                       </td>
                     </tr>
                   ) : (
@@ -328,7 +330,7 @@ export default function CompliancePage() {
                             disabled={downloadingId === ex.id}
                             className="rounded-lg border border-border px-3 py-1 font-semibold text-accent hover:bg-card-hover disabled:opacity-50"
                           >
-                            {downloadingId === ex.id ? "Downloading…" : "XML"}
+                            {downloadingId === ex.id ? t("Downloading…") : "XML"}
                           </button>
                         </td>
                       </tr>
@@ -343,9 +345,9 @@ export default function CompliancePage() {
         <div className="rounded-2xl border border-border bg-card shadow-xs overflow-hidden">
           <div className="p-4 border-b border-border flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h3 className="text-sm font-bold text-foreground">Immutable Electronic Journal</h3>
+              <h3 className="text-sm font-bold text-foreground">{t("Immutable Electronic Journal")}</h3>
               <p className="text-[11px] text-foreground-muted">
-                Append-only, SHA-256 hash-chained. Showing the latest 50 events.
+                {t("Append-only, SHA-256 hash-chained. Showing the latest 50 events.")}
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -355,15 +357,15 @@ export default function CompliancePage() {
               disabled={verifying}
               className="rounded-xl border border-border bg-background px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-card-hover disabled:opacity-50"
             >
-              {verifying ? "Verifying chain…" : "Verify integrity"}
+              {verifying ? t("Verifying chain…") : t("Verify integrity")}
             </button>
             <select
-              aria-label="Filter by event type"
+              aria-label={t("Filter by event type")}
               value={journalEventFilter}
               onChange={(e) => setJournalEventFilter(e.target.value)}
               className="rounded-xl border border-border bg-background px-3 py-1.5 text-xs font-semibold"
             >
-              <option value="">All Event Types</option>
+              <option value="">{t("All Event Types")}</option>
               <option value="SALE">SALE</option>
               <option value="REFUND">REFUND</option>
               <option value="TRAINING_SALE">TRAINING_SALE</option>
@@ -387,12 +389,12 @@ export default function CompliancePage() {
               }`}
             >
               <div className="font-bold">
-                {verifyResult.valid ? "Chain intact" : "Chain broken: possible tampering"}
+                {verifyResult.valid ? t("Chain intact") : t("Chain broken: possible tampering")}
               </div>
               <div className="mt-0.5 font-mono text-[11px]">
                 {verifyResult.checkedEvents} chained event(s) verified
                 {verifyResult.legacyUnchainedEvents > 0 &&
-                  ` • ${verifyResult.legacyUnchainedEvents} legacy event(s) predate hash-chaining`}
+                  t(" • {legacyUnchainedEvents} legacy event(s) predate hash-chaining", { legacyUnchainedEvents: verifyResult.legacyUnchainedEvents })}
                 {verifyResult.valid && verifyResult.headHash && ` • head ${verifyResult.headHash.slice(0, 16)}…`}
                 {!verifyResult.valid && verifyResult.brokenAt &&
                   ` • event #${verifyResult.brokenAt.id} (seq ${verifyResult.brokenAt.chainSeq ?? "?"}): ${verifyResult.brokenAt.reason}`}
@@ -401,7 +403,7 @@ export default function CompliancePage() {
           )}
           <div className="divide-y divide-border">
             {journal.length === 0 ? (
-              <div className="p-8 text-center text-xs text-foreground-muted">No journal events found.</div>
+              <div className="p-8 text-center text-xs text-foreground-muted">{t("No journal events found.")}</div>
             ) : (
               journal.map((ev) => (
                 <div key={ev.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-5 py-3 text-xs">
@@ -434,7 +436,7 @@ export default function CompliancePage() {
       ) : tab === "audit" ? (
         <div className="rounded-2xl border border-border bg-card shadow-xs overflow-hidden divide-y divide-border">
           {auditLogs.length === 0 ? (
-            <div className="p-8 text-center text-xs text-foreground-muted">No configuration audit entries yet.</div>
+            <div className="p-8 text-center text-xs text-foreground-muted">{t("No configuration audit entries yet.")}</div>
           ) : (
             auditLogs.map((log) => (
               <div key={log.id} className="p-4 text-xs space-y-1.5">
@@ -450,12 +452,12 @@ export default function CompliancePage() {
                 {(log.oldValues || log.newValues) && (
                   <details className="rounded-lg bg-background-subtle p-2">
                     <summary className="cursor-pointer text-[11px] font-semibold text-foreground-muted">
-                      View change details
+                      {t("View change details")}
                     </summary>
                     <div className="mt-2 grid gap-2 md:grid-cols-2">
                       {log.oldValues && (
                         <div>
-                          <div className="text-[10px] font-bold uppercase text-foreground-subtle">Before</div>
+                          <div className="text-[10px] font-bold uppercase text-foreground-subtle">{t("Before")}</div>
                           <pre className="max-h-56 overflow-auto font-mono text-[11px] text-foreground-muted whitespace-pre-wrap break-all">
                             {prettyJson(log.oldValues)}
                           </pre>
@@ -463,7 +465,7 @@ export default function CompliancePage() {
                       )}
                       {log.newValues && (
                         <div>
-                          <div className="text-[10px] font-bold uppercase text-foreground-subtle">After</div>
+                          <div className="text-[10px] font-bold uppercase text-foreground-subtle">{t("After")}</div>
                           <pre className="max-h-56 overflow-auto font-mono text-[11px] text-foreground-muted whitespace-pre-wrap break-all">
                             {prettyJson(log.newValues)}
                           </pre>
@@ -481,14 +483,14 @@ export default function CompliancePage() {
           <div className="p-4 border-b border-border flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               <select
-                aria-label="Filter by sync status"
+                aria-label={t("Filter by sync status")}
                 value={syncStatusFilter}
                 onChange={(e) => setSyncStatusFilter(e.target.value as "pending" | "sent" | "failed")}
                 className="rounded-xl border border-border bg-background px-3 py-1.5 text-xs font-semibold"
               >
-                <option value="pending">Pending</option>
-                <option value="sent">Sent</option>
-                <option value="failed">Failed</option>
+                <option value="pending">{t("Pending")}</option>
+                <option value="sent">{t("Sent")}</option>
+                <option value="failed">{t("Failed")}</option>
               </select>
               <span className="text-xs text-foreground-muted">{syncQueue.length} event(s)</span>
             </div>
@@ -500,7 +502,7 @@ export default function CompliancePage() {
                 disabled={ackBusy}
                 className="rounded-xl bg-accent px-4 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
               >
-                {ackBusy ? "Acknowledging…" : `Acknowledge All (${syncQueue.length})`}
+                {ackBusy ? t("Acknowledging…") : t("Acknowledge All ({length})", { length: syncQueue.length })}
               </button>
             )}
           </div>
@@ -508,7 +510,7 @@ export default function CompliancePage() {
           <div className="divide-y divide-border">
             {syncQueue.length === 0 ? (
               <div className="p-8 text-center text-xs text-foreground-muted">
-                No {syncStatusFilter} outbound sync events.
+                {t("No")} {syncStatusFilter} {t("outbound sync events.")}
               </div>
             ) : (
               syncQueue.map((item) => (

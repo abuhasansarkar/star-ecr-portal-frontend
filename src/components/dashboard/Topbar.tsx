@@ -7,6 +7,8 @@ import { useAuth } from "@/hooks";
 import { api } from "@/lib/api";
 import type { RegisterSyncStatus } from "@/types/api";
 
+import { LanguageToggle, useT } from "@/i18n";
+import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 interface TopbarProps {
   onOpenSidebar?: () => void;
 }
@@ -32,6 +34,7 @@ const pageTitles: Record<string, { title: string; subtitle: string }> = {
 };
 
 export default function Topbar({ onOpenSidebar }: TopbarProps) {
+  const { t } = useT();
   const pathname = usePathname();
   const router = useRouter();
   const { user, signOut } = useAuth();
@@ -71,7 +74,8 @@ export default function Topbar({ onOpenSidebar }: TopbarProps) {
     Object.entries(pageTitles)
       .filter(([key]) => pathname.startsWith(key) && key !== "/")
       .sort(([a], [b]) => b.length - a.length)[0]?.[1] ??
-    { title: "Dashboard", subtitle: "Merchant portal operations" };
+    { title: t("Dashboard"), subtitle: t("Merchant portal operations") };
+  useDocumentTitle(t(page.title));
 
   const initials = (user?.name || user?.email || "M")[0].toUpperCase();
   const hasCvr = Boolean(user?.cvr);
@@ -101,7 +105,7 @@ export default function Topbar({ onOpenSidebar }: TopbarProps) {
           type="button"
           onClick={onOpenSidebar}
           className="flex h-9 w-9 items-center justify-center rounded-xl border border-border bg-background text-foreground-muted hover:bg-card-hover hover:text-foreground lg:hidden shrink-0 transition-colors"
-          aria-label="Open sidebar navigation"
+          aria-label={t("Open sidebar navigation")}
         >
           <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
@@ -110,11 +114,11 @@ export default function Topbar({ onOpenSidebar }: TopbarProps) {
 
         <div className="min-w-0">
           <h1 className="text-base sm:text-lg font-bold text-foreground leading-tight truncate">
-            {page.title}
+            {t(page.title)}
           </h1>
           {page.subtitle && (
             <p className="hidden sm:block text-xs text-foreground-muted truncate">
-              {page.subtitle}
+              {t(page.subtitle)}
             </p>
           )}
         </div>
@@ -122,10 +126,11 @@ export default function Topbar({ onOpenSidebar }: TopbarProps) {
 
       {/* Right: Badges & Profile */}
       <div className="flex shrink-0 items-center gap-2.5 sm:gap-3">
+        <LanguageToggle className="hidden sm:inline-flex" />
         {syncStatus && (
           <Link
             href="/dashboard/operations"
-            title={`Catalog v${syncStatus.latestCatalogVersion} • ${syncStatus.queuedChanges} queued changes`}
+            title={t("Catalog v{latestCatalogVersion} • {queuedChanges} queued changes", { latestCatalogVersion: syncStatus.latestCatalogVersion, queuedChanges: syncStatus.queuedChanges })}
             className="hidden md:inline-flex items-center gap-1.5 rounded-full border border-border bg-background-subtle px-3 py-1 text-xs font-medium text-foreground-muted hover:bg-card-hover hover:text-foreground transition-colors"
           >
             <span
@@ -134,7 +139,7 @@ export default function Topbar({ onOpenSidebar }: TopbarProps) {
               }`}
             />
             <span>
-              {syncStatus.syncedRegisters}/{syncStatus.totalRegisters} registers synced
+              {syncStatus.syncedRegisters}/{syncStatus.totalRegisters} {t("registers synced")}
             </span>
             <span className="font-mono text-[10px] text-foreground-subtle">
               v{syncStatus.latestCatalogVersion}
@@ -156,7 +161,7 @@ export default function Topbar({ onOpenSidebar }: TopbarProps) {
             className="inline-flex items-center gap-1.5 rounded-full border border-warning/40 bg-warning-subtle px-3 py-1 text-xs font-semibold text-warning-foreground hover:bg-warning/20 transition-colors"
           >
             <span className="h-1.5 w-1.5 rounded-full bg-warning animate-pulse" />
-            Link Danish CVR
+            {t("Link Danish CVR")}
           </Link>
         )}
 
@@ -167,8 +172,8 @@ export default function Topbar({ onOpenSidebar }: TopbarProps) {
             onClick={() => setMenuOpen((prev) => !prev)}
             aria-expanded={menuOpen}
             aria-haspopup="menu"
-            aria-label="Open account menu"
-            title={user?.email || "Merchant account"}
+            aria-label={t("Open account menu")}
+            title={user?.email || t("Merchant account")}
             className="flex h-9 w-9 items-center justify-center rounded-xl bg-accent text-white text-sm font-bold shadow-xs select-none shrink-0 hover:bg-accent/90 transition-colors focus:outline-none focus:ring-2 focus:ring-accent/40"
           >
             {initials}
@@ -181,7 +186,7 @@ export default function Topbar({ onOpenSidebar }: TopbarProps) {
             >
               <div className="px-3 py-2 border-b border-border mb-1">
                 <div className="text-xs font-bold text-foreground truncate">
-                  {user?.name || user?.companyName || "Merchant Admin"}
+                  {user?.name || user?.companyName || t("Merchant Admin")}
                 </div>
                 <div className="text-[11px] text-foreground-muted truncate font-mono">
                   {user?.email || "—"}
@@ -193,7 +198,7 @@ export default function Topbar({ onOpenSidebar }: TopbarProps) {
                 onClick={() => setMenuOpen(false)}
                 className="flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium text-foreground hover:bg-card-hover transition-colors"
               >
-                Company Details
+                {t("Company Details")}
               </Link>
               <Link
                 href="/dashboard/settings"
@@ -201,7 +206,7 @@ export default function Topbar({ onOpenSidebar }: TopbarProps) {
                 onClick={() => setMenuOpen(false)}
                 className="flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium text-foreground hover:bg-card-hover transition-colors"
               >
-                Portal Settings
+                {t("Portal Settings")}
               </Link>
               <button
                 type="button"
@@ -209,7 +214,7 @@ export default function Topbar({ onOpenSidebar }: TopbarProps) {
                 onClick={handleSignOut}
                 className="mt-1 flex w-full items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold text-error hover:bg-error-subtle transition-colors border-t border-border pt-2.5"
               >
-                Sign Out
+                {t("Sign Out")}
               </button>
             </div>
           )}

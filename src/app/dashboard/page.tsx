@@ -16,6 +16,7 @@ import type {
   TransactionListResponse,
 } from "@/types/api";
 
+import { useT } from "@/i18n";
 function StatCard({
   label,
   value,
@@ -67,6 +68,7 @@ function InfoRow({ label, value, mono = false }: { label: string; value: string;
 }
 
 export default function DashboardPage() {
+  const { t } = useT();
   const router = useRouter();
   const { user, isLoading } = useAuth();
 
@@ -111,7 +113,7 @@ export default function DashboardPage() {
         setShifts(res.shifts);
       })
       .catch((err: unknown) => {
-        if (active) setToast({ type: "error", message: getErrorMessage(err, "Some overview metrics could not be loaded.") });
+        if (active) setToast({ type: "error", message: getErrorMessage(err, t("Some overview metrics could not be loaded.")) });
       })
       .finally(() => {
         if (active) setLoadingOps(false);
@@ -119,7 +121,7 @@ export default function DashboardPage() {
     return () => {
       active = false;
     };
-  }, [user?.cvr]);
+  }, [user?.cvr, t]);
 
   const handleSeedDemo = async () => {
     setSeeding(true);
@@ -127,7 +129,7 @@ export default function DashboardPage() {
       await api.products.seedDemo();
       setToast({
         type: "success",
-        message: "Demo categories, products, registers, staff & sample transactions seeded.",
+        message: t("Demo categories, products, registers, staff & sample transactions seeded."),
       });
       const res = await fetchMetrics();
       setCatalog(res.catalog);
@@ -135,7 +137,7 @@ export default function DashboardPage() {
       setRegStatus(res.regStatus);
       setShifts(res.shifts);
     } catch (err: unknown) {
-      setToast({ type: "error", message: getErrorMessage(err, "Demo seed failed.") });
+      setToast({ type: "error", message: getErrorMessage(err, t("Demo seed failed.")) });
     } finally {
       setSeeding(false);
     }
@@ -146,7 +148,7 @@ export default function DashboardPage() {
       <div className="flex flex-1 items-center justify-center min-h-[60vh]">
         <div className="flex flex-col items-center gap-3">
           <div className="h-8 w-8 animate-spin rounded-full border-2 border-accent border-t-transparent" />
-          <p className="text-xs font-medium text-foreground-muted">Loading merchant profile...</p>
+          <p className="text-xs font-medium text-foreground-muted">{t("Loading merchant profile...")}</p>
         </div>
       </div>
     );
@@ -156,16 +158,16 @@ export default function DashboardPage() {
     return (
       <div className="flex flex-1 items-center justify-center min-h-[60vh] px-4">
         <div className="max-w-md w-full rounded-2xl border border-border bg-card p-8 text-center space-y-4 shadow-sm">
-          <h2 className="text-xl font-bold text-foreground">Authentication Required</h2>
+          <h2 className="text-xl font-bold text-foreground">{t("Authentication Required")}</h2>
           <p className="text-sm text-foreground-muted">
-            Please sign in to access your Danish CVR records, catalog, POS terminals, and SAF-T reports.
+            {t("Please sign in to access your Danish CVR records, catalog, POS terminals, and SAF-T reports.")}
           </p>
           <div className="flex justify-center gap-3 pt-2">
             <Link href="/login" className="rounded-xl bg-accent px-5 py-2.5 text-sm font-semibold text-white shadow-xs">
-              Sign In
+              {t("Sign In")}
             </Link>
             <Link href="/signup" className="rounded-xl border border-border bg-card px-5 py-2.5 text-sm font-semibold text-foreground">
-              Create Account
+              {t("Create Account")}
             </Link>
           </div>
         </div>
@@ -187,7 +189,7 @@ export default function DashboardPage() {
         <div>
           <div className="flex items-center gap-2.5 flex-wrap">
             <h2 className="text-xl sm:text-2xl font-extrabold text-foreground tracking-tight">
-              {user.companyName || user.name || "Merchant Dashboard"}
+              {user.companyName || user.name || t("Merchant Dashboard")}
             </h2>
             <span
               className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold border ${
@@ -197,12 +199,12 @@ export default function DashboardPage() {
               }`}
             >
               <span className={`h-2 w-2 rounded-full ${!hasCvr || isCrypto ? "bg-warning" : "bg-success"}`} />
-              {!hasCvr ? "Pending CVR Link" : isCrypto ? "Crypto-Only Merchant" : "Danish Virk Verified"}
+              {!hasCvr ? t("Pending CVR Link") : isCrypto ? t("Crypto-Only Merchant") : t("Danish Virk Verified")}
             </span>
           </div>
 
           <p className="text-xs sm:text-sm text-foreground-muted mt-1.5">
-            Authenticated as <span className="font-semibold text-foreground">{user.email}</span>
+            {t("Authenticated as")} <span className="font-semibold text-foreground">{user.email}</span>
             {user.role && (
               <span className="ml-2 uppercase tracking-wider text-[10px] bg-background-subtle border border-border px-2 py-0.5 rounded font-mono font-medium text-foreground-muted">
                 {user.role}
@@ -219,14 +221,14 @@ export default function DashboardPage() {
               disabled={seeding}
               className="rounded-xl bg-accent px-4 py-2 text-xs font-semibold text-white hover:bg-accent/90 transition-colors shadow-xs disabled:opacity-50"
             >
-              {seeding ? "Seeding..." : "Seed Demo POS Data"}
+              {seeding ? t("Seeding...") : t("Seed Demo POS Data")}
             </button>
           )}
           <Link
             href="/dashboard/products"
             className="rounded-xl border border-border bg-card px-4 py-2 text-xs font-semibold text-foreground hover:bg-card-hover transition-colors shadow-xs"
           >
-            Open Quick Catalog
+            {t("Open Quick Catalog")}
           </Link>
         </div>
       </div>
@@ -234,12 +236,12 @@ export default function DashboardPage() {
       {/* Live Operations KPI Grid */}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
-          label="Active Catalog Items"
+          label={t("Active Catalog Items")}
           value={String(activeProductsCount)}
           sub={
             catalog
-              ? `${catalog.summary.starredCount}/${catalog.summary.quickKeyLimit} quick-keys • Avg ${catalog.summary.avgGrossMargin}% margin`
-              : "Loading catalog..."
+              ? t("{starred}/{limit} quick-keys • Avg {margin}% margin", { starred: catalog.summary.starredCount, limit: catalog.summary.quickKeyLimit, margin: catalog.summary.avgGrossMargin })
+              : t("Loading catalog...")
           }
           href="/dashboard/products"
           accent
@@ -251,9 +253,9 @@ export default function DashboardPage() {
         />
 
         <StatCard
-          label="Gross Sales Volume"
+          label={t("Gross Sales Volume")}
           value={txData ? formatDkk(txData.summary.totalGrossAmount) : "0,00 DKK"}
-          sub={txData ? `${txData.summary.transactionCount} receipts • ${formatDkk(txData.summary.totalVatAmount)} VAT` : "Loading sales..."}
+          sub={txData ? t("{count} receipts • {vat} VAT", { count: txData.summary.transactionCount, vat: formatDkk(txData.summary.totalVatAmount) }) : t("Loading sales...")}
           href="/dashboard/payments"
           icon={
             <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -263,12 +265,12 @@ export default function DashboardPage() {
         />
 
         <StatCard
-          label="Register Sync Rate"
+          label={t("Register Sync Rate")}
           value={regStatus ? `${regStatus.syncRatePct}%` : "100%"}
           sub={
             regStatus
-              ? `${regStatus.syncedRegisters}/${regStatus.totalRegisters} terminals • v${regStatus.latestCatalogVersion}`
-              : "Checking terminals..."
+              ? t("{synced}/{total} terminals • v{version}", { synced: regStatus.syncedRegisters, total: regStatus.totalRegisters, version: regStatus.latestCatalogVersion })
+              : t("Checking terminals...")
           }
           href="/dashboard/operations"
           icon={
@@ -279,9 +281,9 @@ export default function DashboardPage() {
         />
 
         <StatCard
-          label="Cash Drawer Shifts"
+          label={t("Cash Drawer Shifts")}
           value={`${openShiftsCount} Open`}
-          sub={`${shifts.length} total recorded shifts`}
+          sub={t("{length} total recorded shifts", { length: shifts.length })}
           href="/dashboard/operations"
           icon={
             <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -298,9 +300,9 @@ export default function DashboardPage() {
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="rounded-2xl border border-border bg-card p-6 shadow-xs space-y-4">
           <div className="flex items-center justify-between border-b border-border pb-3">
-            <h3 className="text-base font-bold text-foreground">Recent POS Receipts</h3>
+            <h3 className="text-base font-bold text-foreground">{t("Recent POS Receipts")}</h3>
             <Link href="/dashboard/payments" className="text-xs font-semibold text-accent hover:underline">
-              View All →
+              {t("View All →")}
             </Link>
           </div>
           {txData && txData.items.length > 0 ? (
@@ -308,7 +310,7 @@ export default function DashboardPage() {
               {txData.items.slice(0, 5).map((tx) => (
                 <div key={tx.id} className="flex items-center justify-between py-3 text-xs">
                   <div>
-                    <div className="font-bold text-foreground font-mono">Receipt #{tx.receiptNumber}</div>
+                    <div className="font-bold text-foreground font-mono">{t("Receipt #")}{tx.receiptNumber}</div>
                     <div className="text-foreground-muted">{formatDateTime(tx.transactionDatetime)}</div>
                   </div>
                   <div className="text-right">
@@ -327,15 +329,15 @@ export default function DashboardPage() {
               ))}
             </div>
           ) : (
-            <p className="text-xs text-foreground-muted py-4">No POS transactions recorded yet.</p>
+            <p className="text-xs text-foreground-muted py-4">{t("No POS transactions recorded yet.")}</p>
           )}
         </div>
 
         <div className="rounded-2xl border border-border bg-card p-6 shadow-xs space-y-4">
           <div className="flex items-center justify-between border-b border-border pb-3">
-            <h3 className="text-base font-bold text-foreground">Catalog Categories</h3>
+            <h3 className="text-base font-bold text-foreground">{t("Catalog Categories")}</h3>
             <Link href="/dashboard/categories" className="text-xs font-semibold text-accent hover:underline">
-              Manage Categories →
+              {t("Manage Categories →")}
             </Link>
           </div>
           {catalog && catalog.categoryCounts.length > 0 ? (
@@ -354,7 +356,7 @@ export default function DashboardPage() {
               ))}
             </div>
           ) : (
-            <p className="text-xs text-foreground-muted py-4">No product categories created yet.</p>
+            <p className="text-xs text-foreground-muted py-4">{t("No product categories created yet.")}</p>
           )}
         </div>
       </div>
@@ -363,7 +365,7 @@ export default function DashboardPage() {
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="rounded-2xl border border-border bg-card p-6 shadow-xs space-y-4">
           <div className="flex items-center justify-between pb-3 border-b border-border">
-            <h3 className="text-base font-bold text-foreground">Registered Company Profile</h3>
+            <h3 className="text-base font-bold text-foreground">{t("Registered Company Profile")}</h3>
             {hasCvr && (
               <span className="font-mono text-xs text-foreground bg-background-subtle border border-border px-2.5 py-1 rounded-lg">
                 CVR {user.cvr}
@@ -371,19 +373,18 @@ export default function DashboardPage() {
             )}
           </div>
           <div>
-            <InfoRow label="Company Legal Name" value={user.companyName || (hasCvr ? "N/A" : "Pending Registration")} />
+            <InfoRow label={t("Company Legal Name")} value={user.companyName || (hasCvr ? "N/A" : t("Pending Registration"))} />
             <InfoRow
-              label="Registered Address"
+              label={t("Registered Address")}
               value={
                 user.addressStreet
                   ? `${user.addressStreet} ${user.addressNumber || ""}`.trim()
                   : isCrypto
-                  ? "Global (Crypto Bypass Whitelist)"
-                  : "N/A"
+                  ? t("Global (Crypto Bypass Whitelist)") : "N/A"
               }
             />
             <InfoRow
-              label="Postal Code & City"
+              label={t("Postal Code & City")}
               value={user.postCode || user.city ? `${user.postCode || ""} ${user.city || ""}`.trim() : "N/A"}
             />
           </div>
@@ -391,15 +392,15 @@ export default function DashboardPage() {
 
         <div className="rounded-2xl border border-border bg-card p-6 shadow-xs space-y-4">
           <div className="flex items-center justify-between pb-3 border-b border-border">
-            <h3 className="text-base font-bold text-foreground">Account & Compliance Quick Links</h3>
+            <h3 className="text-base font-bold text-foreground">{t("Account & Compliance Quick Links")}</h3>
             <span className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold bg-success-subtle text-success-foreground border border-success/30">
               <span className="h-1.5 w-1.5 rounded-full bg-success" />
-              {user.emailVerified ? "Verified" : "Pending OTP"}
+              {user.emailVerified ? t("Verified") : t("Pending OTP")}
             </span>
           </div>
           <div>
-            <InfoRow label="Authorized Contact" value={user.name || "Merchant Admin"} />
-            <InfoRow label="Registered Email" value={user.email} mono />
+            <InfoRow label={t("Authorized Contact")} value={user.name || t("Merchant Admin")} />
+            <InfoRow label={t("Registered Email")} value={user.email} mono />
             <div className="pt-3 flex flex-wrap gap-2">
               <Link
                 href="/dashboard/compliance"
@@ -411,7 +412,7 @@ export default function DashboardPage() {
                 href="/dashboard/staff"
                 className="rounded-xl border border-border bg-background-subtle px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-card-hover"
               >
-                Staff PIN Accounts →
+                {t("Staff PIN Accounts →")}
               </Link>
               <Link
                 href="/dashboard/accounting"

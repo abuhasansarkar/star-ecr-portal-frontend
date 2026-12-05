@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 
+import { useT } from "@/i18n";
 interface PasswordInputProps extends Omit<React.InputHTMLAttributes<HTMLInputElement>, "type"> {
   label?: string;
   error?: string;
@@ -19,6 +20,7 @@ export default function PasswordInput({
   id = "password",
   ...props
 }: PasswordInputProps) {
+  const { t } = useT();
   const [showPassword, setShowPassword] = useState(false);
 
   const pwdString = typeof value === "string" ? value : "";
@@ -35,12 +37,11 @@ export default function PasswordInput({
     pwdString.length === 0
       ? ""
       : score <= 1
-      ? "Weak"
+      ? t("Weak")
       : score === 2
-      ? "Fair"
+      ? t("Fair")
       : score === 3
-      ? "Good"
-      : "Strong";
+      ? t("Good") : t("Strong");
 
   const strengthColor =
     score <= 1
@@ -57,7 +58,7 @@ export default function PasswordInput({
         <div className="flex items-center justify-between gap-2">
           {label && (
             <label htmlFor={id} className="block text-xs font-bold text-foreground">
-              {label}
+              {t(label)}
             </label>
           )}
           {showStrength && pwdString.length > 0 ? (
@@ -66,7 +67,7 @@ export default function PasswordInput({
                 score <= 1 ? "text-error" : score === 2 ? "text-warning" : "text-success"
               }`}
             >
-              Strength: {strengthLabel}
+              {t("Strength:")} {strengthLabel}
             </span>
           ) : (
             rightLabel && <span className="text-[11px] text-foreground-subtle">{rightLabel}</span>
@@ -95,7 +96,7 @@ export default function PasswordInput({
           type="button"
           onClick={() => setShowPassword(!showPassword)}
           tabIndex={-1}
-          aria-label={showPassword ? "Hide password" : "Show password"}
+          aria-label={showPassword ? t("Hide password") : t("Show password")}
           className="absolute right-3 top-1/2 -translate-y-1/2 text-foreground-muted hover:text-foreground p-1 rounded-md transition-colors"
         >
           {showPassword ? (
@@ -122,13 +123,13 @@ export default function PasswordInput({
 
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-foreground-muted">
             <span className={hasMinLength ? "text-success font-semibold" : ""}>
-              {hasMinLength ? "✓" : "○"} 8+ characters
+              {hasMinLength ? "✓" : "○"} {t("8+ characters")}
             </span>
             <span className={hasNumber ? "text-success font-semibold" : ""}>
-              {hasNumber ? "✓" : "○"} Numbers included
+              {hasNumber ? "✓" : "○"} {t("Numbers included")}
             </span>
             <span className={hasSpecial ? "text-success font-semibold" : ""}>
-              {hasSpecial ? "✓" : "○"} Special character
+              {hasSpecial ? "✓" : "○"} {t("Special character")}
             </span>
           </div>
         </div>

@@ -3,6 +3,7 @@
 import React from "react";
 import ModalDrawer from "./ModalDrawer";
 
+import { useT } from "@/i18n";
 interface ConfirmDialogProps {
   open: boolean;
   onClose: () => void;
@@ -26,6 +27,7 @@ export default function ConfirmDialog({
   isBusy = false,
   children,
 }: ConfirmDialogProps) {
+  const { t } = useT();
   return (
     <ModalDrawer
       open={open}
@@ -41,7 +43,7 @@ export default function ConfirmDialog({
             disabled={isBusy}
             className="rounded-xl border border-border bg-card px-4 py-2 text-xs font-semibold text-foreground hover:bg-card-hover transition-colors disabled:opacity-50"
           >
-            Cancel
+            {t("Cancel")}
           </button>
           <button
             type="button"
@@ -51,7 +53,7 @@ export default function ConfirmDialog({
               destructive ? "bg-error hover:bg-error/90" : "bg-accent hover:bg-accent/90"
             }`}
           >
-            {isBusy ? "Processing..." : confirmLabel}
+            {isBusy ? t("Processing...") : t(confirmLabel)}
           </button>
         </div>
       }

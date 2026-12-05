@@ -22,7 +22,10 @@ import type {
   TaxRate,
 } from "@/types/api";
 
+import { useT } from "@/i18n";
+import { TableSkeleton } from "@/components/ui/primitives";
 export default function ProductsCatalogPage() {
+  const { t } = useT();
   const [data, setData] = useState<ProductListResponse | null>(null);
   const [categories, setCategories] = useState<ProductCategory[]>([]);
   const [taxes, setTaxes] = useState<TaxRate[]>([]);
@@ -111,11 +114,11 @@ export default function ProductsCatalogPage() {
       setInlineDrafts(drafts);
       setSelectedIds([]);
     } catch (err: unknown) {
-      setToast({ type: "error", message: getErrorMessage(err, "Failed to load catalog.") });
+      setToast({ type: "error", message: getErrorMessage(err, t("Failed to load catalog.")) });
     } finally {
       setLoading(false);
     }
-  }, [q, categoryId, starredOnly, lowMarginOnly, includeInactive, sortBy, sortDir, page]);
+  }, [q, categoryId, starredOnly, lowMarginOnly, includeInactive, sortBy, sortDir, page, t]);
 
   useEffect(() => {
     let active = true;
@@ -172,7 +175,7 @@ export default function ProductsCatalogPage() {
       })
       .catch((err: unknown) => {
         if (active) {
-          setToast({ type: "error", message: getErrorMessage(err, "Failed to load catalog.") });
+          setToast({ type: "error", message: getErrorMessage(err, t("Failed to load catalog.")) });
         }
       })
       .finally(() => {
@@ -181,18 +184,18 @@ export default function ProductsCatalogPage() {
     return () => {
       active = false;
     };
-  }, [q, categoryId, starredOnly, lowMarginOnly, includeInactive, sortBy, sortDir, page]);
+  }, [q, categoryId, starredOnly, lowMarginOnly, includeInactive, sortBy, sortDir, page, t]);
 
   const handleUndo = async () => {
     try {
       const res = await api.products.undo();
       setToast({
         type: "info",
-        message: `Reverted "${res.data.revertedAction}" on ${res.data.affectedIds.length} product(s).`,
+        message: t("Reverted \"{revertedAction}\" on {length} product(s).", { revertedAction: res.data.revertedAction, length: res.data.affectedIds.length }),
       });
       await Promise.all([loadProducts(), loadMeta()]);
     } catch (err: unknown) {
-      setToast({ type: "error", message: getErrorMessage(err, "Nothing to undo.") });
+      setToast({ type: "error", message: getErrorMessage(err, t("Nothing to undo.")) });
     }
   };
 
@@ -206,7 +209,7 @@ export default function ProductsCatalogPage() {
       setToast({
         type: "success",
         message: `Updated ${product.name}`,
-        actionLabel: "Undo",
+        actionLabel: t("Undo"),
         onAction: handleUndo,
       });
       await Promise.all([loadProducts(), loadMeta()]);
@@ -214,8 +217,8 @@ export default function ProductsCatalogPage() {
       const statusCode = err instanceof ApiError ? err.statusCode : undefined;
       setToast({
         type: "error",
-        message: getErrorMessage(err, "Update failed."),
-        actionLabel: statusCode === 409 ? "Refresh" : undefined,
+        message: getErrorMessage(err, t("Update failed.")),
+        actionLabel: statusCode === 409 ? t("Refresh") : undefined,
         onAction: statusCode === 409 ? () => loadProducts() : undefined,
       });
     } finally {
@@ -258,10 +261,10 @@ export default function ProductsCatalogPage() {
   const handleSeedDemo = async () => {
     try {
       await api.products.seedDemo();
-      setToast({ type: "success", message: "Demo catalog & POS fixtures seeded." });
+      setToast({ type: "success", message: t("Demo catalog & POS fixtures seeded.") });
       await Promise.all([loadProducts(), loadMeta()]);
     } catch (err: unknown) {
-      setToast({ type: "error", message: getErrorMessage(err, "Demo seed failed.") });
+      setToast({ type: "error", message: getErrorMessage(err, t("Demo seed failed.")) });
     }
   };
 
@@ -288,10 +291,10 @@ export default function ProductsCatalogPage() {
       });
       setToast({
         type: "success",
-        message: `Exported ${scope === "selected" ? `${selectedIds.length} selected` : scope === "all" ? "full catalog" : "filtered"} products as .${format}.`,
+        message: scope === "selected" ? t("Exported {count} selected products as .{format}.", { count: selectedIds.length, format }) : scope === "all" ? t("Exported the full catalog as .{format}.", { format }) : t("Exported filtered products as .{format}.", { format }),
       });
     } catch (err: unknown) {
-      setToast({ type: "error", message: getErrorMessage(err, "Product export failed.") });
+      setToast({ type: "error", message: getErrorMessage(err, t("Product export failed.")) });
     } finally {
       setExporting(false);
     }
@@ -338,13 +341,13 @@ export default function ProductsCatalogPage() {
       const res = await api.products.bulkUpdate(selectedIds, operation);
       setToast({
         type: "success",
-        message: `Bulk updated ${res.data.updatedCount} product(s).`,
-        actionLabel: "Undo Bulk Change",
+        message: t("Bulk updated {updatedCount} product(s).", { updatedCount: res.data.updatedCount }),
+        actionLabel: t("Undo Bulk Change"),
         onAction: handleUndo,
       });
       await Promise.all([loadProducts(), loadMeta()]);
     } catch (err: unknown) {
-      setToast({ type: "error", message: getErrorMessage(err, "Bulk update failed.") });
+      setToast({ type: "error", message: getErrorMessage(err, t("Bulk update failed.")) });
     } finally {
       setBulkBusy(false);
     }
@@ -355,7 +358,7 @@ export default function ProductsCatalogPage() {
       const res = await api.products.syncDelta(Number(sinceVersion) || 0, 200);
       setDeltaResult(res.data);
     } catch (err: unknown) {
-      setToast({ type: "error", message: getErrorMessage(err, "Delta sync check failed.") });
+      setToast({ type: "error", message: getErrorMessage(err, t("Delta sync check failed.")) });
     }
   };
 
@@ -370,39 +373,39 @@ export default function ProductsCatalogPage() {
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-2xl border border-border bg-card p-4 shadow-xs">
           <div className="text-[11px] font-bold uppercase tracking-wider text-foreground-muted">
-            Total Active Items
+            {t("Total Active Items")}
           </div>
           <div className="mt-1 text-2xl font-extrabold text-foreground">
             {data?.summary.totalActiveItems ?? 0}
           </div>
           <div className="text-xs text-foreground-subtle mt-0.5">
-            {data?.pagination.total ?? 0} matching current filter
+            {data?.pagination.total ?? 0} {t("matching current filter")}
           </div>
         </div>
 
         <div className="rounded-2xl border border-border bg-card p-4 shadow-xs">
           <div className="text-[11px] font-bold uppercase tracking-wider text-foreground-muted">
-            Avg Ex-VAT Margin
+            {t("Avg Ex-VAT Margin")}
           </div>
           <div className="mt-1 text-2xl font-extrabold text-foreground">
             {data?.summary.avgGrossMargin ?? 0}%
           </div>
-          <div className="text-xs text-foreground-subtle mt-0.5">Low-margin alert below 60%</div>
+          <div className="text-xs text-foreground-subtle mt-0.5">{t("Low-margin alert below 60%")}</div>
         </div>
 
         <div className="rounded-2xl border border-border bg-card p-4 shadow-xs">
           <div className="text-[11px] font-bold uppercase tracking-wider text-foreground-muted">
-            Quick-Keys Assigned
+            {t("Quick-Keys Assigned")}
           </div>
           <div className="mt-1 text-2xl font-extrabold text-foreground">
             {data?.summary.starredCount ?? 0} / {data?.summary.quickKeyLimit ?? 20}
           </div>
-          <div className="text-xs text-foreground-subtle mt-0.5">Starred POS terminal buttons</div>
+          <div className="text-xs text-foreground-subtle mt-0.5">{t("Starred POS terminal buttons")}</div>
         </div>
 
         <div className="rounded-2xl border border-border bg-card p-4 shadow-xs">
           <div className="text-[11px] font-bold uppercase tracking-wider text-foreground-muted">
-            Register Sync Rate
+            {t("Register Sync Rate")}
           </div>
           <div className="mt-1 text-2xl font-extrabold text-foreground">
             {syncStatus ? `${syncStatus.syncRatePct}%` : "100%"}
@@ -415,7 +418,7 @@ export default function ProductsCatalogPage() {
             }}
             className="mt-0.5 text-xs font-semibold text-accent hover:underline"
           >
-            Inspect Delta Feed (v{syncStatus?.latestCatalogVersion ?? 0}) →
+            {t("Inspect Delta Feed (v")}{syncStatus?.latestCatalogVersion ?? 0}) →
           </button>
         </div>
       </div>
@@ -433,7 +436,7 @@ export default function ProductsCatalogPage() {
             : "border-border bg-card text-foreground-muted hover:bg-card-hover hover:text-foreground"
             }`}
         >
-          All Categories ({data?.summary.totalActiveItems ?? 0})
+          {t("All Categories (")}{data?.summary.totalActiveItems ?? 0})
         </button>
         {(data?.categoryCounts || []).map((c) => (
           <button
@@ -464,12 +467,12 @@ export default function ProductsCatalogPage() {
                 setQ(e.target.value);
                 setPage(1);
               }}
-              placeholder="Search name, barcode, code or description..."
+              placeholder={t("Search name, barcode, code or description...")}
               className="w-full sm:w-64 rounded-xl border border-border bg-background px-3.5 py-2 text-xs text-foreground focus:border-accent focus:outline-none"
             />
 
             <select
-              aria-label="Filter by category"
+              aria-label={t("Filter by category")}
               value={categoryId}
               onChange={(e) => {
                 setCategoryId(e.target.value);
@@ -477,13 +480,13 @@ export default function ProductsCatalogPage() {
               }}
               className="rounded-xl border border-border bg-background px-3 py-2 text-xs font-semibold text-foreground focus:border-accent focus:outline-none"
             >
-              <option value="">All Categories ({data?.summary.totalActiveItems ?? 0})</option>
+              <option value="">{t("All Categories (")}{data?.summary.totalActiveItems ?? 0})</option>
               {categories.map((c) => {
                 const count =
                   data?.categoryCounts.find((cc) => cc.id === c.id)?.count ?? c.productCount ?? 0;
                 return (
                   <option key={c.id} value={c.id}>
-                    {c.name} ({count}){!c.isActive ? " — Inactive" : ""}
+                    {c.name} ({count}){!c.isActive ? t(" — Inactive") : ""}
                   </option>
                 );
               })}
@@ -499,7 +502,7 @@ export default function ProductsCatalogPage() {
                 }}
                 className="accent-accent"
               />
-              Starred
+              {t("Starred")}
             </label>
 
             <label className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-background-subtle px-3 py-2 text-xs font-semibold text-foreground cursor-pointer">
@@ -525,7 +528,7 @@ export default function ProductsCatalogPage() {
                 }}
                 className="accent-accent"
               />
-              Include Inactive
+              {t("Include Inactive")}
             </label>
 
             <select
@@ -537,12 +540,12 @@ export default function ProductsCatalogPage() {
               }}
               className="rounded-xl border border-border bg-background px-3 py-2 text-xs font-semibold text-foreground focus:border-accent focus:outline-none"
             >
-              <option value="sequence:asc">Sort: Sequence (Asc)</option>
-              <option value="name:asc">Sort: Name (A–Z)</option>
-              <option value="barcode:asc">Sort: Barcode</option>
-              <option value="salePrice:desc">Sort: Price (High–Low)</option>
-              <option value="salePrice:asc">Sort: Price (Low–High)</option>
-              <option value="updatedAt:desc">Sort: Recently Updated</option>
+              <option value="sequence:asc">{t("Sort: Sequence (Asc)")}</option>
+              <option value="name:asc">{t("Sort: Name (A–Z)")}</option>
+              <option value="barcode:asc">{t("Sort: Barcode")}</option>
+              <option value="salePrice:desc">{t("Sort: Price (High–Low)")}</option>
+              <option value="salePrice:asc">{t("Sort: Price (Low–High)")}</option>
+              <option value="updatedAt:desc">{t("Sort: Recently Updated")}</option>
             </select>
           </div>
 
@@ -552,7 +555,7 @@ export default function ProductsCatalogPage() {
               onClick={handleUndo}
               className="rounded-xl border border-border bg-background px-3.5 py-2 text-xs font-semibold text-foreground hover:bg-card-hover transition-colors"
             >
-              ↶ Undo Last
+              {t("↶ Undo Last")}
             </button>
             {DEMO_TOOLS_ENABLED && (
               <button
@@ -560,7 +563,7 @@ export default function ProductsCatalogPage() {
                 onClick={handleSeedDemo}
                 className="rounded-xl border border-border bg-background px-3.5 py-2 text-xs font-semibold text-foreground hover:bg-card-hover transition-colors"
               >
-                Seed Demo
+                {t("Seed Demo")}
               </button>
             )}
             <button
@@ -568,7 +571,7 @@ export default function ProductsCatalogPage() {
               onClick={() => setImportModalOpen(true)}
               className="rounded-xl border border-border bg-background px-3.5 py-2 text-xs font-semibold text-foreground hover:bg-card-hover transition-colors"
             >
-              ↑ Import CSV / Excel
+              {t("↑ Import CSV / Excel")}
             </button>
             <div className="relative">
               <button
@@ -580,7 +583,7 @@ export default function ProductsCatalogPage() {
                 }}
                 className="rounded-xl border border-border bg-background px-3.5 py-2 text-xs font-semibold text-foreground hover:bg-card-hover transition-colors disabled:opacity-50"
               >
-                {exporting ? "Exporting..." : "↓ Export ▾"}
+                {exporting ? t("Exporting...") : t("↓ Export ▾")}
               </button>
               {exportMenuOpen && (
                 <>
@@ -591,21 +594,21 @@ export default function ProductsCatalogPage() {
                   />
                   <div className="absolute right-0 z-30 mt-1.5 w-56 rounded-xl border border-border bg-card p-1.5 shadow-xl text-xs">
                     <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-foreground-muted">
-                      Filtered View
+                      {t("Filtered View")}
                     </div>
                     <button
                       type="button"
                       onClick={() => void handleExport("xlsx", "filtered")}
                       className="w-full rounded-lg px-2.5 py-1.5 text-left font-medium text-foreground hover:bg-card-hover"
                     >
-                      Excel (.xlsx) — Filtered
+                      {t("Excel (.xlsx) — Filtered")}
                     </button>
                     <button
                       type="button"
                       onClick={() => void handleExport("csv", "filtered", "comma")}
                       className="w-full rounded-lg px-2.5 py-1.5 text-left font-medium text-foreground hover:bg-card-hover"
                     >
-                      CSV (.csv, comma) — Filtered
+                      {t("CSV (.csv, comma) — Filtered")}
                     </button>
                     <button
                       type="button"
@@ -616,21 +619,21 @@ export default function ProductsCatalogPage() {
                     </button>
                     <div className="my-1 border-t border-border" />
                     <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-foreground-muted">
-                      Full Catalog
+                      {t("Full Catalog")}
                     </div>
                     <button
                       type="button"
                       onClick={() => void handleExport("xlsx", "all")}
                       className="w-full rounded-lg px-2.5 py-1.5 text-left font-medium text-foreground hover:bg-card-hover"
                     >
-                      Excel (.xlsx) — All Products
+                      {t("Excel (.xlsx) — All Products")}
                     </button>
                     <button
                       type="button"
                       onClick={() => void handleExport("csv", "all", "comma")}
                       className="w-full rounded-lg px-2.5 py-1.5 text-left font-medium text-foreground hover:bg-card-hover"
                     >
-                      CSV (.csv) — All Products
+                      {t("CSV (.csv) — All Products")}
                     </button>
                   </div>
                 </>
@@ -644,7 +647,7 @@ export default function ProductsCatalogPage() {
               }}
               className="rounded-xl bg-accent px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-accent/90 transition-colors"
             >
-              + New Product
+              {t("+ New Product")}
             </button>
           </div>
         </div>
@@ -656,7 +659,7 @@ export default function ProductsCatalogPage() {
             className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-accent/40 bg-accent-subtle px-4 py-2.5"
           >
             <div className="text-xs font-bold text-foreground">
-              {selectedIds.length} product(s) selected
+              {selectedIds.length} {t("product(s) selected")}
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
@@ -665,15 +668,15 @@ export default function ProductsCatalogPage() {
                 onChange={(e) => setBulkType(e.target.value as BulkUpdateOperation["type"])}
                 className="rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs font-semibold text-foreground"
               >
-                <option value="sale_price_percent">Sale Price (% Change)</option>
-                <option value="sale_price_fixed">Sale Price (Fixed DKK)</option>
-                <option value="purchase_price_percent">Purchase Price (% Change)</option>
-                <option value="category">Assign Category</option>
-                <option value="tax">Assign Tax</option>
-                <option value="revenue_account">Assign Revenue Account</option>
-                <option value="is_tax_inclusive">Set Tax Inclusive</option>
-                <option value="is_starred">Set POS Starred</option>
-                <option value="is_active">Set Active Status</option>
+                <option value="sale_price_percent">{t("Sale Price (% Change)")}</option>
+                <option value="sale_price_fixed">{t("Sale Price (Fixed DKK)")}</option>
+                <option value="purchase_price_percent">{t("Purchase Price (% Change)")}</option>
+                <option value="category">{t("Assign Category")}</option>
+                <option value="tax">{t("Assign Tax")}</option>
+                <option value="revenue_account">{t("Assign Revenue Account")}</option>
+                <option value="is_tax_inclusive">{t("Set Tax Inclusive")}</option>
+                <option value="is_starred">{t("Set POS Starred")}</option>
+                <option value="is_active">{t("Set Active Status")}</option>
               </select>
 
               {(bulkType === "sale_price_percent" ||
@@ -696,7 +699,7 @@ export default function ProductsCatalogPage() {
                   onChange={(e) => setBulkSelectId(e.target.value)}
                   className="rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs text-foreground"
                 >
-                  <option value="">Select category...</option>
+                  <option value="">{t("Select category...")}</option>
                   {categories.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name}
@@ -711,10 +714,10 @@ export default function ProductsCatalogPage() {
                   onChange={(e) => setBulkSelectId(e.target.value)}
                   className="rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs text-foreground"
                 >
-                  <option value="">Default 25% Moms</option>
-                  {taxes.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name} ({t.rate}%)
+                  <option value="">{t("Default 25% Moms")}</option>
+                  {taxes.map((tax) => (
+                    <option key={tax.id} value={tax.id}>
+                      {tax.name} ({tax.rate}%)
                     </option>
                   ))}
                 </select>
@@ -726,7 +729,7 @@ export default function ProductsCatalogPage() {
                   onChange={(e) => setBulkSelectId(e.target.value)}
                   className="rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs text-foreground"
                 >
-                  <option value="">Unassigned</option>
+                  <option value="">{t("Unassigned")}</option>
                   {revenueAccounts.map((a) => (
                     <option key={a.id} value={a.id}>
                       {a.code} · {a.name}
@@ -743,8 +746,8 @@ export default function ProductsCatalogPage() {
                     onChange={(e) => setBulkBool(e.target.value === "true")}
                     className="rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs text-foreground"
                   >
-                    <option value="true">True / Enabled</option>
-                    <option value="false">False / Disabled</option>
+                    <option value="true">{t("True / Enabled")}</option>
+                    <option value="false">{t("False / Disabled")}</option>
                   </select>
                 )}
 
@@ -753,7 +756,7 @@ export default function ProductsCatalogPage() {
                 disabled={bulkBusy}
                 className="rounded-lg bg-accent px-3 py-1.5 text-xs font-bold text-white hover:bg-accent/90 disabled:opacity-50"
               >
-                {bulkBusy ? "Applying..." : "Apply Bulk"}
+                {bulkBusy ? t("Applying...") : t("Apply Bulk")}
               </button>
               <button
                 type="button"
@@ -761,7 +764,7 @@ export default function ProductsCatalogPage() {
                 onClick={() => void handleExport("xlsx", "selected")}
                 className="rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-card-hover disabled:opacity-50"
               >
-                ↓ Export (.xlsx)
+                {t("↓ Export (.xlsx)")}
               </button>
               <button
                 type="button"
@@ -769,7 +772,7 @@ export default function ProductsCatalogPage() {
                 onClick={() => void handleExport("csv", "selected")}
                 className="rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-card-hover disabled:opacity-50"
               >
-                ↓ Export (.csv)
+                {t("↓ Export (.csv)")}
               </button>
             </div>
           </form>
@@ -792,30 +795,26 @@ export default function ProductsCatalogPage() {
                     className="accent-accent"
                   />
                 </th>
-                <th className="p-3 w-16">Seq</th>
-                <th className="p-3">Barcode</th>
-                <th className="p-3">Product</th>
-                <th className="p-3">Category</th>
-                <th className="p-3">Sale Price</th>
-                <th className="p-3">Purchase</th>
-                <th className="p-3">Tax / Incl.</th>
-                <th className="p-3">Margin</th>
-                <th className="p-3 text-center">POS ★</th>
-                <th className="p-3 text-center">Active</th>
-                <th className="p-3 text-right">Actions</th>
+                <th className="p-3 w-16">{t("Seq")}</th>
+                <th className="p-3">{t("Barcode")}</th>
+                <th className="p-3">{t("Product")}</th>
+                <th className="p-3">{t("Category")}</th>
+                <th className="p-3">{t("Sale Price")}</th>
+                <th className="p-3">{t("Purchase")}</th>
+                <th className="p-3">{t("Tax / Incl.")}</th>
+                <th className="p-3">{t("Margin")}</th>
+                <th className="p-3 text-center">{t("POS ★")}</th>
+                <th className="p-3 text-center">{t("Active")}</th>
+                <th className="p-3 text-right">{t("Actions")}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
               {loading ? (
-                <tr>
-                  <td colSpan={12} className="p-10 text-center text-foreground-muted">
-                    Loading products catalog...
-                  </td>
-                </tr>
+                <TableSkeleton rows={8} cols={12} />
               ) : items.length === 0 ? (
                 <tr>
                   <td colSpan={12} className="p-10 text-center space-y-2">
-                    <div className="text-sm font-bold text-foreground">No products match this view</div>
+                    <div className="text-sm font-bold text-foreground">{t("No products match this view")}</div>
                     <div className="text-xs text-foreground-muted">
                       Click &quot;+ New Product&quot; or import a spreadsheet to populate your POS catalog.
                     </div>
@@ -892,7 +891,7 @@ export default function ProductsCatalogPage() {
 
                       <td className="p-3">
                         <select
-                          aria-label={`Category for ${p.name}`}
+                          aria-label={t("Category for {name}", { name: p.name })}
                           value={p.categoryId}
                           disabled={busy}
                           onChange={(e) => {
@@ -908,7 +907,7 @@ export default function ProductsCatalogPage() {
                           )}
                           {categories.map((c) => (
                             <option key={c.id} value={c.id}>
-                              {c.name}{!c.isActive ? " (Inactive)" : ""}
+                              {c.name}{!c.isActive ? t(" (Inactive)") : ""}
                             </option>
                           ))}
                         </select>
@@ -959,13 +958,13 @@ export default function ProductsCatalogPage() {
                       <td className="p-3">
                         <div className="flex items-center gap-1.5">
                           <select
-                            aria-label={`Tax for ${p.name}`}
+                            aria-label={t("Tax for {name}", { name: p.name })}
                             value={p.taxId || ""}
                             disabled={busy}
                             onChange={(e) => {
                               const nextTaxId = e.target.value || null;
                               if (nextTaxId !== (p.taxId || null)) {
-                                const matched = taxes.find((t) => t.id === nextTaxId);
+                                const matched = taxes.find((tax) => tax.id === nextTaxId);
                                 handleInlinePatch(p, {
                                   taxId: nextTaxId,
                                   ...(matched ? { taxRate: matched.rate } : {}),
@@ -974,10 +973,10 @@ export default function ProductsCatalogPage() {
                             }}
                             className="w-28 rounded-lg border border-border bg-background px-2 py-1 text-xs font-mono text-foreground focus:border-accent focus:outline-none disabled:opacity-50"
                           >
-                            {!p.taxId && <option value="">{p.taxRate}% Custom</option>}
-                            {taxes.map((t) => (
-                              <option key={t.id} value={t.id}>
-                                {t.rate}% {t.code || t.name}
+                            {!p.taxId && <option value="">{p.taxRate}{t("% Custom")}</option>}
+                            {taxes.map((tax) => (
+                              <option key={tax.id} value={tax.id}>
+                                {tax.rate}% {tax.code || tax.name}
                               </option>
                             ))}
                           </select>
@@ -985,10 +984,10 @@ export default function ProductsCatalogPage() {
                             type="button"
                             disabled={busy}
                             onClick={() => handleInlinePatch(p, { isTaxInclusive: !p.isTaxInclusive })}
-                            title="Toggle tax-inclusive pricing"
+                            title={t("Toggle tax-inclusive pricing")}
                             className="rounded-lg border border-border bg-background-subtle px-2 py-1 text-[10px] font-bold text-foreground-muted hover:text-foreground"
                           >
-                            {p.isTaxInclusive ? "Incl" : "Excl"}
+                            {p.isTaxInclusive ? t("Incl") : t("Excl")}
                           </button>
                         </div>
                       </td>
@@ -1009,7 +1008,7 @@ export default function ProductsCatalogPage() {
                           type="button"
                           disabled={busy}
                           onClick={() => handleInlinePatch(p, { isStarred: !p.isStarred })}
-                          title="Toggle POS quick-key star"
+                          title={t("Toggle POS quick-key star")}
                           className={`text-base transition-transform hover:scale-110 ${p.isStarred ? "text-warning" : "text-foreground-subtle"
                             }`}
                         >
@@ -1027,7 +1026,7 @@ export default function ProductsCatalogPage() {
                             : "bg-background-subtle text-foreground-muted border border-border"
                             }`}
                         >
-                          {p.isActive ? "Active" : "Paused"}
+                          {p.isActive ? t("Active") : t("Paused")}
                         </button>
                       </td>
 
@@ -1040,7 +1039,7 @@ export default function ProductsCatalogPage() {
                           }}
                           className="rounded-lg border border-border bg-background px-2.5 py-1 text-xs font-semibold text-foreground hover:bg-card-hover"
                         >
-                          Edit
+                          {t("Edit")}
                         </button>
                       </td>
                     </tr>
@@ -1055,7 +1054,7 @@ export default function ProductsCatalogPage() {
         {data && data.pagination.totalPages > 1 && (
           <div className="flex items-center justify-between border-t border-border px-4 py-3 text-xs">
             <span className="text-foreground-muted">
-              Page {data.pagination.page} of {data.pagination.totalPages} ({data.pagination.total} items)
+              {t("Page")} {data.pagination.page} of {data.pagination.totalPages} ({data.pagination.total} items)
             </span>
             <div className="flex gap-2">
               <button
@@ -1064,7 +1063,7 @@ export default function ProductsCatalogPage() {
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
                 className="rounded-lg border border-border px-3 py-1 font-semibold disabled:opacity-40"
               >
-                Previous
+                {t("Previous")}
               </button>
               <button
                 type="button"
@@ -1072,7 +1071,7 @@ export default function ProductsCatalogPage() {
                 onClick={() => setPage((p) => p + 1)}
                 className="rounded-lg border border-border px-3 py-1 font-semibold disabled:opacity-40"
               >
-                Next
+                {t("Next")}
               </button>
             </div>
           </div>
@@ -1092,8 +1091,8 @@ export default function ProductsCatalogPage() {
         onSaved={(saved, isNew) => {
           setToast({
             type: "success",
-            message: `${isNew ? "Created" : "Updated"} "${saved.name}" (${formatDkk(saved.salePrice)})`,
-            actionLabel: "Undo",
+            message: `${isNew ? t("Created") : t("Updated")} "${saved.name}" (${formatDkk(saved.salePrice)})`,
+            actionLabel: t("Undo"),
             onAction: handleUndo,
           });
           loadProducts();
@@ -1102,8 +1101,8 @@ export default function ProductsCatalogPage() {
         onDeleted={(_id, hard) => {
           setToast({
             type: "info",
-            message: hard ? "Product permanently deleted." : "Product soft-deleted.",
-            actionLabel: hard ? undefined : "Undo",
+            message: hard ? t("Product permanently deleted.") : t("Product soft-deleted."),
+            actionLabel: hard ? undefined : t("Undo"),
             onAction: hard ? undefined : handleUndo,
           });
           loadProducts();
@@ -1123,8 +1122,8 @@ export default function ProductsCatalogPage() {
           const errs = res.summary.errorCount ?? 0;
           setToast({
             type: errs > 0 ? "info" : "success",
-            message: `Imported "${res.fileName}": ${created} created, ${updated} updated, ${skipped} skipped${errs ? `, ${errs} failed` : ""}.`,
-            actionLabel: created + updated > 0 ? "Undo Import" : undefined,
+            message: errs ? t("Imported \"{fileName}\": {created} created, {updated} updated, {skipped} skipped, {errs} failed.", { fileName: res.fileName, created, updated, skipped, errs }) : t("Imported \"{fileName}\": {created} created, {updated} updated, {skipped} skipped.", { fileName: res.fileName, created, updated, skipped }),
+            actionLabel: created + updated > 0 ? t("Undo Import") : undefined,
             onAction: created + updated > 0 ? handleUndo : undefined,
           });
           void Promise.all([loadProducts(), loadMeta()]);
@@ -1135,15 +1134,15 @@ export default function ProductsCatalogPage() {
       <ModalDrawer
         open={syncModalOpen}
         onClose={() => setSyncModalOpen(false)}
-        title="POS Catalog Delta Sync Feed"
-        subtitle="Verify incremental updates returned to terminals (/api/v1/products/sync)"
+        title={t("POS Catalog Delta Sync Feed")}
+        subtitle={t("Verify incremental updates returned to terminals (/api/v1/products/sync)")}
         variant="modal"
         size="lg"
       >
         <div className="space-y-4 text-xs">
           <div className="flex items-center gap-2">
-            <label className="font-semibold text-foreground">Since Version:</label>
-            <input
+            <label htmlFor="products-since-version" className="font-semibold text-foreground">{t("Since Version:")}</label>
+            <input id="products-since-version"
               type="number"
               min={0}
               value={sinceVersion}
@@ -1155,7 +1154,7 @@ export default function ProductsCatalogPage() {
               onClick={runSyncDelta}
               className="rounded-lg bg-accent px-3 py-1.5 font-semibold text-white"
             >
-              Fetch Delta
+              {t("Fetch Delta")}
             </button>
           </div>
 
@@ -1163,7 +1162,7 @@ export default function ProductsCatalogPage() {
             <div className="space-y-2">
               <div className="flex items-center justify-between text-foreground-muted">
                 <span>
-                  Returned <strong className="text-foreground">{deltaResult.items.length}</strong> changed SKU(s)
+                  {t("Returned")} <strong className="text-foreground">{deltaResult.items.length}</strong> {t("changed SKU(s)")}
                 </span>
                 <span className="font-mono">latestVersion = {deltaResult.latestVersion}</span>
               </div>
@@ -1175,7 +1174,7 @@ export default function ProductsCatalogPage() {
                       <span className="ml-2 font-mono text-foreground-muted">#{item.barcode}</span>
                       {item.deletedAt && (
                         <span className="ml-2 rounded bg-error-subtle px-1.5 py-0.5 text-[10px] font-bold text-error">
-                          SOFT DELETED
+                          {t("SOFT DELETED")}
                         </span>
                       )}
                     </div>

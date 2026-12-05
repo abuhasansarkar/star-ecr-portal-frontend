@@ -7,6 +7,8 @@ import ModalDrawer from "@/components/ui/ModalDrawer";
 import ToastBanner, { type ToastMessage } from "@/components/ui/ToastBanner";
 import type { Branch, PosRegister, PosRole, PosStaffAccount, PosStaffSession } from "@/types/api";
 
+import { useT } from "@/i18n";
+import { TableSkeleton } from "@/components/ui/primitives";
 interface RolePerms {
   sale: boolean;
   refund: boolean;
@@ -48,6 +50,7 @@ function isLocked(account: PosStaffAccount): boolean {
 }
 
 export default function StaffPage() {
+  const { t } = useT();
   const [roles, setRoles] = useState<PosRole[]>([]);
   const [staff, setStaff] = useState<PosStaffAccount[]>([]);
   const [branches, setBranches] = useState<Branch[]>([]);
@@ -100,11 +103,11 @@ export default function StaffPage() {
       setRegisters(regRes.data?.registers || []);
       setOpenSessions(sessRes.data || []);
     } catch (err: unknown) {
-      setToast({ type: "error", message: getErrorMessage(err, "Failed to load POS staff & roles.") });
+      setToast({ type: "error", message: getErrorMessage(err, t("Failed to load POS staff & roles.")) });
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     let active = true;
@@ -125,7 +128,7 @@ export default function StaffPage() {
       })
       .catch((err: unknown) => {
         if (active) {
-          setToast({ type: "error", message: getErrorMessage(err, "Failed to load POS staff & roles.") });
+          setToast({ type: "error", message: getErrorMessage(err, t("Failed to load POS staff & roles.")) });
         }
       })
       .finally(() => {
@@ -134,16 +137,16 @@ export default function StaffPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [t]);
 
   const handleSaveStaff = async (e: React.FormEvent) => {
     e.preventDefault();
     if (stUsername.trim().length < 2) {
-      setToast({ type: "error", message: "Username must be at least 2 characters." });
+      setToast({ type: "error", message: t("Username must be at least 2 characters.") });
       return;
     }
     if ((stPassword || !editingStaff) && stPassword.length < 4) {
-      setToast({ type: "error", message: "PIN / password must be at least 4 characters." });
+      setToast({ type: "error", message: t("PIN / password must be at least 4 characters.") });
       return;
     }
     setSavingStaff(true);
@@ -156,7 +159,7 @@ export default function StaffPage() {
           roleId: stRoleId || null,
           active: stActive,
         });
-        setToast({ type: "success", message: `Updated staff account "${stUsername}".` });
+        setToast({ type: "success", message: t("Updated staff account \"{stUsername}\".", { stUsername }) });
       } else {
         await api.staff.create({
           username: stUsername.trim(),
@@ -165,12 +168,12 @@ export default function StaffPage() {
           roleId: stRoleId || null,
           active: stActive,
         });
-        setToast({ type: "success", message: `Created staff account "${stUsername}".` });
+        setToast({ type: "success", message: t("Created staff account \"{stUsername}\".", { stUsername }) });
       }
       setStaffModalOpen(false);
       await loadAll();
     } catch (err: unknown) {
-      setToast({ type: "error", message: getErrorMessage(err, "Failed to save staff account.") });
+      setToast({ type: "error", message: getErrorMessage(err, t("Failed to save staff account.")) });
     } finally {
       setSavingStaff(false);
     }
@@ -188,18 +191,18 @@ export default function StaffPage() {
           name: roleName.trim(),
           permissionsBlob,
         });
-        setToast({ type: "success", message: `Updated role "${roleName}".` });
+        setToast({ type: "success", message: t("Updated role \"{roleName}\".", { roleName }) });
       } else {
         await api.staff.createRole({
           name: roleName.trim(),
           permissionsBlob,
         });
-        setToast({ type: "success", message: `Created role "${roleName}".` });
+        setToast({ type: "success", message: t("Created role \"{roleName}\".", { roleName }) });
       }
       setRoleModalOpen(false);
       await loadAll();
     } catch (err: unknown) {
-      setToast({ type: "error", message: getErrorMessage(err, "Failed to save POS role.") });
+      setToast({ type: "error", message: getErrorMessage(err, t("Failed to save POS role.")) });
     } finally {
       setSavingRole(false);
     }
@@ -217,10 +220,10 @@ export default function StaffPage() {
       setActiveSession(res.data.session);
       setToast({
         type: "success",
-        message: `POS Session started for ${res.data.staff.username} (logged to Electronic Journal).`,
+        message: t("POS Session started for {username} (logged to Electronic Journal).", { username: res.data.staff.username }),
       });
     } catch (err: unknown) {
-      setToast({ type: "error", message: getErrorMessage(err, "POS login failed.") });
+      setToast({ type: "error", message: getErrorMessage(err, t("POS login failed.")) });
     } finally {
       setSessionBusy(false);
     }
@@ -232,9 +235,9 @@ export default function StaffPage() {
     try {
       await api.staff.logoutSession(activeSession.id);
       setActiveSession(null);
-      setToast({ type: "info", message: "POS staff session ended (`STAFF_LOGOUT` recorded)." });
+      setToast({ type: "info", message: t("POS staff session ended (`STAFF_LOGOUT` recorded).") });
     } catch (err: unknown) {
-      setToast({ type: "error", message: getErrorMessage(err, "POS logout failed.") });
+      setToast({ type: "error", message: getErrorMessage(err, t("POS logout failed.")) });
     } finally {
       setSessionBusy(false);
     }
@@ -248,7 +251,7 @@ export default function StaffPage() {
       <div className="rounded-2xl border border-border bg-card shadow-xs overflow-hidden">
         <div className="p-5 border-b border-border flex items-center justify-between gap-3">
           <div>
-            <h2 className="text-base font-bold text-foreground">POS Staff Accounts</h2>
+            <h2 className="text-base font-bold text-foreground">{t("POS Staff Accounts")}</h2>
             <p className="text-xs text-foreground-muted">
               Cashier and manager terminal logins (`scrypt`-hashed PINs, assigned to branches &amp; roles).
             </p>
@@ -266,7 +269,7 @@ export default function StaffPage() {
             }}
             className="rounded-xl bg-accent px-4 py-2 text-xs font-semibold text-white"
           >
-            + Add Staff Account
+            {t("+ Add Staff Account")}
           </button>
         </div>
 
@@ -274,21 +277,17 @@ export default function StaffPage() {
           <table className="w-full text-left border-collapse text-xs">
             <thead>
               <tr className="border-b border-border bg-background-subtle text-[11px] font-bold uppercase tracking-wider text-foreground-muted">
-                <th className="p-3.5">Username</th>
-                <th className="p-3.5">Role</th>
-                <th className="p-3.5">Branch</th>
-                <th className="p-3.5">Status</th>
-                <th className="p-3.5">Created</th>
-                <th className="p-3.5 text-right">Action</th>
+                <th className="p-3.5">{t("Username")}</th>
+                <th className="p-3.5">{t("Role")}</th>
+                <th className="p-3.5">{t("Branch")}</th>
+                <th className="p-3.5">{t("Status")}</th>
+                <th className="p-3.5">{t("Created")}</th>
+                <th className="p-3.5 text-right">{t("Action")}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
               {loading ? (
-                <tr>
-                  <td colSpan={6} className="p-8 text-center text-foreground-muted">
-                    Loading staff directory...
-                  </td>
-                </tr>
+                <TableSkeleton rows={4} cols={6} />
               ) : staff.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="p-8 text-center text-foreground-muted">
@@ -313,22 +312,22 @@ export default function StaffPage() {
                                 : "bg-background-subtle text-foreground-muted border border-border"
                             }`}
                           >
-                            {st.active ? "Active" : "Disabled"}
+                            {st.active ? t("Active") : t("Disabled")}
                           </span>
                           {isLocked(st) && (
                             <span
-                              title="Too many wrong PIN attempts. Reset the PIN to unlock now."
+                              title={t("Too many wrong PIN attempts. Reset the PIN to unlock now.")}
                               className="rounded-full bg-error-subtle px-2.5 py-0.5 text-[10px] font-bold uppercase text-error-foreground"
                             >
-                              Locked until {formatDateTime(st.lockedUntil)}
+                              {t("Locked until")} {formatDateTime(st.lockedUntil)}
                             </span>
                           )}
                           {!role && (
                             <span
-                              title="Without a role this account cannot record sales (deny by default)."
+                              title={t("Without a role this account cannot record sales (deny by default).")}
                               className="rounded-full bg-warning-subtle px-2.5 py-0.5 text-[10px] font-bold uppercase text-warning-foreground"
                             >
-                              No role
+                              {t("No role")}
                             </span>
                           )}
                         </div>
@@ -348,7 +347,7 @@ export default function StaffPage() {
                           }}
                           className="font-semibold text-accent hover:underline"
                         >
-                          Edit
+                          {t("Edit")}
                         </button>
                       </td>
                     </tr>
@@ -367,7 +366,7 @@ export default function StaffPage() {
             <div>
               <h3 className="text-base font-bold text-foreground">POS Roles &amp; Permissions</h3>
               <p className="text-xs text-foreground-muted">
-                Deny by default: staff can only do what their role explicitly allows.
+                {t("Deny by default: staff can only do what their role explicitly allows.")}
               </p>
             </div>
             <button
@@ -380,14 +379,14 @@ export default function StaffPage() {
               }}
               className="rounded-xl border border-border bg-background px-3 py-1.5 text-xs font-semibold hover:bg-card-hover"
             >
-              + New Role
+              {t("+ New Role")}
             </button>
           </div>
 
           <div className="space-y-3">
             {!loading && roles.length === 0 && (
               <div className="rounded-xl border border-dashed border-border p-6 text-center text-xs text-foreground-muted">
-                No roles yet. Create a role before adding staff, or staff will not be able to record sales.
+                {t("No roles yet. Create a role before adding staff, or staff will not be able to record sales.")}
               </div>
             )}
             {roles.map((r) => {
@@ -406,7 +405,7 @@ export default function StaffPage() {
                       }}
                       className="font-semibold text-accent hover:underline"
                     >
-                      Edit Permissions
+                      {t("Edit Permissions")}
                     </button>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
@@ -417,7 +416,7 @@ export default function StaffPage() {
                           p[k] ? "bg-success-subtle text-success-foreground" : "bg-card text-foreground-subtle border border-border line-through"
                         }`}
                       >
-                        {PERMISSION_LABELS[k].label}
+                        {t(PERMISSION_LABELS[k].label)}
                       </span>
                     ))}
                   </div>
@@ -429,7 +428,7 @@ export default function StaffPage() {
 
         <div className="rounded-2xl border border-border bg-card p-5 shadow-xs space-y-4">
           <div>
-            <h3 className="text-base font-bold text-foreground">POS Terminal Session Tester</h3>
+            <h3 className="text-base font-bold text-foreground">{t("POS Terminal Session Tester")}</h3>
             <p className="text-xs text-foreground-muted">
               Authenticate a staff PIN session (`/api/v1/staff/sessions/login` &amp; `/logout`) and write to the Electronic Journal.
             </p>
@@ -437,24 +436,24 @@ export default function StaffPage() {
 
           {activeSession ? (
             <div className="rounded-xl border border-success/40 bg-success-subtle p-4 space-y-3 text-xs">
-              <div className="font-bold text-success-foreground" role="status">Active Staff Session Running</div>
-              <div className="font-mono text-foreground">Session ID: {activeSession.id}</div>
-              <div className="text-foreground-muted">Started: {formatDateTime(activeSession.loginTime)}</div>
+              <div className="font-bold text-success-foreground" role="status">{t("Active Staff Session Running")}</div>
+              <div className="font-mono text-foreground">{t("Session ID:")} {activeSession.id}</div>
+              <div className="text-foreground-muted">{t("Started:")} {formatDateTime(activeSession.loginTime)}</div>
               <button
                 type="button"
                 disabled={sessionBusy}
                 onClick={handleStaffLogout}
                 className="rounded-xl bg-error px-4 py-2 font-semibold text-white disabled:opacity-50"
               >
-                {sessionBusy ? "Ending..." : "End Staff Session (STAFF_LOGOUT)"}
+                {sessionBusy ? t("Ending...") : t("End Staff Session (STAFF_LOGOUT)")}
               </button>
             </div>
           ) : (
             <form onSubmit={handleStaffLogin} className="space-y-3 text-xs">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-semibold text-foreground mb-1">Username</label>
-                  <input
+                  <label htmlFor="staff-username" className="block font-semibold text-foreground mb-1">{t("Username")}</label>
+                  <input id="staff-username"
                     type="text"
                     required
                     value={loginUsername}
@@ -463,8 +462,8 @@ export default function StaffPage() {
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-foreground mb-1">PIN / Password</label>
-                  <input
+                  <label htmlFor="staff-pin-password" className="block font-semibold text-foreground mb-1">{t("PIN / Password")}</label>
+                  <input id="staff-pin-password"
                     type="password"
                     required
                     value={loginPassword}
@@ -474,13 +473,13 @@ export default function StaffPage() {
                 </div>
               </div>
               <div>
-                <label className="block font-semibold text-foreground mb-1">POS Terminal (Optional)</label>
-                <select
+                <label htmlFor="staff-pos-terminal-optional" className="block font-semibold text-foreground mb-1">{t("POS Terminal (Optional)")}</label>
+                <select id="staff-pos-terminal-optional"
                   value={loginDeviceId}
                   onChange={(e) => setLoginDeviceId(e.target.value)}
                   className="w-full rounded-xl border border-border bg-background px-3 py-2"
                 >
-                  <option value="">Any Register</option>
+                  <option value="">{t("Any Register")}</option>
                   {registers.map((r) => (
                     <option key={r.id} value={r.id}>
                       {r.terminalId} — {r.name}
@@ -493,7 +492,7 @@ export default function StaffPage() {
                 disabled={sessionBusy}
                 className="rounded-xl bg-accent px-4 py-2 font-semibold text-white disabled:opacity-50"
               >
-                {sessionBusy ? "Authenticating..." : "Start POS Session (STAFF_LOGIN)"}
+                {sessionBusy ? t("Authenticating...") : t("Start POS Session (STAFF_LOGIN)")}
               </button>
             </form>
           )}
@@ -501,7 +500,7 @@ export default function StaffPage() {
           {openSessions.length > 0 && (
             <div className="pt-3 border-t border-border space-y-2">
               <div className="text-xs font-bold uppercase tracking-wider text-foreground-muted">
-                Active Terminal Sessions ({openSessions.length})
+                {t("Active Terminal Sessions (")}{openSessions.length})
               </div>
               <div className="divide-y divide-border rounded-xl border border-border bg-background-subtle">
                 {openSessions.map((sess) => (
@@ -511,7 +510,7 @@ export default function StaffPage() {
                         {sess.username || sess.staffUserId}
                       </div>
                       <div className="text-[11px] text-foreground-muted">
-                        Started {formatDateTime(sess.loginTime)}
+                        {t("Started")} {formatDateTime(sess.loginTime)}
                       </div>
                     </div>
                     <button
@@ -522,17 +521,17 @@ export default function StaffPage() {
                         try {
                           await api.staff.logoutSession(sess.id);
                           if (activeSession?.id === sess.id) setActiveSession(null);
-                          setToast({ type: "success", message: "Staff session ended." });
+                          setToast({ type: "success", message: t("Staff session ended.") });
                           await loadAll();
                         } catch (err: unknown) {
-                          setToast({ type: "error", message: getErrorMessage(err, "Failed to end session.") });
+                          setToast({ type: "error", message: getErrorMessage(err, t("Failed to end session.")) });
                         } finally {
                           setSessionBusy(false);
                         }
                       }}
                       className="rounded-lg border border-error/30 bg-error-subtle px-2.5 py-1 text-[11px] font-semibold text-error hover:bg-error/20 shrink-0"
                     >
-                      End Session
+                      {t("End Session")}
                     </button>
                   </div>
                 ))}
@@ -546,7 +545,7 @@ export default function StaffPage() {
       <ModalDrawer
         open={staffModalOpen}
         onClose={() => setStaffModalOpen(false)}
-        title={editingStaff ? `Edit Staff — ${editingStaff.username}` : "New POS Staff Account"}
+        title={editingStaff ? t("Edit Staff — {username}", { username: editingStaff.username }) : t("New POS Staff Account")}
         variant="modal"
         size="md"
         footer={
@@ -556,7 +555,7 @@ export default function StaffPage() {
               onClick={() => setStaffModalOpen(false)}
               className="rounded-xl border border-border bg-card px-4 py-2 text-xs font-semibold"
             >
-              Cancel
+              {t("Cancel")}
             </button>
             <button
               type="submit"
@@ -564,15 +563,15 @@ export default function StaffPage() {
               disabled={savingStaff}
               className="rounded-xl bg-accent px-4 py-2 text-xs font-semibold text-white disabled:opacity-50"
             >
-              {savingStaff ? "Saving..." : "Save Staff"}
+              {savingStaff ? t("Saving...") : t("Save Staff")}
             </button>
           </div>
         }
       >
         <form id="staff-form" onSubmit={handleSaveStaff} className="space-y-3 text-xs">
           <div>
-            <label className="block font-semibold text-foreground mb-1">Username *</label>
-            <input
+            <label htmlFor="staff-username-2" className="block font-semibold text-foreground mb-1">{t("Username *")}</label>
+            <input id="staff-username-2"
               type="text"
               required
               value={stUsername}
@@ -585,10 +584,10 @@ export default function StaffPage() {
             />
           </div>
           <div>
-            <label className="block font-semibold text-foreground mb-1">
-              {editingStaff ? "New PIN / Password (leave blank to keep)" : "PIN / Password (min 4 chars) *"}
+            <label htmlFor="staff-new-pin" className="block font-semibold text-foreground mb-1">
+              {editingStaff ? t("New PIN / Password (leave blank to keep)") : t("PIN / Password (min 4 chars) *")}
             </label>
-            <input
+            <input id="staff-new-pin"
               type="password"
               autoComplete="new-password"
               minLength={4}
@@ -601,19 +600,19 @@ export default function StaffPage() {
             />
             {editingStaff && isLocked(editingStaff) && (
               <p className="mt-1 text-[11px] text-error">
-                This account is locked after repeated wrong PINs. Setting a new PIN unlocks it immediately.
+                {t("This account is locked after repeated wrong PINs. Setting a new PIN unlocks it immediately.")}
               </p>
             )}
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block font-semibold text-foreground mb-1">Role</label>
-              <select
+              <label htmlFor="staff-role" className="block font-semibold text-foreground mb-1">{t("Role")}</label>
+              <select id="staff-role"
                 value={stRoleId}
                 onChange={(e) => setStRoleId(e.target.value)}
                 className="w-full rounded-xl border border-border bg-background px-3 py-2"
               >
-                <option value="">None (cannot sell)</option>
+                <option value="">{t("None (cannot sell)")}</option>
                 {roles.map((r) => (
                   <option key={r.id} value={r.id}>
                     {r.name}
@@ -622,13 +621,13 @@ export default function StaffPage() {
               </select>
             </div>
             <div>
-              <label className="block font-semibold text-foreground mb-1">Branch</label>
-              <select
+              <label htmlFor="staff-branch" className="block font-semibold text-foreground mb-1">{t("Branch")}</label>
+              <select id="staff-branch"
                 value={stBranchId}
                 onChange={(e) => setStBranchId(e.target.value)}
                 className="w-full rounded-xl border border-border bg-background px-3 py-2"
               >
-                <option value="">All Branches</option>
+                <option value="">{t("All Branches")}</option>
                 {branches.map((b) => (
                   <option key={b.id} value={b.id}>
                     {b.name}
@@ -644,7 +643,7 @@ export default function StaffPage() {
               onChange={(e) => setStActive(e.target.checked)}
               className="accent-accent"
             />
-            Staff account active
+            {t("Staff account active")}
           </label>
         </form>
       </ModalDrawer>
@@ -653,7 +652,7 @@ export default function StaffPage() {
       <ModalDrawer
         open={roleModalOpen}
         onClose={() => setRoleModalOpen(false)}
-        title={editingRole ? `Edit Role — ${editingRole.name}` : "New POS Role"}
+        title={editingRole ? t("Edit Role — {name}", { name: editingRole.name }) : t("New POS Role")}
         variant="modal"
         size="md"
         footer={
@@ -663,7 +662,7 @@ export default function StaffPage() {
               onClick={() => setRoleModalOpen(false)}
               className="rounded-xl border border-border bg-card px-4 py-2 text-xs font-semibold"
             >
-              Cancel
+              {t("Cancel")}
             </button>
             <button
               type="submit"
@@ -671,15 +670,15 @@ export default function StaffPage() {
               disabled={savingRole}
               className="rounded-xl bg-accent px-4 py-2 text-xs font-semibold text-white disabled:opacity-50"
             >
-              {savingRole ? "Saving..." : "Save Role"}
+              {savingRole ? t("Saving...") : t("Save Role")}
             </button>
           </div>
         }
       >
         <form id="role-form" onSubmit={handleSaveRole} className="space-y-4 text-xs">
           <div>
-            <label className="block font-semibold text-foreground mb-1">Role Name *</label>
-            <input
+            <label htmlFor="staff-role-name" className="block font-semibold text-foreground mb-1">{t("Role Name *")}</label>
+            <input id="staff-role-name"
               type="text"
               required
               value={roleName}
@@ -690,8 +689,8 @@ export default function StaffPage() {
             />
           </div>
           <fieldset className="space-y-2">
-            <legend className="font-semibold text-foreground mb-1">Permissions</legend>
-            <p className="text-[11px] text-foreground-muted">Anything left unchecked is denied on the POS.</p>
+            <legend className="font-semibold text-foreground mb-1">{t("Permissions")}</legend>
+            <p className="text-[11px] text-foreground-muted">{t("Anything left unchecked is denied on the POS.")}</p>
             <div className="grid gap-2.5 sm:grid-cols-2">
               {PERMISSION_KEYS.map((key) => (
                 <label
@@ -705,8 +704,8 @@ export default function StaffPage() {
                     className="mt-0.5 accent-accent"
                   />
                   <span>
-                    <span className="block font-semibold text-foreground">{PERMISSION_LABELS[key].label}</span>
-                    <span className="block text-[11px] text-foreground-muted">{PERMISSION_LABELS[key].hint}</span>
+                    <span className="block font-semibold text-foreground">{t(PERMISSION_LABELS[key].label)}</span>
+                    <span className="block text-[11px] text-foreground-muted">{t(PERMISSION_LABELS[key].hint)}</span>
                   </span>
                 </label>
               ))}
