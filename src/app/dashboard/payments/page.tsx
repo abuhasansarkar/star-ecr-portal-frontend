@@ -3,6 +3,8 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { api, createClientTransactionId } from "@/lib/api";
 import { downloadCsv, formatDateTime, formatDkk, getErrorMessage, parseMoneyInput, roundToCash } from "@/utils/format";
+import { printHtml } from "@/utils/print";
+import { useAuth } from "@/hooks";
 import ModalDrawer from "@/components/ui/ModalDrawer";
 import ToastBanner, { type ToastMessage } from "@/components/ui/ToastBanner";
 import type {
@@ -17,6 +19,9 @@ import type {
 } from "@/types/api";
 
 export default function PaymentsPage() {
+  const { user } = useAuth();
+  // Live sales are blocked by the API until company (CVR) ownership is verified; training stays open.
+  const cvrVerified = Boolean(user?.cvrVerifiedAt);
   const [txResponse, setTxResponse] = useState<TransactionListResponse | null>(null);
   const [methods, setMethods] = useState<PaymentMethod[]>([]);
   const [branches, setBranches] = useState<Branch[]>([]);
@@ -37,6 +42,9 @@ export default function PaymentsPage() {
   const [detailTx, setDetailTx] = useState<PosTransaction | null>(null);
   const [refundReason, setRefundReason] = useState("Customer return");
   const [refundBusy, setRefundBusy] = useState(false);
+  const [receiptEmail, setReceiptEmail] = useState("");
+  const [receiptPrinting, setReceiptPrinting] = useState(false);
+  const [receiptEmailing, setReceiptEmailing] = useState(false);
 
   // New POS Sale Simulator
   const [saleModalOpen, setSaleModalOpen] = useState(false);
@@ -176,6 +184,42 @@ export default function PaymentsPage() {
     }
   };
 
+  const handlePrintReceipt = async () => {
+    if (!detailTx) return;
+    setReceiptPrinting(true);
+    try {
+      await printHtml(await api.transactions.receiptHtml(detailTx.id), `Receipt ${detailTx.receiptNumber}`);
+    } catch (err: unknown) {
+      setToast({ type: "error", message: getErrorMessage(err, "Could not print the receipt.") });
+    } finally {
+      setReceiptPrinting(false);
+    }
+  };
+
+  const handleEmailReceipt = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!detailTx) return;
+    const email = receiptEmail.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setToast({ type: "error", message: "Enter a valid email address for the customer." });
+      return;
+    }
+    setReceiptEmailing(true);
+    try {
+      const res = await api.transactions.emailReceipt(detailTx.id, email);
+      setToast(
+        res.data.delivered
+          ? { type: "success", message: `Receipt #${detailTx.receiptNumber} emailed to ${email}.` }
+          : { type: "info", message: "Email is not configured on the server, so the receipt was not sent." }
+      );
+      if (res.data.delivered) setReceiptEmail("");
+    } catch (err: unknown) {
+      setToast({ type: "error", message: getErrorMessage(err, "Could not email the receipt.") });
+    } finally {
+      setReceiptEmailing(false);
+    }
+  };
+
   const handleRefund = async () => {
     if (!detailTx) return;
     setRefundBusy(true);
@@ -239,7 +283,7 @@ export default function PaymentsPage() {
         staffUserId: saleStaffId || null,
         deviceId: saleDeviceId || null,
         customerReference: saleCustomerRef.trim() || null,
-        isTraining: saleTraining,
+        isTraining: saleTraining || !cvrVerified,
         lines: saleLines.map((l) => ({ productId: l.productId, quantity: l.quantity })),
         payments: [{ paymentMethodCode: salePaymentCode, amount: tender }],
       });
@@ -651,6 +695,46 @@ export default function PaymentsPage() {
               ) : null}
             </div>
 
+            <div className="rounded-xl border border-border bg-background p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="font-bold text-foreground">Customer receipt copy</div>
+                  <div className="text-[11px] text-foreground-muted">Printed and emailed copies are marked KOPI and logged in the electronic journal.</div>
+                </div>
+                <button
+                  type="button"
+                  onClick={handlePrintReceipt}
+                  disabled={receiptPrinting}
+                  className="rounded-xl border border-border px-3 py-2 font-semibold text-accent hover:bg-card-hover disabled:opacity-50"
+                >
+                  {receiptPrinting ? "Preparing..." : "Print receipt"}
+                </button>
+              </div>
+              {detailTx.isTraining ? (
+                <p className="text-[11px] text-foreground-muted">Training receipts cannot be emailed to customers.</p>
+              ) : (
+                <form onSubmit={handleEmailReceipt} className="flex flex-wrap gap-2">
+                  <label htmlFor="receipt-email" className="sr-only">Customer email</label>
+                  <input
+                    id="receipt-email"
+                    type="email"
+                    autoComplete="off"
+                    value={receiptEmail}
+                    onChange={(e) => setReceiptEmail(e.target.value)}
+                    placeholder="customer@example.dk"
+                    className="min-w-0 flex-1 rounded-xl border border-border bg-card px-3 py-2 text-xs text-foreground"
+                  />
+                  <button
+                    type="submit"
+                    disabled={receiptEmailing || !receiptEmail.trim()}
+                    className="rounded-xl bg-accent px-4 py-2 font-semibold text-white hover:bg-accent/90 disabled:opacity-50"
+                  >
+                    {receiptEmailing ? "Sending..." : "Email receipt"}
+                  </button>
+                </form>
+              )}
+            </div>
+
             {detailTx.originalTransactionId && (
               <div className="rounded-xl border border-border bg-background-subtle px-4 py-2.5 text-foreground-muted">
                 Refund receipt.{" "}
@@ -929,12 +1013,18 @@ export default function PaymentsPage() {
           <label className="flex items-center gap-2 font-semibold text-foreground cursor-pointer">
             <input
               type="checkbox"
-              checked={saleTraining}
+              checked={saleTraining || !cvrVerified}
+              disabled={!cvrVerified}
               onChange={(e) => setSaleTraining(e.target.checked)}
               className="accent-accent"
             />
             Record as Training Mode receipt (`TRAINING_SALE`, excluded from SAF-T totals)
           </label>
+          {!cvrVerified && (
+            <p role="note" className="rounded-xl border border-warning/40 bg-warning-subtle p-3 text-warning-foreground">
+              Live sales unlock once you verify that you own this company (CVR). Until then every sale is recorded in training mode.
+            </p>
+          )}
         </form>
       </ModalDrawer>
 

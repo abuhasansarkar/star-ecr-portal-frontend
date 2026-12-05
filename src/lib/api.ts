@@ -40,6 +40,13 @@ import {
   ConfigAuditLog,
   OutboundSyncItem,
   JournalVerifyResult,
+  CashRegisterReport,
+  ZReportListResponse,
+  ZReportVerifyResult,
+  ReceiptEmailResult,
+  CvrCodeSendResult,
+  CvrCodeVerifyResult,
+  UnverifiedMerchant,
 } from "../types/api";
 import { buildQueryString } from "../utils/format";
 
@@ -799,6 +806,57 @@ export const api = {
       request<ApiResponse<PosTransaction>>(`/api/v1/transactions/${id}/refund`, {
         method: "POST",
         body: JSON.stringify(data),
+      }),
+    /** Printable receipt copy (HTML, marked KOPI). Every copy is recorded in the electronic journal. */
+    receiptHtml: (id: string) =>
+      request<string>(`/api/v1/transactions/${id}/receipt`, { headers: { Accept: "text/html" } }),
+    emailReceipt: (id: string, email: string) =>
+      request<ApiResponse<ReceiptEmailResult>>(`/api/v1/transactions/${id}/receipt/email`, {
+        method: "POST",
+        body: JSON.stringify({ email }),
+      }),
+  },
+
+  // 15b. X/Z cash register reports (daily closing)
+  reports: {
+    /** Live, non-closing X-report. deviceId: a register id, or "web" for sales without a register. */
+    x: (deviceId: string = "web") =>
+      request<ApiResponse<CashRegisterReport>>(`/api/v1/reports/x${buildQueryString({ deviceId })}`),
+    xHtml: (deviceId: string = "web") =>
+      request<string>(`/api/v1/reports/x${buildQueryString({ deviceId, format: "html" })}`, {
+        headers: { Accept: "text/html" },
+      }),
+    /** Closes the period for the scope (append-only, gap-free numbering). */
+    createZ: (deviceId: string | null) =>
+      request<ApiResponse<CashRegisterReport>>("/api/v1/reports/z", {
+        method: "POST",
+        body: JSON.stringify({ deviceId }),
+      }),
+    listZ: (params: { deviceId?: string; page?: number; limit?: number } = {}) =>
+      request<ApiResponse<ZReportListResponse>>(
+        `/api/v1/reports/z${buildQueryString(params as Record<string, string | number | undefined>)}`
+      ),
+    getZ: (id: string) => request<ApiResponse<CashRegisterReport>>(`/api/v1/reports/z/${id}`),
+    zHtml: (id: string) =>
+      request<string>(`/api/v1/reports/z/${id}?format=html`, { headers: { Accept: "text/html" } }),
+    verify: () => request<ApiResponse<ZReportVerifyResult>>("/api/v1/reports/z/verify"),
+  },
+
+  // 15c. CVR ownership verification
+  cvrOwnership: {
+    /** Emails a one-time code to the address registered for the company in the CVR register. */
+    sendCode: () =>
+      request<ApiResponse<CvrCodeSendResult>>("/api/v1/auth/cvr-verification/send", { method: "POST" }),
+    verifyCode: (code: string) =>
+      request<ApiResponse<CvrCodeVerifyResult>>("/api/v1/auth/cvr-verification/verify", {
+        method: "POST",
+        body: JSON.stringify({ code }),
+      }),
+    adminListUnverified: () =>
+      request<ApiResponse<UnverifiedMerchant[]>>("/api/v1/auth/admin/unverified-merchants"),
+    adminVerify: (merchantId: string) =>
+      request<ApiResponse<CvrCodeVerifyResult>>(`/api/v1/auth/admin/merchants/${merchantId}/verify-cvr`, {
+        method: "POST",
       }),
   },
 

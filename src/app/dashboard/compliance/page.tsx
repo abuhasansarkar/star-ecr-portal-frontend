@@ -373,6 +373,9 @@ export default function CompliancePage() {
               <option value="STAFF_LOGOUT">STAFF_LOGOUT</option>
               <option value="TRAINING_REFUND">TRAINING_REFUND</option>
               <option value="SAFT_EXPORT">SAFT_EXPORT</option>
+              <option value="Z_REPORT">Z_REPORT</option>
+              <option value="RECEIPT_COPY">RECEIPT_COPY</option>
+              <option value="RECEIPT_EMAIL">RECEIPT_EMAIL</option>
             </select>
             </div>
           </div>

@@ -98,6 +98,9 @@ export interface User {
   countryCode?: string | null;
   role?: string | null;
   isCryptoOnly?: boolean;
+  /** Set once the merchant proved they own the CVR (or were grandfathered/whitelisted). */
+  cvrVerifiedAt?: string | null;
+  cvrVerificationMethod?: "virk_email" | "admin" | "whitelist" | "legacy" | "seed" | "test" | string | null;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -562,5 +565,99 @@ export interface OutboundSyncItem {
   payload: string;
   status: "pending" | "sent" | "failed";
   sentAt?: string | null;
+  createdAt: string;
+}
+
+// ---------------------------------------------------------------------------
+// Phase 2: X/Z reports, receipts and CVR ownership verification
+// ---------------------------------------------------------------------------
+
+/** Scope of a report: a register (device id) or "web" for sales recorded without a register. */
+export type ReportScope = string;
+
+export interface ReportVatLine {
+  rate: number;
+  net: number;
+  vat: number;
+  gross: number;
+}
+
+export interface ReportPaymentLine {
+  code: string;
+  description: string | null;
+  isDigital: boolean;
+  amount: number;
+  count: number;
+}
+
+export interface CashRegisterReport {
+  id: string | null;
+  type: "X" | "Z";
+  scopeKey: string;
+  scopeLabel: string | null;
+  deviceId: string | null;
+  branchId: string | null;
+  zNumber: number | null;
+  periodStart: string | null;
+  periodEnd: string;
+  fromReceiptNumber: number | null;
+  toReceiptNumber: number | null;
+  transactionCount: number;
+  saleCount: number;
+  refundCount: number;
+  grossSales: number;
+  refunds: number;
+  netAmount: number;
+  vatAmount: number;
+  grossAmount: number;
+  rounding: number;
+  amountDue: number;
+  trainingCount: number;
+  trainingGross: number;
+  vatBreakdown: ReportVatLine[];
+  paymentBreakdown: ReportPaymentLine[];
+  grandTotalSales: number;
+  grandTotalRefunds: number;
+  grandTotal: number;
+  hash: string | null;
+  prevHash: string | null;
+  createdAt: string | null;
+}
+
+export interface ZReportListResponse {
+  items: CashRegisterReport[];
+  pagination: { page: number; limit: number; total: number; totalPages: number };
+}
+
+export interface ZReportVerifyResult {
+  valid: boolean;
+  checkedReports: number;
+  brokenAt?: { id: string; zNumber: number; scopeKey: string; reason: string };
+}
+
+export interface ReceiptEmailResult {
+  delivered: boolean;
+  receiptNumber?: number;
+}
+
+export interface CvrCodeSendResult {
+  sentTo: string;
+  delivered: boolean;
+  expiresInMinutes: number;
+  /** Only present in local development when no mail server is configured. */
+  devCode?: string;
+}
+
+export interface CvrCodeVerifyResult {
+  verified: boolean;
+  alreadyVerified?: boolean;
+}
+
+export interface UnverifiedMerchant {
+  id: string;
+  email: string;
+  name: string | null;
+  companyName: string | null;
+  cvr: string;
   createdAt: string;
 }
