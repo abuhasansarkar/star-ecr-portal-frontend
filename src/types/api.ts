@@ -97,6 +97,7 @@ export interface User {
   mobileNo?: string | null;
   countryCode?: string | null;
   role?: string | null;
+  isCryptoOnly?: boolean;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -391,6 +392,8 @@ export interface PosStaffAccount {
   roleId?: string | null;
   username: string;
   active: boolean;
+  /** Set after repeated failed PIN logins; the account is locked until this time. */
+  lockedUntil?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -403,7 +406,6 @@ export interface PosStaffSession {
   loginTime: string;
   logoutTime?: string | null;
   username?: string | null;
-  fullName?: string | null;
 }
 
 export interface PaymentMethod {
@@ -465,6 +467,13 @@ export interface PosTransaction {
   netAmount: number;
   totalVatAmount: number;
   grossAmount: number;
+  /** Danish cash rounding (to nearest 0.50 DKK) applied to all-cash sales. */
+  rounding: number;
+  /** grossAmount + rounding: what the customer actually paid. */
+  amountDue: number;
+  clientTransactionId?: string | null;
+  /** True when the server returned an already-recorded sale for a repeated idempotency key. */
+  idempotentReplay?: boolean;
   status: "completed" | "refunded" | "voided";
   originalTransactionId?: string | null;
   customerReference?: string | null;
@@ -495,7 +504,19 @@ export interface ElectronicJournalEvent {
   eventDatetime: string;
   eventType: string;
   transactionId?: string | null;
-  data: string;
+  data: string | null;
+  /** Hash chain fields; null for legacy events written before chaining. */
+  chainSeq?: number | null;
+  prevHash?: string | null;
+  hash?: string | null;
+}
+
+export interface JournalVerifyResult {
+  valid: boolean;
+  checkedEvents: number;
+  legacyUnchainedEvents: number;
+  headHash?: string | null;
+  brokenAt?: { id: number; chainSeq: number | null; reason: string };
 }
 
 export interface SaftExportRecord {
@@ -529,7 +550,7 @@ export interface ConfigAuditLog {
   action: string;
   oldValues?: string | null;
   newValues?: string | null;
-  createdAt: string;
+  changeDatetime: string;
 }
 
 export interface OutboundSyncItem {
@@ -540,9 +561,6 @@ export interface OutboundSyncItem {
   operation: string;
   payload: string;
   status: "pending" | "sent" | "failed";
-  retryCount: number;
   sentAt?: string | null;
   createdAt: string;
 }
-
-

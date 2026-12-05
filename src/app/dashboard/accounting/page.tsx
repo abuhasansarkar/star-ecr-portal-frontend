@@ -350,6 +350,12 @@ export default function AccountingPage() {
               />
             </div>
           </div>
+          {editingTax && Number(taxRate) !== editingTax.rate && (
+            <div role="alert" className="rounded-xl border border-warning/40 bg-warning-subtle px-3 py-2 text-[11px] text-warning-foreground">
+              Changing the rate from {editingTax.rate}% to {taxRate || "?"}% updates every product linked to this tax
+              and pushes the new prices to all registers. Past receipts are not changed.
+            </div>
+          )}
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block font-semibold text-foreground mb-1">Valid From (YYYY-MM-DD)</label>
@@ -478,7 +484,7 @@ export default function AccountingPage() {
           }
         }}
         title="Delete Tax Rate"
-        description={`Delete tax "${deleteTaxTarget?.name}"?`}
+        description={`Delete tax "${deleteTaxTarget?.name}"? A tax rate still linked to products cannot be deleted; move those products to another rate first.`}
         confirmLabel="Delete Tax"
         destructive
       />
@@ -499,7 +505,7 @@ export default function AccountingPage() {
           }
         }}
         title="Delete Revenue Account"
-        description={`Delete revenue account "${deleteAcctTarget?.code} · ${deleteAcctTarget?.name}"?`}
+        description={`Delete revenue account "${deleteAcctTarget?.code} · ${deleteAcctTarget?.name}"? Accounts still linked to products cannot be deleted.`}
         confirmLabel="Delete Account"
         destructive
       />

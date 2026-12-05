@@ -23,7 +23,8 @@ export default function DashboardLayout({
     }
   }, [user, isLoading, router]);
 
-  if (isLoading || !user) {
+  // Also hold back pages until CVR onboarding is done: every merchant API call would 403 before then.
+  if (isLoading || !user || !user.cvr) {
     return (
       <PortalShell>
         <div className="flex flex-1 items-center justify-center min-h-[50vh]">

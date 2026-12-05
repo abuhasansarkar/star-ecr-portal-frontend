@@ -39,11 +39,39 @@ import {
   SaftExportRecord,
   ConfigAuditLog,
   OutboundSyncItem,
+  JournalVerifyResult,
 } from "../types/api";
 import { buildQueryString } from "../utils/format";
 
-const CONFIGURED_API_URL =
-  process.env.NEXT_PUBLIC_API_URL?.replace(/\/+$/, "") || "http://localhost:5000";
+const ENV_API_URL = process.env.NEXT_PUBLIC_API_URL?.trim().replace(/\/+$/, "");
+
+if (!ENV_API_URL && process.env.NODE_ENV === "production" && typeof window !== "undefined") {
+  // A production build without an API URL would silently talk to the visitor's own localhost.
+  console.error("[StarPay] NEXT_PUBLIC_API_URL is not set; API calls will fail. Set it at build time.");
+}
+
+const CONFIGURED_API_URL = ENV_API_URL || "http://localhost:5000";
+
+/** Default per-request timeout. Uploads/exports pass a longer one. */
+const DEFAULT_TIMEOUT_MS = 30_000;
+
+/** Fired on window whenever an authenticated API call returns 401, so the app can drop a dead session. */
+export const SESSION_EXPIRED_EVENT = "starpay:session-expired";
+
+/** Endpoints where a 401 is an expected answer (wrong password, no session yet) rather than an expired session. */
+const AUTH_PROBE_PATTERNS = [/^\/api\/auth\//, /^\/api\/v1\/auth\/(me|otp|password|signup-merchant)/];
+
+function isAuthProbe(endpoint: string): boolean {
+  return AUTH_PROBE_PATTERNS.some((re) => re.test(endpoint));
+}
+
+/** Random idempotency key for POS sales so a retried submit never records the sale twice. */
+export function createClientTransactionId(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `tx-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+}
 
 export function getApiBaseUrl(): string {
   if (typeof window === "undefined") {
@@ -80,8 +108,10 @@ export class ApiError extends Error {
 
 async function request<T>(
   endpoint: string,
-  options: RequestInit = {}
+  options: RequestInit & { timeoutMs?: number } = {}
 ): Promise<T> {
+  const { timeoutMs = DEFAULT_TIMEOUT_MS, ...fetchOptions } = options;
+  options = fetchOptions;
   const baseUrl = getApiBaseUrl();
   const url = endpoint.startsWith("http") ? endpoint : `${baseUrl}${endpoint}`;
   const method = (options.method || "GET").toUpperCase();
@@ -95,22 +125,37 @@ async function request<T>(
     headers["Content-Type"] = "application/json";
   }
 
-  const executeFetch = () =>
-    fetch(url, {
-      ...options,
-      headers,
-      credentials: "include", // Required for Better Auth session cookies
-    });
+  const executeFetch = async () => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      return await fetch(url, {
+        ...options,
+        headers,
+        signal: options.signal ?? controller.signal,
+        credentials: "include", // Required for Better Auth session cookies
+      });
+    } catch (err) {
+      if (controller.signal.aborted && !options.signal?.aborted) {
+        throw new ApiError(0, "The server took too long to respond. Please try again.");
+      }
+      throw err;
+    } finally {
+      clearTimeout(timer);
+    }
+  };
 
   let response: Response;
   try {
     response = await executeFetch();
   } catch (err: unknown) {
+    if (err instanceof ApiError) throw err;
     if (method === "GET") {
       await new Promise((r) => setTimeout(r, 250));
       try {
         response = await executeFetch();
-      } catch {
+      } catch (retryErr) {
+        if (retryErr instanceof ApiError) throw retryErr;
         throw new ApiError(
           0,
           `Unable to reach the StarPay API server at ${baseUrl}. Please verify the backend is running.`
@@ -147,6 +192,9 @@ async function request<T>(
       (typeof parsed?.error === "object" && parsed.error !== null ? parsed.error.message : null) ||
       (typeof parsed?.error === "string" ? parsed.error : null) ||
       (typeof data === "string" && data ? data : `Request failed with status ${response.status}`);
+    if (response.status === 401 && typeof window !== "undefined" && !isAuthProbe(endpoint)) {
+      window.dispatchEvent(new CustomEvent(SESSION_EXPIRED_EVENT));
+    }
     throw new ApiError(response.status, errorMessage, parsed?.errors);
   }
 
@@ -391,6 +439,7 @@ export const api = {
       return request<ApiResponse<ProductImportResponse>>("/api/v1/products/import", {
         method: "POST",
         body: formData,
+        timeoutMs: 120_000,
       });
     },
     downloadImportTemplate: (format: "csv" | "xlsx" = "xlsx") =>
@@ -446,7 +495,7 @@ export const api = {
         body: JSON.stringify(data),
       }),
     remove: (id: string) =>
-      request<ApiResponse<{ deleted: boolean; id: string }>>(`/api/v1/categories/${id}`, {
+      request<ApiResponse<{ deleted: boolean; archived?: boolean; id: string }>>(`/api/v1/categories/${id}`, {
         method: "DELETE",
       }),
     listProducts: (categoryId: string, includeInactive = false) =>
@@ -712,6 +761,8 @@ export const api = {
       staffSessionId?: string | null;
       customerReference?: string | null;
       isTraining?: boolean;
+      /** Idempotency key (8-64 chars). Re-sending the same key returns the original sale. */
+      clientTransactionId?: string;
       lines: {
         productId?: string | null;
         productCode?: string;
@@ -778,7 +829,14 @@ export const api = {
         method: "POST",
         body: JSON.stringify(data),
       }),
-    auditLogs: () => request<ApiResponse<ConfigAuditLog[]>>("/api/v1/compliance/audit-logs"),
+    downloadSaftExport: (id: string) =>
+      downloadFileFromApi(`/api/v1/compliance/saft-exports/${id}/download`, `saft-export-${id}.xml`),
+    verifyJournal: () =>
+      request<ApiResponse<JournalVerifyResult>>("/api/v1/compliance/journal/verify", { timeoutMs: 120_000 }),
+    auditLogs: (params: { page?: number; limit?: number } = {}) =>
+      request<ApiResponse<ConfigAuditLog[]>>(
+        `/api/v1/compliance/audit-logs${buildQueryString(params as Record<string, string | number | boolean | undefined | null>)}`
+      ),
     outboundSync: (params: { status?: "pending" | "sent" | "failed"; limit?: number } = {}) =>
       request<ApiResponse<OutboundSyncItem[]>>(
         `/api/v1/sync/outbound${buildQueryString(params as Record<string, string | number | boolean | undefined | null>)}`

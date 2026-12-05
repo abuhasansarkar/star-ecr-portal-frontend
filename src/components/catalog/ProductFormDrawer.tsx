@@ -545,7 +545,7 @@ function ProductFormBody({
             onChange={(e) => setHardDelete(e.target.checked)}
             className="h-4 w-4 rounded accent-error"
           />
-          Permanent hard delete (`?hard=true`, cannot be undone)
+          Delete permanently (cannot be undone; the product is removed from all registers, while past receipts keep their history)
         </label>
       </ConfirmDialog>
     </>

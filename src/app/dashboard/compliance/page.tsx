@@ -8,9 +8,28 @@ import type {
   Branch,
   ConfigAuditLog,
   ElectronicJournalEvent,
+  JournalVerifyResult,
   OutboundSyncItem,
   SaftExportRecord,
 } from "@/types/api";
+
+/** Pretty-prints a JSON string stored by the backend; falls back to the raw text. */
+function prettyJson(raw: string | null | undefined): string {
+  if (!raw) return "";
+  try {
+    return JSON.stringify(JSON.parse(raw), null, 2);
+  } catch {
+    return raw;
+  }
+}
+
+function todayIso(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function firstOfYearIso(): string {
+  return `${new Date().getFullYear()}-01-01`;
+}
 
 export default function CompliancePage() {
   const [tab, setTab] = useState<"saft" | "journal" | "audit" | "sync">("saft");
@@ -23,12 +42,17 @@ export default function CompliancePage() {
   const [journalEventFilter, setJournalEventFilter] = useState("");
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState<ToastMessage | null>(null);
+  const [verifyResult, setVerifyResult] = useState<JournalVerifyResult | null>(null);
+  const [verifying, setVerifying] = useState(false);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [ackBusy, setAckBusy] = useState(false);
 
-  // SAF-T Export Generator Form (static initial date avoids Next.js prerender clock mismatch)
+  // SAF-T export form, defaulting to year-to-date. Safe to read the clock: PortalShell renders
+  // dashboard pages only after mount, so this never runs during prerendering.
   const [saftBranchId, setSaftBranchId] = useState("");
   const [exportType, setExportType] = useState<"PERIODIC" | "ANNUAL" | "AUDIT">("PERIODIC");
-  const [periodStart, setPeriodStart] = useState("2026-01-01");
-  const [periodEnd, setPeriodEnd] = useState("2026-12-31");
+  const [periodStart, setPeriodStart] = useState(firstOfYearIso);
+  const [periodEnd, setPeriodEnd] = useState(todayIso);
   const [generating, setGenerating] = useState(false);
 
   const loadAll = useCallback(async () => {
@@ -82,8 +106,40 @@ export default function CompliancePage() {
     };
   }, [journalEventFilter, syncStatusFilter]);
 
+  const handleVerifyJournal = async () => {
+    setVerifying(true);
+    try {
+      const res = await api.compliance.verifyJournal();
+      setVerifyResult(res.data);
+      setToast(
+        res.data.valid
+          ? { type: "success", message: `Journal chain intact: ${res.data.checkedEvents} event(s) verified.` }
+          : { type: "error", message: `Journal chain BROKEN at event #${res.data.brokenAt?.id}: ${res.data.brokenAt?.reason}.` }
+      );
+    } catch (err: unknown) {
+      setToast({ type: "error", message: getErrorMessage(err, "Journal verification failed.") });
+    } finally {
+      setVerifying(false);
+    }
+  };
+
+  const handleDownloadSaft = async (id: string) => {
+    setDownloadingId(id);
+    try {
+      await api.compliance.downloadSaftExport(id);
+    } catch (err: unknown) {
+      setToast({ type: "error", message: getErrorMessage(err, "Download failed.") });
+    } finally {
+      setDownloadingId(null);
+    }
+  };
+
   const handleGenerateSaft = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (periodEnd < periodStart) {
+      setToast({ type: "error", message: "Period end must be on or after period start." });
+      return;
+    }
     setGenerating(true);
     try {
       const res = await api.compliance.generateSaftExport({
@@ -106,7 +162,8 @@ export default function CompliancePage() {
 
   const handleAckAllPending = async () => {
     const ids = syncQueue.map((item) => item.id);
-    if (ids.length === 0) return;
+    if (ids.length === 0 || ackBusy) return;
+    setAckBusy(true);
     try {
       const res = await api.compliance.ackOutboundSync(ids);
       setToast({
@@ -116,6 +173,8 @@ export default function CompliancePage() {
       await loadAll();
     } catch (err: unknown) {
       setToast({ type: "error", message: getErrorMessage(err, "Ack failed.") });
+    } finally {
+      setAckBusy(false);
     }
   };
 
@@ -124,7 +183,7 @@ export default function CompliancePage() {
       <ToastBanner toast={toast} onDismiss={() => setToast(null)} />
 
       {/* Section Switcher */}
-      <div className="inline-flex flex-wrap rounded-xl border border-border bg-card p-1">
+      <div role="tablist" aria-label="Compliance sections" className="inline-flex flex-wrap rounded-xl border border-border bg-card p-1">
         {[
           { id: "saft", label: `SAF-T Exports (${exportsList.length})` },
           { id: "journal", label: `Electronic Journal (${journal.length})` },
@@ -134,6 +193,8 @@ export default function CompliancePage() {
           <button
             key={item.id}
             type="button"
+            role="tab"
+            aria-selected={tab === item.id}
             onClick={() => setTab(item.id as typeof tab)}
             className={`rounded-lg px-4 py-2 text-xs font-semibold transition-colors ${
               tab === item.id ? "bg-accent text-white shadow-xs" : "text-foreground-muted hover:text-foreground"
@@ -158,13 +219,14 @@ export default function CompliancePage() {
             <div>
               <h2 className="text-base font-bold text-foreground">Generate Danish SAF-T Export</h2>
               <p className="text-foreground-muted">
-                Aggregates live POS sales &amp; VAT over a date window and seals the summary with a SHA-256 `fileHash`.
+                Aggregates live POS sales &amp; VAT over a date window into a SAF-T Cash Register XML file sealed with a SHA-256 hash. Training receipts are excluded.
               </p>
             </div>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5 items-end">
               <div>
-                <label className="block font-semibold text-foreground mb-1">Branch</label>
+                <label htmlFor="saft-branch" className="block font-semibold text-foreground mb-1">Branch</label>
                 <select
+                  id="saft-branch"
                   value={saftBranchId}
                   onChange={(e) => setSaftBranchId(e.target.value)}
                   className="w-full rounded-xl border border-border bg-background px-3 py-2"
@@ -231,12 +293,13 @@ export default function CompliancePage() {
                     <th className="p-3.5">Receipts</th>
                     <th className="p-3.5">Net / VAT / Gross</th>
                     <th className="p-3.5">SHA-256 Hash</th>
+                    <th className="p-3.5 text-right">File</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
                   {exportsList.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="p-8 text-center text-foreground-muted">
+                      <td colSpan={7} className="p-8 text-center text-foreground-muted">
                         No SAF-T exports generated yet.
                       </td>
                     </tr>
@@ -255,8 +318,18 @@ export default function CompliancePage() {
                           {formatDkk(ex.summaryJson.netAmount)} / {formatDkk(ex.summaryJson.vatAmount)} /{" "}
                           <strong className="text-foreground">{formatDkk(ex.summaryJson.grossAmount)}</strong>
                         </td>
-                        <td className="p-3.5 font-mono text-[11px] text-foreground-muted">
+                        <td className="p-3.5 font-mono text-[11px] text-foreground-muted" title={ex.fileHash}>
                           {ex.fileHash.slice(0, 16)}…
+                        </td>
+                        <td className="p-3.5 text-right">
+                          <button
+                            type="button"
+                            onClick={() => handleDownloadSaft(ex.id)}
+                            disabled={downloadingId === ex.id}
+                            className="rounded-lg border border-border px-3 py-1 font-semibold text-accent hover:bg-card-hover disabled:opacity-50"
+                          >
+                            {downloadingId === ex.id ? "Downloading…" : "XML"}
+                          </button>
                         </td>
                       </tr>
                     ))
@@ -268,9 +341,24 @@ export default function CompliancePage() {
         </div>
       ) : tab === "journal" ? (
         <div className="rounded-2xl border border-border bg-card shadow-xs overflow-hidden">
-          <div className="p-4 border-b border-border flex items-center justify-between gap-3">
-            <h3 className="text-sm font-bold text-foreground">Immutable Electronic Journal</h3>
+          <div className="p-4 border-b border-border flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-bold text-foreground">Immutable Electronic Journal</h3>
+              <p className="text-[11px] text-foreground-muted">
+                Append-only, SHA-256 hash-chained. Showing the latest 50 events.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleVerifyJournal}
+              disabled={verifying}
+              className="rounded-xl border border-border bg-background px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-card-hover disabled:opacity-50"
+            >
+              {verifying ? "Verifying chain…" : "Verify integrity"}
+            </button>
             <select
+              aria-label="Filter by event type"
               value={journalEventFilter}
               onChange={(e) => setJournalEventFilter(e.target.value)}
               className="rounded-xl border border-border bg-background px-3 py-1.5 text-xs font-semibold"
@@ -283,8 +371,31 @@ export default function CompliancePage() {
               <option value="SHIFT_CLOSE">SHIFT_CLOSE</option>
               <option value="STAFF_LOGIN">STAFF_LOGIN</option>
               <option value="STAFF_LOGOUT">STAFF_LOGOUT</option>
+              <option value="TRAINING_REFUND">TRAINING_REFUND</option>
+              <option value="SAFT_EXPORT">SAFT_EXPORT</option>
             </select>
+            </div>
           </div>
+          {verifyResult && (
+            <div
+              role="status"
+              className={`border-b border-border px-5 py-3 text-xs ${
+                verifyResult.valid ? "bg-success-subtle text-success-foreground" : "bg-error-subtle text-error-foreground"
+              }`}
+            >
+              <div className="font-bold">
+                {verifyResult.valid ? "Chain intact" : "Chain broken: possible tampering"}
+              </div>
+              <div className="mt-0.5 font-mono text-[11px]">
+                {verifyResult.checkedEvents} chained event(s) verified
+                {verifyResult.legacyUnchainedEvents > 0 &&
+                  ` • ${verifyResult.legacyUnchainedEvents} legacy event(s) predate hash-chaining`}
+                {verifyResult.valid && verifyResult.headHash && ` • head ${verifyResult.headHash.slice(0, 16)}…`}
+                {!verifyResult.valid && verifyResult.brokenAt &&
+                  ` • event #${verifyResult.brokenAt.id} (seq ${verifyResult.brokenAt.chainSeq ?? "?"}): ${verifyResult.brokenAt.reason}`}
+              </div>
+            </div>
+          )}
           <div className="divide-y divide-border">
             {journal.length === 0 ? (
               <div className="p-8 text-center text-xs text-foreground-muted">No journal events found.</div>
@@ -296,12 +407,21 @@ export default function CompliancePage() {
                       <span className="rounded bg-accent-subtle px-2 py-0.5 font-mono text-[10px] font-bold text-accent">
                         {ev.eventType}
                       </span>
-                      <span className="font-mono text-foreground-muted">#{ev.id}</span>
+                      <span className="font-mono text-foreground-muted">
+                        {ev.chainSeq ? `seq ${ev.chainSeq}` : `#${ev.id}`}
+                      </span>
                       <span className="text-foreground-subtle">{formatDateTime(ev.eventDatetime)}</span>
+                      {ev.hash && (
+                        <span className="hidden sm:inline font-mono text-[10px] text-foreground-subtle" title={ev.hash}>
+                          {ev.hash.slice(0, 12)}…
+                        </span>
+                      )}
                     </div>
-                    <pre className="font-mono text-[11px] text-foreground-muted whitespace-pre-wrap break-all">
-                      {ev.data}
-                    </pre>
+                    {ev.data && (
+                      <pre className="max-h-40 overflow-auto font-mono text-[11px] text-foreground-muted whitespace-pre-wrap break-all">
+                        {prettyJson(ev.data)}
+                      </pre>
+                    )}
                   </div>
                 </div>
               ))
@@ -315,19 +435,39 @@ export default function CompliancePage() {
           ) : (
             auditLogs.map((log) => (
               <div key={log.id} className="p-4 text-xs space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-2">
                     <span className="rounded bg-background-subtle border border-border px-2 py-0.5 font-mono font-bold text-foreground uppercase">
                       {log.entityType}:{log.action}
                     </span>
-                    <span className="font-mono text-foreground-muted">{log.entityId}</span>
+                    <span className="truncate font-mono text-foreground-muted">{log.entityId}</span>
                   </div>
-                  <span className="text-foreground-subtle">{formatDateTime(log.createdAt)}</span>
+                  <span className="text-foreground-subtle shrink-0">{formatDateTime(log.changeDatetime)}</span>
                 </div>
-                {log.newValues && (
-                  <div className="rounded-lg bg-background-subtle p-2 font-mono text-[11px] text-foreground-muted truncate">
-                    {log.newValues}
-                  </div>
+                {(log.oldValues || log.newValues) && (
+                  <details className="rounded-lg bg-background-subtle p-2">
+                    <summary className="cursor-pointer text-[11px] font-semibold text-foreground-muted">
+                      View change details
+                    </summary>
+                    <div className="mt-2 grid gap-2 md:grid-cols-2">
+                      {log.oldValues && (
+                        <div>
+                          <div className="text-[10px] font-bold uppercase text-foreground-subtle">Before</div>
+                          <pre className="max-h-56 overflow-auto font-mono text-[11px] text-foreground-muted whitespace-pre-wrap break-all">
+                            {prettyJson(log.oldValues)}
+                          </pre>
+                        </div>
+                      )}
+                      {log.newValues && (
+                        <div>
+                          <div className="text-[10px] font-bold uppercase text-foreground-subtle">After</div>
+                          <pre className="max-h-56 overflow-auto font-mono text-[11px] text-foreground-muted whitespace-pre-wrap break-all">
+                            {prettyJson(log.newValues)}
+                          </pre>
+                        </div>
+                      )}
+                    </div>
+                  </details>
                 )}
               </div>
             ))
@@ -338,6 +478,7 @@ export default function CompliancePage() {
           <div className="p-4 border-b border-border flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               <select
+                aria-label="Filter by sync status"
                 value={syncStatusFilter}
                 onChange={(e) => setSyncStatusFilter(e.target.value as "pending" | "sent" | "failed")}
                 className="rounded-xl border border-border bg-background px-3 py-1.5 text-xs font-semibold"
@@ -353,9 +494,10 @@ export default function CompliancePage() {
               <button
                 type="button"
                 onClick={handleAckAllPending}
-                className="rounded-xl bg-accent px-4 py-1.5 text-xs font-semibold text-white"
+                disabled={ackBusy}
+                className="rounded-xl bg-accent px-4 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
               >
-                Acknowledge All ({syncQueue.length})
+                {ackBusy ? "Acknowledging…" : `Acknowledge All (${syncQueue.length})`}
               </button>
             )}
           </div>

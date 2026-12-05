@@ -1,8 +1,8 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { api } from "@/lib/api";
-import { downloadCsv, formatDateTime, formatDkk, getErrorMessage, parseMoneyInput } from "@/utils/format";
+import { api, createClientTransactionId } from "@/lib/api";
+import { downloadCsv, formatDateTime, formatDkk, getErrorMessage, parseMoneyInput, roundToCash } from "@/utils/format";
 import ModalDrawer from "@/components/ui/ModalDrawer";
 import ToastBanner, { type ToastMessage } from "@/components/ui/ToastBanner";
 import type {
@@ -50,6 +50,9 @@ export default function PaymentsPage() {
   const [saleCustomerRef, setSaleCustomerRef] = useState("");
   const [saleTraining, setSaleTraining] = useState(false);
   const [creatingSale, setCreatingSale] = useState(false);
+  // Idempotency key for the sale being composed. Kept across retries so a timed-out submit that
+  // actually reached the server is never recorded twice; replaced only after a sale succeeds.
+  const [saleClientTxId, setSaleClientTxId] = useState("");
 
   // Payment Method Drawer
   const [pmModalOpen, setPmModalOpen] = useState(false);
@@ -195,23 +198,42 @@ export default function PaymentsPage() {
     const prod = products.find((p) => p.id === line.productId);
     return sum + (prod ? prod.grossPrice * line.quantity : 0);
   }, 0);
+  const selectedSaleMethod = methods.find((m) => m.code === salePaymentCode);
+  const saleIsCash = Boolean(selectedSaleMethod && !selectedSaleMethod.isDigital);
+  // Danish rule: all-cash sales are rounded to the nearest 0.50 DKK.
+  const saleEstimatedDue = saleIsCash ? roundToCash(saleEstimatedTotal) : saleEstimatedTotal;
+
+  const openSaleModal = () => {
+    setSaleTenderAmount(Math.max(10, Math.ceil(saleEstimatedTotal)).toFixed(2));
+    setSaleClientTxId(createClientTransactionId());
+    setSaleModalOpen(true);
+  };
 
   const handleCreateSale = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (saleLines.length === 0) return;
+    if (saleLines.length === 0 || creatingSale) return;
 
     const tender = parseMoneyInput(saleTenderAmount);
-    if (tender === null || tender < saleEstimatedTotal) {
+    if (tender === null || tender <= 0) {
+      setToast({ type: "error", message: "Enter a valid tendered amount, e.g. 125,50." });
+      return;
+    }
+    // The client total is an estimate (the server rounds VAT per line); only block clearly short tenders.
+    if (tender + 0.5 < saleEstimatedDue) {
       setToast({
         type: "error",
-        message: `Tendered amount must be at least ${formatDkk(saleEstimatedTotal)}.`,
+        message: `Tendered amount must cover the amount due (about ${formatDkk(saleEstimatedDue)}).`,
       });
       return;
     }
 
+    const clientTransactionId = saleClientTxId || createClientTransactionId();
+    if (!saleClientTxId) setSaleClientTxId(clientTransactionId);
+
     setCreatingSale(true);
     try {
       const res = await api.transactions.create({
+        clientTransactionId,
         branchId: saleBranchId || null,
         shiftId: saleShiftId || null,
         staffUserId: saleStaffId || null,
@@ -219,12 +241,16 @@ export default function PaymentsPage() {
         customerReference: saleCustomerRef.trim() || null,
         isTraining: saleTraining,
         lines: saleLines.map((l) => ({ productId: l.productId, quantity: l.quantity })),
-        payments: [{ paymentMethodCode: salePaymentCode, amount: saleTenderAmount }],
+        payments: [{ paymentMethodCode: salePaymentCode, amount: tender }],
       });
+      const roundingNote = res.data.rounding ? `, cash rounding ${formatDkk(res.data.rounding)}` : "";
       setToast({
         type: "success",
-        message: `Recorded receipt #${res.data.receiptNumber} (${formatDkk(res.data.grossAmount)}).`,
+        message: res.data.idempotentReplay
+          ? `This sale was already recorded as receipt #${res.data.receiptNumber}; no duplicate was created.`
+          : `Recorded receipt #${res.data.receiptNumber} (${formatDkk(res.data.amountDue ?? res.data.grossAmount)}${roundingNote}).`,
       });
+      setSaleClientTxId("");
       setSaleModalOpen(false);
       await loadTransactions();
     } catch (err: unknown) {
@@ -273,11 +299,13 @@ export default function PaymentsPage() {
       t.netAmount,
       t.totalVatAmount,
       t.grossAmount,
+      t.rounding ?? 0,
+      t.amountDue ?? t.grossAmount,
       t.customerReference || "",
     ]);
     downloadCsv(
       `starpay-ledger-${new Date().toISOString().slice(0, 10)}.csv`,
-      ["ReceiptNumber", "Datetime", "Status", "Mode", "NetDKK", "VatDKK", "GrossDKK", "CustomerRef"],
+      ["ReceiptNumber", "Datetime", "Status", "Mode", "NetDKK", "VatDKK", "GrossDKK", "RoundingDKK", "PaidDKK", "CustomerRef"],
       rows
     );
   };
@@ -400,10 +428,7 @@ export default function PaymentsPage() {
 
             <button
               type="button"
-              onClick={() => {
-                setSaleTenderAmount(Math.max(10, Math.ceil(saleEstimatedTotal)).toFixed(2));
-                setSaleModalOpen(true);
-              }}
+              onClick={openSaleModal}
               className="rounded-xl bg-accent px-4 py-1.5 text-xs font-semibold text-white shadow-xs hover:bg-accent/90"
             >
               + New POS Sale
@@ -446,7 +471,15 @@ export default function PaymentsPage() {
                   <tr
                     key={tx.id}
                     onClick={() => openReceipt(tx.id)}
-                    className="hover:bg-background-subtle cursor-pointer transition-colors"
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        openReceipt(tx.id);
+                      }
+                    }}
+                    tabIndex={0}
+                    aria-label={`Open receipt ${tx.receiptNumber}`}
+                    className="hover:bg-background-subtle focus:bg-background-subtle focus:outline-none cursor-pointer transition-colors"
                   >
                     <td className="p-3.5 font-mono font-bold text-foreground">
                       #{tx.receiptNumber}
@@ -477,7 +510,14 @@ export default function PaymentsPage() {
                     </td>
                     <td className="p-3.5 font-mono text-foreground-muted">{formatDkk(tx.netAmount)}</td>
                     <td className="p-3.5 font-mono text-foreground-muted">{formatDkk(tx.totalVatAmount)}</td>
-                    <td className="p-3.5 font-mono font-bold text-foreground">{formatDkk(tx.grossAmount)}</td>
+                    <td className="p-3.5 font-mono font-bold text-foreground">
+                      {formatDkk(tx.grossAmount)}
+                      {tx.rounding ? (
+                        <div className="text-[10px] font-normal text-foreground-subtle">
+                          paid {formatDkk(tx.amountDue)} (rounding {formatDkk(tx.rounding)})
+                        </div>
+                      ) : null}
+                    </td>
                     <td className="p-3.5 text-foreground-muted">{tx.customerReference || "—"}</td>
                     <td className="p-3.5 text-right">
                       <span className="font-semibold text-accent">Inspect →</span>
@@ -601,7 +641,28 @@ export default function PaymentsPage() {
                 <div className="text-[10px] uppercase font-bold text-foreground-muted">Gross Total</div>
                 <div className="font-mono text-sm font-extrabold text-foreground">{formatDkk(detailTx.grossAmount)}</div>
               </div>
+              {detailTx.rounding ? (
+                <div className="col-span-3 flex items-center justify-between border-t border-border pt-2 text-[11px]">
+                  <span className="text-foreground-muted">
+                    Cash rounding {formatDkk(detailTx.rounding)}
+                  </span>
+                  <span className="font-mono font-bold text-foreground">Paid {formatDkk(detailTx.amountDue)}</span>
+                </div>
+              ) : null}
             </div>
+
+            {detailTx.originalTransactionId && (
+              <div className="rounded-xl border border-border bg-background-subtle px-4 py-2.5 text-foreground-muted">
+                Refund receipt.{" "}
+                <button
+                  type="button"
+                  onClick={() => openReceipt(detailTx.originalTransactionId as string)}
+                  className="font-semibold text-accent hover:underline"
+                >
+                  View original receipt
+                </button>
+              </div>
+            )}
 
             <div>
               <h4 className="font-bold text-foreground mb-2">Line Items</h4>
@@ -674,7 +735,12 @@ export default function PaymentsPage() {
         footer={
           <div className="flex items-center justify-between">
             <div className="text-xs font-bold text-foreground font-mono">
-              Estimated Total: {formatDkk(saleEstimatedTotal)}
+              Estimated total: {formatDkk(saleEstimatedTotal)}
+              {saleIsCash && saleEstimatedDue !== saleEstimatedTotal && (
+                <span className="ml-2 font-normal text-foreground-muted">
+                  (cash due {formatDkk(saleEstimatedDue)})
+                </span>
+              )}
             </div>
             <div className="flex gap-2">
               <button
@@ -808,6 +874,7 @@ export default function PaymentsPage() {
                 />
                 <button
                   type="button"
+                  aria-label="Remove line"
                   disabled={saleLines.length <= 1}
                   onClick={() => setSaleLines((prev) => prev.filter((_, i) => i !== idx))}
                   className="px-2 text-error font-bold disabled:opacity-30"
@@ -838,13 +905,14 @@ export default function PaymentsPage() {
             <div>
               <label className="block font-semibold text-foreground mb-1">Tendered Amount (DKK)</label>
               <input
-                type="number"
-                min={0}
-                step="0.01"
+                type="text"
+                inputMode="decimal"
                 value={saleTenderAmount}
                 onChange={(e) => setSaleTenderAmount(e.target.value)}
+                placeholder="125,50"
                 className="w-full rounded-xl border border-border bg-background px-3 py-2 font-mono"
               />
+              <p className="mt-1 text-[11px] text-foreground-subtle">Change is calculated by the server.</p>
             </div>
             <div>
               <label className="block font-semibold text-foreground mb-1">Customer Reference</label>
@@ -906,8 +974,15 @@ export default function PaymentsPage() {
               value={pmCode}
               onChange={(e) => setPmCode(e.target.value)}
               placeholder="VOUCHER"
+              maxLength={20}
               className="w-full rounded-xl border border-border bg-background px-3.5 py-2 font-mono uppercase"
             />
+            {pmEditing && (
+              <p className="mt-1 text-[11px] text-foreground-subtle">
+                Code and the digital/cash type cannot change once the method has been used in a sale (it would
+                rewrite fiscal history). Create a new method instead and deactivate this one.
+              </p>
+            )}
           </div>
           <div>
             <label className="block font-semibold text-foreground mb-1">Description *</label>

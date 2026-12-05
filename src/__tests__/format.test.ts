@@ -4,7 +4,10 @@ import {
   parseMoneyInput,
   getErrorMessage,
   computeProductPreviewMetrics,
+  roundToCash,
+  getErrorStatus,
 } from "@/utils/format";
+import { ApiError } from "@/lib/api";
 
 describe("format utilities", () => {
   it("parses Danish and standard money strings accurately", () => {
@@ -38,5 +41,37 @@ describe("format utilities", () => {
     expect(getErrorMessage(new Error("Boom"))).toBe("Boom");
     expect(getErrorMessage("Plain error")).toBe("Plain error");
     expect(getErrorMessage(null, "Fallback")).toBe("Fallback");
+  });
+});
+
+describe("backend-parity helpers", () => {
+  it("parses Danish thousands separators like the backend", () => {
+    expect(parseMoneyInput("1.000")).toBe(1000);
+    expect(parseMoneyInput("12.500.000")).toBe(12500000);
+    expect(parseMoneyInput("1.5")).toBe(1.5);
+    expect(parseMoneyInput("-1.000")).toBe(-1000);
+  });
+
+  it("rounds cash totals to the nearest 0.50 DKK", () => {
+    expect(roundToCash(10.24)).toBe(10);
+    expect(roundToCash(10.25)).toBe(10.5);
+    expect(roundToCash(10.74)).toBe(10.5);
+    expect(roundToCash(10.75)).toBe(11);
+    expect(roundToCash(-10.25)).toBe(-10.5);
+  });
+
+  it("appends backend validation details to the error message", () => {
+    const err = new ApiError(400, "Validation failed", [
+      "body.lines.0.quantity: Too small",
+      "body.payments: Required",
+    ]);
+    expect(getErrorMessage(err)).toBe("Validation failed: lines.0.quantity: Too small; payments: Required");
+    expect(getErrorStatus(err)).toBe(400);
+    expect(getErrorStatus(new Error("x"))).toBe(0);
+  });
+
+  it("truncates long validation detail lists", () => {
+    const err = new ApiError(400, "Validation failed", ["a", "b", "c", "d", "e"]);
+    expect(getErrorMessage(err)).toBe("Validation failed: a; b; c (+2 more)");
   });
 });

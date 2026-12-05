@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
-import { formatDateTime, formatDkk, getErrorMessage } from "@/utils/format";
+import { formatDateTime, formatDkk, getErrorMessage, parseMoneyInput } from "@/utils/format";
 import ModalDrawer from "@/components/ui/ModalDrawer";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import ToastBanner, { type ToastMessage } from "@/components/ui/ToastBanner";
@@ -35,6 +35,7 @@ export default function OperationsPage() {
   const [brActive, setBrActive] = useState(true);
   const [savingBranch, setSavingBranch] = useState(false);
   const [deleteBranchTarget, setDeleteBranchTarget] = useState<Branch | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
 
   // Shift Modals
   const [openShiftModal, setOpenShiftModal] = useState(false);
@@ -158,27 +159,36 @@ export default function OperationsPage() {
   };
 
   const handleDeleteBranch = async () => {
-    if (!deleteBranchTarget) return;
+    if (!deleteBranchTarget || deleteBusy) return;
+    setDeleteBusy(true);
     try {
       await api.branches.remove(deleteBranchTarget.id);
       setToast({ type: "info", message: `Removed branch "${deleteBranchTarget.name}".` });
       setDeleteBranchTarget(null);
       await loadAll();
     } catch (err: unknown) {
+      // 409 = branch has fiscal history; the server message explains to deactivate instead.
       setToast({ type: "error", message: getErrorMessage(err, "Could not remove branch.") });
       setDeleteBranchTarget(null);
+    } finally {
+      setDeleteBusy(false);
     }
   };
 
   const handleOpenShift = async (e: React.FormEvent) => {
     e.preventDefault();
+    const float = parseMoneyInput(shOpeningFloat);
+    if (float === null || float < 0) {
+      setToast({ type: "error", message: "Enter a valid opening float, e.g. 500,00." });
+      return;
+    }
     setShiftBusy(true);
     try {
       await api.shifts.open({
         branchId: shBranchId || null,
         staffUserId: shStaffId || null,
         deviceId: shDeviceId || null,
-        openingFloat: shOpeningFloat,
+        openingFloat: float,
       });
       setToast({ type: "success", message: "Cash drawer shift opened." });
       setOpenShiftModal(false);
@@ -193,9 +203,14 @@ export default function OperationsPage() {
   const handleCloseShift = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!closingShiftTarget) return;
+    const counted = parseMoneyInput(closingCashCounted);
+    if (counted === null || counted < 0) {
+      setToast({ type: "error", message: "Enter the counted cash, e.g. 1.250,50." });
+      return;
+    }
     setShiftBusy(true);
     try {
-      const res = await api.shifts.close(closingShiftTarget.id, closingCashCounted);
+      const res = await api.shifts.close(closingShiftTarget.id, counted);
       setToast({
         type: "success",
         message: `Shift closed. Cash difference: ${formatDkk(res.data.cashDifference ?? 0)}.`,
@@ -265,7 +280,8 @@ export default function OperationsPage() {
   };
 
   const handleDeleteRegister = async () => {
-    if (!deleteRegTarget) return;
+    if (!deleteRegTarget || deleteBusy) return;
+    setDeleteBusy(true);
     try {
       await api.registers.remove(deleteRegTarget.id);
       setToast({ type: "success", message: `Removed register "${deleteRegTarget.name}".` });
@@ -274,6 +290,8 @@ export default function OperationsPage() {
     } catch (err: unknown) {
       setToast({ type: "error", message: getErrorMessage(err, "Failed to remove POS register.") });
       setDeleteRegTarget(null);
+    } finally {
+      setDeleteBusy(false);
     }
   };
 
@@ -720,9 +738,9 @@ export default function OperationsPage() {
           <div>
             <label className="block font-semibold text-foreground mb-1">Opening Float (DKK)</label>
             <input
-              type="number"
-              min={0}
-              step="0.01"
+              type="text"
+              inputMode="decimal"
+              autoComplete="off"
               value={shOpeningFloat}
               onChange={(e) => setShOpeningFloat(e.target.value)}
               className="w-full rounded-xl border border-border bg-background px-3 py-2 font-mono"
@@ -752,7 +770,7 @@ export default function OperationsPage() {
               type="submit"
               form="close-shift-form"
               disabled={shiftBusy}
-              className="rounded-xl bg-accent px-4 py-2 text-xs font-semibold text-white"
+              className="rounded-xl bg-accent px-4 py-2 text-xs font-semibold text-white disabled:opacity-50"
             >
               {shiftBusy ? "Closing..." : "Confirm Shift Close"}
             </button>
@@ -766,9 +784,9 @@ export default function OperationsPage() {
           <div>
             <label className="block font-semibold text-foreground mb-1">Closing Cash Counted (DKK) *</label>
             <input
-              type="number"
-              min={0}
-              step="0.01"
+              type="text"
+              inputMode="decimal"
+              autoComplete="off"
               required
               value={closingCashCounted}
               onChange={(e) => setClosingCashCounted(e.target.value)}
@@ -893,9 +911,10 @@ export default function OperationsPage() {
         onClose={() => setDeleteBranchTarget(null)}
         onConfirm={handleDeleteBranch}
         title="Delete Branch"
-        description={`Delete "${deleteBranchTarget?.name}"? Associated records with foreign keys will be detached cleanly if permitted.`}
+        description={`Delete "${deleteBranchTarget?.name}"? Branches with sales or journal history are kept for bookkeeping compliance and cannot be deleted; deactivate them instead.`}
         confirmLabel="Delete Branch"
         destructive
+        isBusy={deleteBusy}
       />
 
       {/* Edit Register Modal */}
@@ -1010,9 +1029,10 @@ export default function OperationsPage() {
         onClose={() => setDeleteRegTarget(null)}
         onConfirm={handleDeleteRegister}
         title="Delete POS Register"
-        description={`Remove "${deleteRegTarget?.name}" (${deleteRegTarget?.terminalId})?`}
+        description={`Remove "${deleteRegTarget?.name}" (${deleteRegTarget?.terminalId})? Registers that have recorded sales are kept for compliance and cannot be deleted; set them offline instead.`}
         confirmLabel="Delete Register"
         destructive
+        isBusy={deleteBusy}
       />
     </div>
   );

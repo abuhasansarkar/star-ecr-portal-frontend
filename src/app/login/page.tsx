@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useAuth, useOtp } from "@/hooks";
@@ -13,7 +13,7 @@ import { getErrorMessage } from "@/utils/format";
 
 export default function LoginPage() {
   const router = useRouter();
-  const { signIn } = useAuth();
+  const { signIn, user, isLoading: authLoading, error: authError } = useAuth();
   const {
     sendOtp,
     verifyOtp,
@@ -31,6 +31,13 @@ export default function LoginPage() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [needsEmailVerification, setNeedsEmailVerification] = useState(false);
   const [showOtpStep, setShowOtpStep] = useState(false);
+
+  // Already signed in (e.g. returning via a bookmark): skip the form.
+  useEffect(() => {
+    if (!authLoading && user) router.replace("/dashboard");
+  }, [authLoading, user, router]);
+
+  const sessionNotice = !errorMessage && authError?.includes("expired") ? authError : null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -155,6 +162,12 @@ export default function LoginPage() {
                     Enter your merchant credentials or continue with Google.
                   </p>
                 </div>
+
+                {sessionNotice && (
+                  <div role="status" className="rounded-xl border border-warning/40 bg-warning-subtle p-3 text-xs font-medium text-warning-foreground">
+                    {sessionNotice}
+                  </div>
+                )}
 
                 <SocialLoginButtons isLoading={busy} actionLabel="Continue" />
 

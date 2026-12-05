@@ -8,7 +8,7 @@ import {
   OtpType,
   CryptoWhitelistCheckResult,
 } from "../types/api";
-import { api } from "../lib/api";
+import { api, SESSION_EXPIRED_EVENT } from "../lib/api";
 import { getErrorMessage } from "../utils/format";
 
 interface AuthContextType {
@@ -62,15 +62,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const clearError = useCallback(() => setError(null), []);
 
+  // Silent refresh: keeps the current UI mounted (no global spinner) while the profile reloads.
   const refreshUser = useCallback(async () => {
-    setIsLoading(true);
-    try {
-      const state = await fetchCurrentSessionState();
-      setUser(state.user);
-      setSession(state.session);
-    } finally {
-      setIsLoading(false);
-    }
+    const state = await fetchCurrentSessionState();
+    setUser(state.user);
+    setSession(state.session);
+  }, []);
+
+  // Any authenticated API call that comes back 401 means the session cookie is gone or expired.
+  // Dropping local state lets the route guards redirect to /login instead of showing broken pages.
+  useEffect(() => {
+    const handleExpired = () => {
+      setUser(null);
+      setSession(null);
+      setError("Your session has expired. Please sign in again.");
+    };
+    window.addEventListener(SESSION_EXPIRED_EVENT, handleExpired);
+    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, handleExpired);
   }, []);
 
   useEffect(() => {

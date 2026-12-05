@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/hooks";
 import { api } from "@/lib/api";
+import { DEMO_TOOLS_ENABLED } from "@/lib/features";
 import { formatDateTime, formatDkk, getErrorMessage } from "@/utils/format";
 import ToastBanner, { type ToastMessage } from "@/components/ui/ToastBanner";
 import PerformanceOverviewChart from "@/components/dashboard/PerformanceOverviewChart";
@@ -109,8 +110,8 @@ export default function DashboardPage() {
         setRegStatus(res.regStatus);
         setShifts(res.shifts);
       })
-      .catch(() => {
-        // Non-fatal on overview load
+      .catch((err: unknown) => {
+        if (active) setToast({ type: "error", message: getErrorMessage(err, "Some overview metrics could not be loaded.") });
       })
       .finally(() => {
         if (active) setLoadingOps(false);
@@ -211,7 +212,7 @@ export default function DashboardPage() {
         </div>
 
         <div className="flex items-center gap-2.5 flex-wrap">
-          {activeProductsCount === 0 && !loadingOps && (
+          {DEMO_TOOLS_ENABLED && activeProductsCount === 0 && !loadingOps && (
             <button
               type="button"
               onClick={handleSeedDemo}

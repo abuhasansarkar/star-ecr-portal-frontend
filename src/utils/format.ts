@@ -1,9 +1,41 @@
 export const LOW_MARGIN_THRESHOLD = 60;
 
+const MAX_DETAIL_ERRORS = 3;
+
+/** Turns backend validation details ("body.lines.0.quantity: Too small") into readable text. */
+function formatValidationDetails(errors: unknown): string[] {
+  if (!Array.isArray(errors)) return [];
+  return errors
+    .map((e) => {
+      if (typeof e === "string") return e;
+      if (e && typeof e === "object" && "message" in e && typeof (e as { message: unknown }).message === "string") {
+        return (e as { message: string }).message;
+      }
+      return "";
+    })
+    .map((e) => e.replace(/^(body|query|params)\./, "").trim())
+    .filter(Boolean);
+}
+
 export function getErrorMessage(err: unknown, fallback = "Operation failed."): string {
-  if (err instanceof Error && err.message) return err.message;
+  if (err instanceof Error && err.message) {
+    const details = formatValidationDetails((err as Error & { errors?: unknown }).errors);
+    if (details.length === 0) return err.message;
+    const shown = details.slice(0, MAX_DETAIL_ERRORS).join("; ");
+    const more = details.length > MAX_DETAIL_ERRORS ? ` (+${details.length - MAX_DETAIL_ERRORS} more)` : "";
+    return `${err.message}: ${shown}${more}`;
+  }
   if (typeof err === "string" && err.trim()) return err;
   return fallback;
+}
+
+/** HTTP status of an ApiError-like value, or 0 for network errors / unknown values. */
+export function getErrorStatus(err: unknown): number {
+  if (err && typeof err === "object" && "statusCode" in err) {
+    const code = (err as { statusCode: unknown }).statusCode;
+    return typeof code === "number" ? code : 0;
+  }
+  return 0;
 }
 
 export function parseMoneyInput(value: string | number | null | undefined): number | null {
@@ -18,11 +50,21 @@ export function parseMoneyInput(value: string | number | null | undefined): numb
     trimmed = trimmed.replace(/\./g, "").replace(",", ".");
   } else if (trimmed.includes(",")) {
     trimmed = trimmed.replace(",", ".");
+  } else if (/^-?\d{1,3}(\.\d{3})+$/.test(trimmed)) {
+    // Danish thousands separators without decimals ("1.000" = 1000), mirroring the backend parser.
+    trimmed = trimmed.replace(/\./g, "");
   }
 
   if (!/^-?\d+(\.\d{1,4})?$/.test(trimmed)) return null;
   const parsed = Number(trimmed);
   return Number.isFinite(parsed) ? parsed : null;
+}
+
+/** Danish cash rounding: totals paid fully in cash are rounded to the nearest 0.50 DKK (mirrors backend). */
+export function roundToCash(amountDkk: number): number {
+  const ore = Math.round(amountDkk * 100);
+  const sign = ore < 0 ? -1 : 1;
+  return (sign * Math.round(Math.abs(ore) / 50) * 50) / 100;
 }
 
 export function formatDkk(amount: number | null | undefined, showCurrency = true): string {
@@ -89,17 +131,20 @@ export function buildQueryString(params: Record<string, string | number | boolea
 export function downloadCsv(filename: string, headers: string[], rows: (string | number | boolean | null | undefined)[][]) {
   const escape = (val: string | number | boolean | null | undefined) => {
     const str = val === null || val === undefined ? "" : String(val);
-    if (/[",\n]/.test(str)) {
+    if (/[",;\n\r]/.test(str)) {
       return `"${str.replace(/"/g, '""')}"`;
     }
     return str;
   };
   const csv = [headers.map(escape).join(","), ...rows.map((r) => r.map(escape).join(","))].join("\n");
-  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+  // BOM so Excel opens UTF-8 (æ, ø, å) correctly.
+  const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
   a.download = filename;
+  document.body.appendChild(a);
   a.click();
-  URL.revokeObjectURL(url);
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 0);
 }

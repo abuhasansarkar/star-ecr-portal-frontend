@@ -160,8 +160,13 @@ export default function CategoriesPage() {
     if (!deleteTarget) return;
     setDeleting(true);
     try {
-      await api.categories.remove(deleteTarget.id);
-      setToast({ type: "info", message: `Deleted category "${deleteTarget.name}".` });
+      const res = await api.categories.remove(deleteTarget.id);
+      setToast({
+        type: "info",
+        message: res.data?.archived
+          ? `Archived category "${deleteTarget.name}". It is kept hidden because deleted products in past receipts still reference it.`
+          : `Deleted category "${deleteTarget.name}".`,
+      });
       setDeleteTarget(null);
       await loadCategories();
     } catch (err: unknown) {
@@ -503,7 +508,7 @@ export default function CategoriesPage() {
         onClose={() => setDeleteTarget(null)}
         onConfirm={handleDeleteCategory}
         title="Delete Category"
-        description={`Delete "${deleteTarget?.name}"? Categories with active products must have their products reassigned first.`}
+        description={`Delete "${deleteTarget?.name}"? Categories with products must have them moved first. If only deleted products reference it, the category is archived instead.`}
         confirmLabel="Delete Category"
         destructive
         isBusy={deleting}

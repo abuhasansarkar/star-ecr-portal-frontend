@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { ApiError, api } from "@/lib/api";
+import { DEMO_TOOLS_ENABLED } from "@/lib/features";
 import { formatDkk, getErrorMessage, parseMoneyInput } from "@/utils/format";
 import ToastBanner, { type ToastMessage } from "@/components/ui/ToastBanner";
 import ModalDrawer from "@/components/ui/ModalDrawer";
@@ -553,13 +554,15 @@ export default function ProductsCatalogPage() {
             >
               ↶ Undo Last
             </button>
-            <button
-              type="button"
-              onClick={handleSeedDemo}
-              className="rounded-xl border border-border bg-background px-3.5 py-2 text-xs font-semibold text-foreground hover:bg-card-hover transition-colors"
-            >
-              Seed Demo
-            </button>
+            {DEMO_TOOLS_ENABLED && (
+              <button
+                type="button"
+                onClick={handleSeedDemo}
+                className="rounded-xl border border-border bg-background px-3.5 py-2 text-xs font-semibold text-foreground hover:bg-card-hover transition-colors"
+              >
+                Seed Demo
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setImportModalOpen(true)}
@@ -814,7 +817,7 @@ export default function ProductsCatalogPage() {
                   <td colSpan={12} className="p-10 text-center space-y-2">
                     <div className="text-sm font-bold text-foreground">No products match this view</div>
                     <div className="text-xs text-foreground-muted">
-                      Click &quot;+ New Product&quot; or &quot;Seed Demo&quot; to populate your POS catalog.
+                      Click &quot;+ New Product&quot; or import a spreadsheet to populate your POS catalog.
                     </div>
                   </td>
                 </tr>
