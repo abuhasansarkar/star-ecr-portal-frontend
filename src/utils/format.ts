@@ -89,6 +89,14 @@ export function formatDateTime(value: string | Date | null | undefined): string 
   });
 }
 
+/** Date only, Danish format (05.12.2026). */
+export function formatDate(value: string | Date | null | undefined): string {
+  if (!value) return "—";
+  const d = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(d.getTime())) return "—";
+  return d.toLocaleDateString("da-DK", { day: "2-digit", month: "2-digit", year: "numeric" });
+}
+
 export function computeProductPreviewMetrics(params: {
   salePrice: string | number;
   purchasePrice: string | number;

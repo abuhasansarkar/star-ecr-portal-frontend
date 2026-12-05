@@ -4,6 +4,7 @@ import { part3 } from "./da/part3";
 import { part4 } from "./da/part4";
 import { part5 } from "./da/part5";
 import { part6 } from "./da/part6";
+import { part7 } from "./da/part7";
 
 /** Danish UI text keyed by the English source text. Missing keys fall back to English. */
-export const da: Record<string, string> = { ...part1, ...part2, ...part3, ...part4, ...part5, ...part6 };
+export const da: Record<string, string> = { ...part1, ...part2, ...part3, ...part4, ...part5, ...part6, ...part7 };

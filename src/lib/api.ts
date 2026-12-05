@@ -51,6 +51,20 @@ import {
   PairedDevice,
   PaymentConfig,
   PaymentIntent,
+  InventoryItem,
+  InventoryListResponse,
+  StockMovement,
+  StockMovementListResponse,
+  AppNotification,
+  NotificationListResponse,
+  Customer,
+  CustomerDetail,
+  CustomerListResponse,
+  LoyaltyLedgerEntry,
+  LoyaltySettings,
+  BillingOverview,
+  PlanCode,
+  Subscription,
   SalesAnalyticsReport,
   SalesGroupBy,
   VatReport,
@@ -809,6 +823,8 @@ export const api = {
       shiftId?: string | null;
       staffSessionId?: string | null;
       customerReference?: string | null;
+      /** Loyalty customer: earns points on live sales. */
+      customerId?: string | null;
       isTraining?: boolean;
       /** Idempotency key (8-64 chars). Re-sending the same key returns the original sale. */
       clientTransactionId?: string;
@@ -849,6 +865,8 @@ export const api = {
         lines?: { lineId: string; quantity: number }[];
         /** How the money is returned, e.g. "CASH". Defaults to how the customer paid. */
         refundPaymentMethodCode?: string;
+        /** Put returned goods back in stock (default true). false for damaged goods. */
+        restock?: boolean;
       } = {}
     ) =>
       request<ApiResponse<PosTransaction>>(`/api/v1/transactions/${id}/refund`, {
@@ -916,6 +934,59 @@ export const api = {
   },
 
   // 15d2. Card payments (provider-neutral; simulated terminal until a PSP is connected)
+  inventory: {
+    list: (params: { search?: string; filter?: "all" | "tracked" | "untracked" | "low" | "out"; page?: number; limit?: number } = {}) =>
+      request<ApiResponse<InventoryListResponse>>(`/api/v1/inventory${buildQueryString(params)}`),
+    movements: (params: { productId?: string; page?: number; limit?: number } = {}) =>
+      request<ApiResponse<StockMovementListResponse>>(`/api/v1/inventory/movements${buildQueryString(params)}`),
+    updateSettings: (productId: string, data: { trackStock?: boolean; lowStockThreshold?: number | string | null; initialQuantity?: number | string | null }) =>
+      request<ApiResponse<InventoryItem>>(`/api/v1/inventory/${productId}`, { method: "PATCH", body: JSON.stringify(data) }),
+    adjust: (productId: string, data: { kind: "receive" | "adjust" | "count" | "waste"; quantity: number | string; reason?: string }) =>
+      request<ApiResponse<{ movement: StockMovement; item: InventoryItem }>>(`/api/v1/inventory/${productId}/movements`, {
+        method: "POST",
+        body: JSON.stringify(data),
+      }),
+  },
+
+  customers: {
+    list: (params: { search?: string; page?: number; limit?: number } = {}) =>
+      request<ApiResponse<CustomerListResponse>>(`/api/v1/customers${buildQueryString(params)}`),
+    get: (id: string) => request<ApiResponse<CustomerDetail>>(`/api/v1/customers/${id}`),
+    create: (data: { name: string; email?: string | null; phone?: string | null; notes?: string; marketingConsent?: boolean }) =>
+      request<ApiResponse<Customer>>("/api/v1/customers", { method: "POST", body: JSON.stringify(data) }),
+    update: (id: string, data: { name?: string; email?: string | null; phone?: string | null; notes?: string; marketingConsent?: boolean }) =>
+      request<ApiResponse<Customer>>(`/api/v1/customers/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
+    /** GDPR erasure: removes personal data; receipts keep an anonymous link. */
+    erase: (id: string) => request<ApiResponse<Customer>>(`/api/v1/customers/${id}`, { method: "DELETE" }),
+    changePoints: (id: string, data: { kind: "redeem" | "adjust"; points: number; reason?: string }) =>
+      request<ApiResponse<{ entry: LoyaltyLedgerEntry; customer: Customer }>>(`/api/v1/customers/${id}/points`, {
+        method: "POST",
+        body: JSON.stringify(data),
+      }),
+  },
+
+  loyalty: {
+    get: () => request<ApiResponse<LoyaltySettings>>("/api/v1/loyalty/settings"),
+    update: (data: { enabled?: boolean; pointsPerDkk?: number | string; rewardThresholdPoints?: number; rewardDescription?: string }) =>
+      request<ApiResponse<LoyaltySettings>>("/api/v1/loyalty/settings", { method: "PUT", body: JSON.stringify(data) }),
+  },
+
+  notifications: {
+    list: (params: { unreadOnly?: boolean; limit?: number } = {}) =>
+      request<ApiResponse<NotificationListResponse>>(`/api/v1/notifications${buildQueryString(params)}`),
+    markRead: (id: string) => request<ApiResponse<AppNotification>>(`/api/v1/notifications/${id}/read`, { method: "POST" }),
+    markAllRead: () => request<ApiResponse<{ updated: number }>>("/api/v1/notifications/read-all", { method: "POST" }),
+  },
+
+  billing: {
+    overview: () => request<ApiResponse<BillingOverview>>("/api/v1/billing"),
+    choosePlan: (plan: PlanCode) => request<ApiResponse<Subscription>>("/api/v1/billing/plan", { method: "POST", body: JSON.stringify({ plan }) }),
+    cancel: () => request<ApiResponse<Subscription>>("/api/v1/billing/cancel", { method: "POST" }),
+    resume: () => request<ApiResponse<Subscription>>("/api/v1/billing/resume", { method: "POST" }),
+    /** Printable invoice (HTML). */
+    invoiceHtml: (id: string) => request<string>(`/api/v1/billing/invoices/${id}`, { headers: { Accept: "text/html" } }),
+  },
+
   payments: {
     config: () => request<ApiResponse<PaymentConfig>>("/api/v1/payments/config"),
     createIntent: (data: { amount: number | string; isTraining?: boolean; deviceId?: string | null }) =>

@@ -24,6 +24,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
       },
       devices: { list: vi.fn(), createPairingCode: vi.fn(), revoke: vi.fn() },
       payments: { config: vi.fn(), createIntent: vi.fn(), getIntent: vi.fn(), cancelIntent: vi.fn(), listIntents: vi.fn() },
+      customers: { list: vi.fn(), get: vi.fn() },
       cvrOwnership: { sendCode: vi.fn(), verifyCode: vi.fn(), adminListUnverified: vi.fn(), adminVerify: vi.fn() },
       compliance: {
         listSaftExports: vi.fn(),
@@ -176,6 +177,36 @@ describe("Payments page", () => {
     fireEvent.submit(document.getElementById("pos-sale-form") as HTMLFormElement);
     expect(await screen.findByText(/must cover the amount due/i)).toBeInTheDocument();
     expect(m.transactions.create).not.toHaveBeenCalled();
+  });
+});
+
+describe("Loyalty at checkout", () => {
+  it("adds a customer to the sale and reports the points earned", async () => {
+    m.customers.list.mockReturnValue(ok({
+      items: [{ id: "cu1", customerNumber: 7, name: "Anna Jensen", email: "anna@example.dk", phone: null, notes: "", marketingConsent: false, marketingConsentAt: null, pointsBalance: 40, totalSpent: 0, visitCount: 0, lastVisitAt: null, anonymized: false, createdAt: "", updatedAt: "" }],
+      pagination: { page: 1, limit: 5, total: 1, totalPages: 1 },
+    }));
+    m.transactions.create.mockReturnValue(ok({ ...receipt, customerId: "cu1", loyalty: { pointsEarned: 42 } }));
+    render(<PaymentsPage />);
+    fireEvent.click(await screen.findByRole("button", { name: /new pos sale/i }));
+    fireEvent.change(await screen.findByLabelText(/loyalty customer/i), { target: { value: "anna" } });
+    fireEvent.click(await screen.findByRole("button", { name: /anna jensen/i }));
+    expect(screen.getByTestId("sale-customer")).toHaveTextContent("40 points before this sale");
+    fireEvent.submit(document.getElementById("pos-sale-form") as HTMLFormElement);
+    await waitFor(() => expect(m.transactions.create).toHaveBeenCalledTimes(1));
+    expect(m.transactions.create.mock.calls[0][0].customerId).toBe("cu1");
+    expect(await screen.findByText(/anna jensen earned 42 points/i)).toBeInTheDocument();
+  });
+
+  it("can refund without putting goods back in stock", async () => {
+    m.transactions.get.mockReturnValue(ok({ ...receipt, lines: [], payments: [] }));
+    m.transactions.refund.mockReturnValue(ok({ ...receipt, id: "r9", receiptNumber: 1009, amountDue: -42.5 }));
+    render(<PaymentsPage />);
+    fireEvent.click(await screen.findByLabelText(/open receipt 1001/i));
+    fireEvent.click(await screen.findByLabelText(/put returned goods back in stock/i));
+    fireEvent.click(screen.getByRole("button", { name: /refund entire receipt/i }));
+    await waitFor(() => expect(m.transactions.refund).toHaveBeenCalledTimes(1));
+    expect(m.transactions.refund.mock.calls[0][1]).toMatchObject({ restock: false });
   });
 });
 

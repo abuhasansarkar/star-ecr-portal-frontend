@@ -488,8 +488,12 @@ export interface PosTransaction {
   status: "completed" | "partially_refunded" | "refunded" | "voided";
   originalTransactionId?: string | null;
   customerReference?: string | null;
+  /** Loyalty customer on the receipt (phase 5). */
+  customerId?: string | null;
   isTraining: boolean;
   createdAt: string;
+  /** Points earned (sale) or taken back (refund) when a loyalty customer is on the receipt. */
+  loyalty?: { pointsEarned?: number; pointsReversed?: number };
   lines?: PosTransactionLine[];
   payments?: PosTransactionPayment[];
   /** Sales only (detail view): refund receipts issued against this sale. */
@@ -823,4 +827,183 @@ export interface InvitationLookup {
   role: TeamRole;
   companyName: string | null;
   expiresAt: string;
+}
+
+/* ===================== Phase 5: inventory, notifications, customers, billing ===================== */
+
+export type StockStatus = "untracked" | "ok" | "low" | "out";
+export type StockMovementKind = "sale" | "refund" | "receive" | "adjust" | "count" | "waste";
+
+export interface InventoryItem {
+  productId: string;
+  name: string;
+  barcode: string;
+  productCode: string | null;
+  unit: string;
+  categoryId: string;
+  isActive: boolean;
+  trackStock: boolean;
+  stockQuantity: number;
+  lowStockThreshold: number | null;
+  purchasePrice: number;
+  salePrice: number;
+  stockValue: number;
+  status: StockStatus;
+}
+
+export interface InventoryListResponse {
+  items: InventoryItem[];
+  pagination: { page: number; limit: number; total: number; totalPages: number };
+  summary: { trackedCount: number; lowCount: number; outCount: number; stockValue: number };
+}
+
+export interface StockMovement {
+  id: string;
+  productId: string;
+  productName: string | null;
+  kind: StockMovementKind;
+  quantity: number;
+  balanceAfter: number;
+  reason: string | null;
+  transactionId: string | null;
+  createdByUserId: string | null;
+  createdAt: string;
+}
+
+export interface StockMovementListResponse {
+  items: StockMovement[];
+  pagination: { page: number; limit: number; total: number; totalPages: number };
+}
+
+export type NotificationType =
+  | "low_stock"
+  | "out_of_stock"
+  | "shift_difference"
+  | "register_offline"
+  | "trial_ending"
+  | "trial_expired"
+  | "invoice_issued"
+  | "invoice_overdue";
+
+export interface AppNotification {
+  id: string;
+  type: NotificationType | string;
+  severity: "info" | "warning" | "critical";
+  /** English fallback; the portal renders `type` + `data` in the user's language. */
+  title: string;
+  body: string;
+  link: string | null;
+  data: Record<string, string | number | null>;
+  readAt: string | null;
+  createdAt: string;
+}
+
+export interface NotificationListResponse {
+  items: AppNotification[];
+  unreadCount: number;
+}
+
+export interface Customer {
+  id: string;
+  customerNumber: number;
+  name: string;
+  email: string | null;
+  phone: string | null;
+  notes: string;
+  marketingConsent: boolean;
+  marketingConsentAt: string | null;
+  pointsBalance: number;
+  totalSpent: number;
+  visitCount: number;
+  lastVisitAt: string | null;
+  anonymized: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface LoyaltyLedgerEntry {
+  id: string;
+  kind: "earn" | "reverse" | "redeem" | "adjust";
+  points: number;
+  balanceAfter: number;
+  transactionId: string | null;
+  reason: string | null;
+  createdAt: string;
+}
+
+export interface CustomerDetail extends Customer {
+  ledger: LoyaltyLedgerEntry[];
+  receipts: { id: string; receiptNumber: number; transactionDatetime: string; amountDue: number; status: PosTransaction["status"]; isRefund: boolean }[];
+}
+
+export interface CustomerListResponse {
+  items: Customer[];
+  pagination: { page: number; limit: number; total: number; totalPages: number };
+}
+
+export interface LoyaltySettings {
+  enabled: boolean;
+  pointsPerDkk: number;
+  rewardThresholdPoints: number;
+  rewardDescription: string;
+  updatedAt: string | null;
+}
+
+export type PlanCode = "starter" | "business" | "pro";
+export type SubscriptionStatus = "trialing" | "active" | "past_due" | "canceled" | "expired";
+export interface PlanLimits {
+  registers: number | null;
+  branches: number | null;
+  staff: number | null;
+  teamMembers: number | null;
+}
+
+export interface BillingPlan {
+  code: PlanCode;
+  name: string;
+  price: number;
+  priceInclVat: number;
+  limits: PlanLimits;
+}
+
+export interface Subscription {
+  plan: PlanCode;
+  planName: string;
+  status: SubscriptionStatus;
+  provider: string;
+  trialEndsAt: string | null;
+  currentPeriodStart: string | null;
+  currentPeriodEnd: string | null;
+  cancelAtPeriodEnd: boolean;
+  canceledAt: string | null;
+}
+
+export interface BillingInvoice {
+  id: string;
+  invoiceNumber: string;
+  plan: PlanCode;
+  description: string;
+  periodStart: string;
+  periodEnd: string;
+  net: number;
+  vatRate: number;
+  vat: number;
+  gross: number;
+  currency: string;
+  status: "open" | "paid" | "void";
+  issuedAt: string;
+  dueAt: string;
+  paidAt: string | null;
+  overdue: boolean;
+}
+
+export interface BillingOverview {
+  subscription: Subscription;
+  active: boolean;
+  limits: PlanLimits;
+  usage: { registers: number; branches: number; staff: number; teamMembers: number };
+  plans: BillingPlan[];
+  invoices: BillingInvoice[];
+  provider: { name: string; label: string; simulated: boolean };
+  trialDays: number;
 }

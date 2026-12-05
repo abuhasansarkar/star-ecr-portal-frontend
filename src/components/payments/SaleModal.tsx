@@ -1,13 +1,13 @@
 "use client";
 
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { api, createClientTransactionId } from "@/lib/api";
 import { formatDkk, getErrorMessage, parseMoneyInput, roundToCash } from "@/utils/format";
 import ModalDrawer from "@/components/ui/ModalDrawer";
 import { Button, Field, Input, MoneyInput, Select } from "@/components/ui/primitives";
 import type { ToastMessage } from "@/components/ui/ToastBanner";
 import { useT } from "@/i18n";
-import type { Branch, CashDrawerShift, PaymentConfig, PaymentIntent, PaymentMethod, PosRegister, PosStaffAccount, Product } from "@/types/api";
+import type { Branch, CashDrawerShift, Customer, PaymentConfig, PaymentIntent, PaymentMethod, PosRegister, PosStaffAccount, Product } from "@/types/api";
 
 type CartLine = { productId: string; quantity: number };
 
@@ -47,6 +47,26 @@ export default function SaleModal({ onClose, onRecorded, notify, methods, branch
   const [creating, setCreating] = useState(false);
   const [cardIntent, setCardIntent] = useState<PaymentIntent | null>(null);
   const cardCancelRef = useRef(false);
+  // Loyalty customer (optional): search by name, phone, email or customer number.
+  const [customer, setCustomer] = useState<Customer | null>(null);
+  const [customerQuery, setCustomerQuery] = useState("");
+  const [customerResults, setCustomerResults] = useState<Customer[]>([]);
+
+  useEffect(() => {
+    const q = customerQuery.trim();
+    if (q.length < 2) return;
+    let active = true;
+    const timer = setTimeout(() => {
+      api.customers
+        .list({ search: q, limit: 5 })
+        .then((res) => active && setCustomerResults(res.data.items))
+        .catch(() => active && setCustomerResults([]));
+    }, 250);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [customerQuery]);
   // Idempotency key, kept across retries so a timed-out submit that reached the server is never
   // recorded twice. Generated once per mounted sale.
   const [clientTxId] = useState(() => createClientTransactionId());
@@ -117,6 +137,7 @@ export default function SaleModal({ onClose, onRecorded, notify, methods, branch
         staffUserId: staffId || null,
         deviceId: deviceId || null,
         customerReference: customerRef.trim() || null,
+        ...(customer ? { customerId: customer.id } : {}),
         isTraining: trainingEffective,
         lines: lines.map((l) => ({ productId: l.productId, quantity: l.quantity })),
         payments: [
@@ -126,11 +147,12 @@ export default function SaleModal({ onClose, onRecorded, notify, methods, branch
         ],
       });
       const roundingNote = res.data.rounding ? t(", cash rounding {amount}", { amount: formatDkk(res.data.rounding) }) : "";
+      const pointsNote = res.data.loyalty?.pointsEarned && customer ? t(" {name} earned {points} points.", { name: customer.name, points: res.data.loyalty.pointsEarned }) : "";
       notify({
         type: "success",
         message: res.data.idempotentReplay
           ? t("This sale was already recorded as receipt #{receiptNumber}; no duplicate was created.", { receiptNumber: res.data.receiptNumber })
-          : t("Recorded receipt #{receiptNumber} ({amount}{roundingNote}).", { receiptNumber: res.data.receiptNumber, amount: formatDkk(res.data.amountDue ?? res.data.grossAmount), roundingNote }),
+          : t("Recorded receipt #{receiptNumber} ({amount}{roundingNote}).", { receiptNumber: res.data.receiptNumber, amount: formatDkk(res.data.amountDue ?? res.data.grossAmount), roundingNote }) + pointsNote,
       });
       onClose();
       await onRecorded();
@@ -311,6 +333,57 @@ export default function SaleModal({ onClose, onRecorded, notify, methods, branch
           <Field label={t("Customer Reference")}>
             <Input value={customerRef} onChange={(e) => setCustomerRef(e.target.value)} placeholder={t("Table 4 / Order #...")} />
           </Field>
+        </div>
+
+        <div className="rounded-xl border border-border p-3">
+          {customer ? (
+            <div className="flex flex-wrap items-center justify-between gap-2" data-testid="sale-customer">
+              <div>
+                <div className="font-semibold text-foreground">
+                  {customer.name} <span className="font-mono text-foreground-subtle">#{customer.customerNumber}</span>
+                </div>
+                <div className="text-[11px] text-foreground-muted">{t("{points} points before this sale", { points: customer.pointsBalance })}</div>
+              </div>
+              <button type="button" onClick={() => setCustomer(null)} className="text-[11px] font-semibold text-accent hover:underline">
+                {t("Remove customer")}
+              </button>
+            </div>
+          ) : (
+            <div className="relative">
+              <Field label={t("Loyalty customer (optional)")}>
+                <Input
+                  type="search"
+                  value={customerQuery}
+                  onChange={(e) => {
+                    setCustomerQuery(e.target.value);
+                    if (e.target.value.trim().length < 2) setCustomerResults([]);
+                  }}
+                  placeholder={t("Name, phone, email or no.")}
+                  autoComplete="off"
+                />
+              </Field>
+              {customerResults.length > 0 ? (
+                <ul aria-label={t("Matching customers")} className="mt-1 divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
+                  {customerResults.map((c) => (
+                    <li key={c.id}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCustomer(c);
+                          setCustomerQuery("");
+                          setCustomerResults([]);
+                        }}
+                        className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left hover:bg-card-hover"
+                      >
+                        <span className="font-semibold text-foreground">{c.name}</span>
+                        <span className="text-[11px] text-foreground-muted">{[c.phone, c.email].filter(Boolean).join(" · ") || `#${c.customerNumber}`}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
+          )}
         </div>
 
         {usesTerminal && cardConfig ? (

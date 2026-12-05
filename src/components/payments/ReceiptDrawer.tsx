@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { formatDateTime, formatDkk, getErrorMessage, parseMoneyInput } from "@/utils/format";
 import { printHtml } from "@/utils/print";
@@ -8,7 +8,7 @@ import ModalDrawer from "@/components/ui/ModalDrawer";
 import { Button, Input, Select, TransactionStatusBadge } from "@/components/ui/primitives";
 import type { ToastMessage } from "@/components/ui/ToastBanner";
 import { useT } from "@/i18n";
-import type { PaymentMethod, PosTransaction } from "@/types/api";
+import type { Customer, PaymentMethod, PosTransaction } from "@/types/api";
 
 export interface ReceiptDrawerProps {
   tx: PosTransaction;
@@ -35,6 +35,20 @@ export default function ReceiptDrawer({ tx, methods, onClose, onOpenReceipt, onR
   const [receiptEmail, setReceiptEmail] = useState("");
   const [printing, setPrinting] = useState(false);
   const [emailing, setEmailing] = useState(false);
+  const [restock, setRestock] = useState(true);
+  const [customer, setCustomer] = useState<Customer | null>(null);
+
+  useEffect(() => {
+    if (!tx.customerId) return;
+    let active = true;
+    api.customers
+      .get(tx.customerId)
+      .then((res) => active && setCustomer(res.data))
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [tx.customerId]);
 
   const handlePrint = async () => {
     setPrinting(true);
@@ -97,8 +111,10 @@ export default function ReceiptDrawer({ tx, methods, onClose, onOpenReceipt, onR
         reason: refundReason.trim() || undefined,
         lines: whole ? undefined : refundSelection.map((s) => ({ lineId: s.line.id, quantity: s.quantity })),
         refundPaymentMethodCode: refundMethodCode || undefined,
+        ...(restock ? {} : { restock: false }),
       });
-      notify({ type: "success", message: t("Created refund receipt #{receiptNumber} ({amount}).", { receiptNumber: res.data.receiptNumber, amount: formatDkk(res.data.amountDue) }) });
+      const pointsNote = res.data.loyalty?.pointsReversed ? t(" {points} loyalty points were taken back.", { points: res.data.loyalty.pointsReversed }) : "";
+      notify({ type: "success", message: t("Created refund receipt #{receiptNumber} ({amount}).", { receiptNumber: res.data.receiptNumber, amount: formatDkk(res.data.amountDue) }) + pointsNote });
       onClose();
       await onRefunded();
     } catch (err: unknown) {
@@ -172,6 +188,16 @@ export default function ReceiptDrawer({ tx, methods, onClose, onOpenReceipt, onR
             </form>
           )}
         </div>
+
+        {tx.customerId ? (
+          <div data-testid="receipt-customer" className="rounded-xl border border-border bg-background-subtle px-4 py-2.5 text-foreground-muted">
+            {customer
+              ? customer.anonymized
+                ? t("Loyalty customer (data erased)")
+                : t("Loyalty customer: {name} (#{number}) · {points} points", { name: customer.name, number: customer.customerNumber, points: customer.pointsBalance })
+              : t("Loyalty customer")}
+          </div>
+        ) : null}
 
         {tx.originalTransactionId && (
           <div className="rounded-xl border border-border bg-background-subtle px-4 py-2.5 text-foreground-muted">
@@ -299,6 +325,10 @@ export default function ReceiptDrawer({ tx, methods, onClose, onOpenReceipt, onR
                   ))}
               </Select>
             </div>
+            <label className="flex cursor-pointer items-center gap-2 text-warning-foreground">
+              <input type="checkbox" checked={restock} onChange={(e) => setRestock(e.target.checked)} className="accent-accent" />
+              {t("Put returned goods back in stock (untick for damaged goods)")}
+            </label>
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"

@@ -8,6 +8,7 @@ import { api } from "@/lib/api";
 import type { RegisterSyncStatus } from "@/types/api";
 
 import { LanguageToggle, useT } from "@/i18n";
+import NotificationBell from "./NotificationBell";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 interface TopbarProps {
   onOpenSidebar?: () => void;
@@ -17,6 +18,9 @@ const pageTitles: Record<string, { title: string; subtitle: string }> = {
   "/dashboard": { title: "Merchant Overview", subtitle: "Live catalog, register sync, cash shifts & CVR status" },
   "/dashboard/products": { title: "Quick Catalog & Pricing", subtitle: "POS quick-keys, inline spreadsheet pricing & margin controls" },
   "/dashboard/categories": { title: "Product Categories", subtitle: "Grouped POS menus & multi-product batch creation" },
+  "/dashboard/inventory": { title: "Inventory", subtitle: "Stock levels, goods received, counts & low-stock alerts" },
+  "/dashboard/customers": { title: "Customers & Loyalty", subtitle: "Customer register, loyalty points & GDPR requests" },
+  "/dashboard/billing": { title: "Subscription & Billing", subtitle: "Your StarPay plan, usage limits & invoices" },
   "/dashboard/payments": { title: "Payments & POS Ledger", subtitle: "Live sales receipts, refunds, test checkout & tender methods" },
   "/dashboard/analytics": { title: "Sales & VAT Reports", subtitle: "Sales by product, category, time & staff, plus moms for the VAT return" },
   "/dashboard/reports": { title: "Daily Reports (X/Z)", subtitle: "Live X-report, day closing & tamper-evident Z-report history" },
@@ -164,6 +168,8 @@ export default function Topbar({ onOpenSidebar }: TopbarProps) {
             {t("Link Danish CVR")}
           </Link>
         )}
+
+        <NotificationBell />
 
         {/* User Initial Menu */}
         <div className="relative" ref={menuRef}>
