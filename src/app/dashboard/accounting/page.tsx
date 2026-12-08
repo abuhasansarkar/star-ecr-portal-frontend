@@ -181,10 +181,8 @@ export default function AccountingPage() {
     }
   };
 
-  const createOnlyNote = (
-    <p className="border-b border-border bg-background-subtle px-5 py-2 text-[11px] text-foreground-muted">
-      {t("Create only: name, code and rate cannot be changed or deleted, because they appear on past receipts and in SAF-T. Create a new one and deactivate the old one instead.")}
-    </p>
+  const createOnlyNote = (text: string) => (
+    <p className="border-b border-border bg-background-subtle px-5 py-2 text-[11px] text-foreground-muted">{text}</p>
   );
 
   return (
@@ -215,7 +213,7 @@ export default function AccountingPage() {
               {t("+ New Tax")}
             </button>
           </div>
-          {createOnlyNote}
+          {createOnlyNote(t("Create only: name, code and rate cannot be changed or deleted, because they appear on past receipts and in SAF-T. Create a new one and deactivate the old one instead."))}
 
           <div className="divide-y divide-border">
             {loading ? (
@@ -269,7 +267,7 @@ export default function AccountingPage() {
               {t("+ New Account")}
             </button>
           </div>
-          {createOnlyNote}
+          {createOnlyNote(t("Create only: code and name cannot be changed or deleted, because sales are booked on them. Create a new account and deactivate the old one instead."))}
 
           <div className="divide-y divide-border">
             {loading ? (

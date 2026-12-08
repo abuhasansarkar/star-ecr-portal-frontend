@@ -234,4 +234,19 @@ export const part9: Record<string, string> = {
   "{count} days ago": "for {count} dage siden",
   // Activity log area
   "Owner profile": "Ejerprofil",
+  // Topbar titles
+  "Who changed what, and when": "Hvem ændrede hvad, og hvornår",
+  "Invite your team with their own logins, roles and access dates": "Invitér dit team med eget login, rolle og adgangsperiode",
+  // POS rights and account note
+  "Create only: code and name cannot be changed or deleted, because sales are booked on them. Create a new account and deactivate the old one instead.": "Kun oprettelse: kode og navn kan ikke ændres eller slettes, fordi salget er bogført på dem. Opret en ny konto, og deaktivér den gamle i stedet.",
+  "Add / remove cash": "Lægge penge i / tage penge ud af skuffen",
+  "Put cash into or take cash out of the drawer": "Lægge kontanter i eller tage kontanter ud af kasseskuffen",
+  "Add / remove customer points": "Give / fjerne kundepoint",
+  "Give rewards and correct loyalty points": "Give belønninger og rette loyalitetspoint",
+  "Update categories and products": "Opdatere kategorier og varer",
+  "Change names, prices and categories on the till": "Ændre navne, priser og kategorier på kassen",
+  "Configure system settings": "Ændre systemindstillinger",
+  "Printer, receipt and till settings": "Printer-, kvitterings- og kasseindstillinger",
+  "Full control": "Fuld kontrol",
+  "Every right above, including future ones": "Alle rettighederne ovenfor, også fremtidige",
 };

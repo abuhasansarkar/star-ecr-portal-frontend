@@ -75,6 +75,19 @@ export function displayValue(v: unknown): string {
   return JSON.stringify(v);
 }
 
+/** Internal bookkeeping fields that say nothing to a shop owner. */
+const NOISE = new Set(["id", "merchantId", "createdAt", "updatedAt", "deletedAt", "version", "syncVersion", "tokenHash", "passwordHash"]);
+/** Fields that name the thing, shown first. */
+const LEAD = ["name", "username", "description", "code", "barcode", "email", "role"];
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function rank(row: DiffRow): number {
+  const lead = LEAD.indexOf(row.field);
+  if (lead >= 0) return lead;
+  // Links to other records (ids) go last: they mean little without the record's name.
+  return UUID_RE.test(row.after || row.before) ? 1000 : 100;
+}
+
 export interface DiffRow {
   field: string;
   before: string;
@@ -99,7 +112,12 @@ export function auditDiff(oldRaw: string | null | undefined, newRaw: string | nu
       const av = displayValue(a[field]);
       return { field, before: field in b ? bv : "", after: field in a ? av : "", changed: bv !== av };
     });
-    return before !== undefined && after !== undefined ? rows.filter((r) => r.changed) : rows;
+    const shown = before !== undefined && after !== undefined ? rows.filter((r) => r.changed) : rows;
+    const useful = shown.filter((r) => !NOISE.has(r.field));
+    return (useful.length ? useful : shown)
+      .map((r, i) => ({ r, i }))
+      .sort((a, b) => rank(a.r) - rank(b.r) || a.i - b.i)
+      .map(({ r }) => r);
   }
   return [{ field: "value", before: displayValue(before), after: displayValue(after), changed: true }];
 }

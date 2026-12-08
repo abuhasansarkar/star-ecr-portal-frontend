@@ -74,6 +74,18 @@ describe("Activity log helpers", () => {
     expect(auditDiff(null, null)).toEqual([]);
   });
 
+  it("puts the name first, links to other records last, and hides internal fields", () => {
+    const created = JSON.stringify({
+      id: "8f0c1a2b-1111-4222-8333-944455556666",
+      merchantId: "abc",
+      categoryId: "7d9e2b22-3a8a-48b1-9fb1-6f93667cf909",
+      salePrice: 25,
+      name: "Cola",
+      createdAt: "2026-12-08T10:00:00Z",
+    });
+    expect(auditDiff(null, created).map((r) => r.field)).toEqual(["name", "salePrice", "categoryId"]);
+  });
+
   it("ends an access day at Danish midnight, in winter and summer", () => {
     expect(danishDayEndIso("2030-01-15")).toBe("2030-01-15T23:00:00.000Z");
     expect(danishDayEndIso("2030-06-30")).toBe("2030-06-30T22:00:00.000Z");

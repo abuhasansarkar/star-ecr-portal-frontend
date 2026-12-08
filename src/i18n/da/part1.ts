@@ -141,7 +141,7 @@ export const part1: Record<string, string> = {
   "The end date must be on or after the start date.": "Slutdatoen skal være samme dag som eller efter startdatoen.",
   "Sales by": "Salg pr.",
   "Preparing...": "Forbereder...",
-  "Download CSV": "Download CSV",
+  "Download CSV": "Hent CSV",
   "Group sales by": "Gruppér salg efter",
   "Receipts": "Kvitteringer",
   "Units": "Antal",
