@@ -286,4 +286,9 @@ export const part9: Record<string, string> = {
   // Staff page headings
   "Each cashier logs in at the till with a username and PIN. Their role decides what they may do.": "Hver ekspedient logger ind på kassen med brugernavn og PIN. Rollen bestemmer, hvad vedkommende må.",
   "Till roles and rights": "Kasseroller og rettigheder",
+  // Administrators manage the team
+  "Only the account owner and administrators can manage team access.": "Kun kontoejeren og administratorer kan administrere teamadgang.",
+  "As an administrator you can manage everyone except administrators. Only the account owner can add or change an administrator.": "Som administrator kan du administrere alle undtagen administratorer. Kun kontoejeren kan tilføje eller ændre en administrator.",
+  "Owner only": "Kun ejeren",
+  "Everything except billing, company identity (CVR, Google onboarding) and other administrators.": "Alt undtagen abonnement, virksomhedens identitet (CVR, Google-onboarding) og andre administratorer.",
 };

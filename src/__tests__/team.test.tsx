@@ -27,7 +27,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
 });
 
 const authState = {
-  user: { id: "owner", email: "owner@kaffe.dk", emailVerified: true, role: "merchant" } as { id: string; email: string; emailVerified: boolean; role: string },
+  user: { id: "owner", email: "owner@kaffe.dk", emailVerified: true, role: "merchant", teamRole: null } as { id: string; email: string; emailVerified: boolean; role: string; teamRole: string | null },
   signIn: vi.fn(),
 };
 vi.mock("@/hooks", () => ({ useAuth: () => authState }));
@@ -49,6 +49,7 @@ const overview = {
 beforeEach(() => {
   vi.clearAllMocks();
   authState.user.role = "merchant";
+  authState.user.teamRole = null;
   searchToken = "tok_1234567890abcdefghijklmnop";
   t.list.mockReturnValue(ok(overview));
 });
@@ -125,10 +126,30 @@ describe("Team page", () => {
     await waitFor(() => expect(t.removeMember).toHaveBeenCalledWith("m1"));
   });
 
-  it("is not available to team logins", () => {
+  it("lets an administrator manage everyone except administrators", async () => {
     authState.user.role = "team";
+    authState.user.teamRole = "administrator";
+    t.list.mockReturnValue(ok({
+      ...overview,
+      members: [...overview.members, { ...overview.members[0], id: "m3", userId: "u3", role: "administrator", name: "Ada Admin", email: "ada@kaffe.dk" }],
+      invitations: [...overview.invitations, { ...overview.invitations[0], id: "i9", email: "ny.admin@kaffe.dk", name: "Ny Admin", role: "administrator" }],
+    }));
     render(<TeamPage />);
-    expect(screen.getByText(/only the account owner/i)).toBeInTheDocument();
+    await screen.findByText("Ada Admin");
+    expect(screen.queryByRole("radio", { name: /^administrator/i })).not.toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /manager/i })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Edit Ada Admin" })).not.toBeInTheDocument();
+    expect(screen.getAllByText("Owner only")).toHaveLength(2); // Ada's row and the administrator invitation
+    fireEvent.click(screen.getByRole("button", { name: "Edit Mette Leder" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(within(dialog).getByLabelText("Role")).queryByRole("option", { name: "Administrator" })).not.toBeInTheDocument();
+  });
+
+  it("is not available to other team logins", () => {
+    authState.user.role = "team";
+    authState.user.teamRole = "manager";
+    render(<TeamPage />);
+    expect(screen.getByText(/only the account owner and administrators/i)).toBeInTheDocument();
     expect(t.list).not.toHaveBeenCalled();
   });
 });

@@ -16,7 +16,7 @@ import { TableSkeleton } from "@/components/ui/primitives";
 const ROLE_INFO: Record<TeamRole, { label: string; description: string }> = {
   administrator: {
     label: "Administrator",
-    description: "Everything except billing, company identity (CVR, Google onboarding) and the team itself.",
+    description: "Everything except billing, company identity (CVR, Google onboarding) and other administrators.",
   },
   manager: {
     label: "Manager",
@@ -70,6 +70,11 @@ export default function TeamPage() {
   const { user } = useAuth();
   const refreshKey = useRefreshKey();
   const isOwner = user?.role !== "team";
+  // Administrators manage the team too, but cannot create, change or remove administrators.
+  const isAdministrator = user?.role === "team" && user?.teamRole === "administrator";
+  const canManage = isOwner || isAdministrator;
+  const assignableRoles = isAdministrator ? ROLES.filter((r) => r !== "administrator") : ROLES;
+  const mayManageRole = (r: TeamRole) => !isAdministrator || r !== "administrator";
   const [data, setData] = useState<TeamOverview | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -93,7 +98,7 @@ export default function TeamPage() {
   };
 
   useEffect(() => {
-    if (!isOwner) return;
+    if (!canManage) return;
     let active = true;
     api.team
       .list()
@@ -111,12 +116,12 @@ export default function TeamPage() {
     return () => {
       active = false;
     };
-  }, [reloadKey, refreshKey, isOwner, t]);
+  }, [reloadKey, refreshKey, canManage, t]);
 
-  if (!isOwner) {
+  if (!canManage) {
     return (
       <div className="p-8 max-w-xl mx-auto text-center text-sm text-foreground-muted">
-        {t("Only the account owner can manage team access.")}
+        {t("Only the account owner and administrators can manage team access.")}
       </div>
     );
   }
@@ -229,6 +234,9 @@ export default function TeamPage() {
           <div>
             <h2 className="text-base font-bold text-foreground">{t("Invite a team member")}</h2>
             <p className="text-foreground-muted">{t("They get their own login, so you never share your password. Everything they change is logged with their name.")}</p>
+            {isAdministrator ? (
+              <p className="mt-1 text-foreground-muted">{t("As an administrator you can manage everyone except administrators. Only the account owner can add or change an administrator.")}</p>
+            ) : null}
           </div>
           <div>
             <label htmlFor="invite-name" className="block font-semibold text-foreground mb-1">{t("Name")}</label>
@@ -240,7 +248,7 @@ export default function TeamPage() {
           </div>
           <fieldset className="space-y-2">
             <legend className="font-semibold text-foreground mb-1">{t("Role")}</legend>
-            {ROLES.map((r) => (
+            {assignableRoles.map((r) => (
               <label key={r} className={`flex gap-2 rounded-xl border p-3 cursor-pointer ${draft.role === r ? "border-accent bg-accent-subtle" : "border-border"}`}>
                 <input type="radio" name="invite-role" value={r} checked={draft.role === r} onChange={() => setDraft((d) => ({ ...d, role: r }))} className="mt-0.5 accent-accent" />
                 <span>
@@ -313,7 +321,9 @@ export default function TeamPage() {
                           </td>
                           <td className="p-3">{m.twoFactorEnabled ? <span className="text-success-foreground font-semibold">{t("On")}</span> : <span className="text-foreground-muted">{t("Off")}</span>}</td>
                           <td className="p-3 text-right">
-                            {status !== "removed" ? (
+                            {status !== "removed" && !mayManageRole(m.role) ? (
+                              <span className="text-foreground-subtle">{t("Owner only")}</span>
+                            ) : status !== "removed" ? (
                               <button
                                 type="button"
                                 onClick={() => openEdit(m)}
@@ -347,14 +357,18 @@ export default function TeamPage() {
                         {i.accessExpiresAt ? ` · ${t("access until {date}", { date: lastDay(i.accessExpiresAt) ?? "" })}` : ""} · {t("link expires {date}", { date: formatDateTime(i.expiresAt) })}
                       </span>
                     </span>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => act(() => api.team.revokeInvitation(i.id), t("Invitation to {email} withdrawn.", { email: i.email }))}
-                      className="font-semibold text-error hover:underline disabled:opacity-50"
-                    >
-                      {t("Withdraw")}
-                    </button>
+                    {mayManageRole(i.role) ? (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => act(() => api.team.revokeInvitation(i.id), t("Invitation to {email} withdrawn.", { email: i.email }))}
+                        className="font-semibold text-error hover:underline disabled:opacity-50"
+                      >
+                        {t("Withdraw")}
+                      </button>
+                    ) : (
+                      <span className="text-foreground-subtle">{t("Owner only")}</span>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -419,7 +433,7 @@ export default function TeamPage() {
             <div>
               <label htmlFor="edit-role" className="block font-semibold text-foreground mb-1">{t("Role")}</label>
               <select id="edit-role" value={editRole} onChange={(e) => setEditRole(e.target.value as TeamRole)} className={input}>
-                {ROLES.map((r) => (
+                {assignableRoles.map((r) => (
                   <option key={r} value={r}>{roleLabel(r)}</option>
                 ))}
               </select>
