@@ -40,6 +40,7 @@ import {
   ElectronicJournalEvent,
   SaftExportRecord,
   ConfigAuditLog,
+  StaffLoginResult,
   AuditLogFilters,
   AuditLogFacets,
   OutboundSyncItem,
@@ -744,7 +745,7 @@ export const api = {
         `/api/v1/staff/sessions${activeOnly ? "?activeOnly=true" : ""}`
       ),
     loginSession: (data: { username: string; password: string; deviceId?: string | null }) =>
-      request<ApiResponse<{ session: PosStaffSession; staff: PosStaffAccount }>>(
+      request<ApiResponse<StaffLoginResult>>(
         "/api/v1/staff/sessions/login",
         { method: "POST", body: JSON.stringify(data) }
       ),

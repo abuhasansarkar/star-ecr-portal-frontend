@@ -464,6 +464,26 @@ export interface PosStaffSession {
   username?: string | null;
 }
 
+/** Why a cashier login was refused (errors[0].code from the server). */
+export type StaffLoginRefusal =
+  | "STAFF_BAD_CREDENTIALS"
+  | "STAFF_LOCKED"
+  | "STAFF_INACTIVE"
+  | "STAFF_EXPIRED"
+  | "STAFF_OUTSIDE_HOURS"
+  | "REGISTER_NOT_FOUND";
+
+/** Things that will stop the cashier at the till even though the login worked. */
+export type StaffLoginWarning = "NO_ROLE" | "NO_SALE_RIGHT" | "REGISTER_OTHER_BRANCH" | "REGISTER_OFFLINE";
+
+export interface StaffLoginResult {
+  session: PosStaffSession;
+  staff: PosStaffAccount;
+  role: { id: string; name: string; rights: string[] } | null;
+  register: { id: string; name: string; terminalId: string; branchId: string | null; lastHeartbeatAt: string | null } | null;
+  warnings: StaffLoginWarning[];
+}
+
 export interface PaymentMethod {
   id: string;
   merchantId: string;

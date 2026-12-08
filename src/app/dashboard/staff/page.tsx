@@ -2,14 +2,15 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
-import { formatDateTime, getErrorMessage } from "@/utils/format";
+import { formatDate, formatDateTime, getErrorMessage } from "@/utils/format";
+import { ApiError } from "@/lib/api";
 import ModalDrawer from "@/components/ui/ModalDrawer";
 import ToastBanner, { type ToastMessage } from "@/components/ui/ToastBanner";
-import type { Branch, PosRegister, PosRole, PosStaffAccount, PosStaffSession } from "@/types/api";
+import type { Branch, PosRegister, PosRole, PosStaffAccount, PosStaffSession, StaffLoginRefusal, StaffLoginResult, StaffLoginWarning } from "@/types/api";
 
 import { useT } from "@/i18n";
 import { TableSkeleton } from "@/components/ui/primitives";
-import { ALL_DAYS, WEEKDAYS, dayOn, describeHours, expiryDayInput, isStaffExpired, toggleDay } from "@/utils/staffAccess";
+import { ALL_DAYS, WEEKDAYS, dayOn, describeHours, expiryDayInput, isStaffExpired, timeAgo, toggleDay } from "@/utils/staffAccess";
 const PERMISSION_KEYS = [
   "sale",
   "refund",
@@ -94,7 +95,9 @@ export default function StaffPage() {
   const [loginUsername, setLoginUsername] = useState("");
   const [loginPassword, setLoginPassword] = useState("");
   const [loginDeviceId, setLoginDeviceId] = useState("");
-  const [activeSession, setActiveSession] = useState<PosStaffSession | null>(null);
+  const [testResult, setTestResult] = useState<StaffLoginResult | null>(null);
+  const [testError, setTestError] = useState<{ title: string; detail: string } | null>(null);
+  const activeSession = testResult?.session ?? null;
   const [openSessions, setOpenSessions] = useState<PosStaffSession[]>([]);
   const [sessionBusy, setSessionBusy] = useState(false);
 
@@ -229,22 +232,74 @@ export default function StaffPage() {
     }
   };
 
+  /** Plain-language explanation of a refused test login, from the server's reason code. */
+  const explainRefusal = (err: unknown, username: string): { title: string; detail: string } => {
+    const info = (err instanceof ApiError && Array.isArray(err.errors) ? err.errors[0] : null) as
+      | ({ code?: StaffLoginRefusal } & Record<string, unknown>)
+      | null;
+    switch (info?.code) {
+      case "STAFF_BAD_CREDENTIALS":
+        return {
+          title: t("Wrong username or PIN"),
+          detail: t("Check the spelling of the username and the PIN. After 5 wrong PINs the account is locked for 15 minutes."),
+        };
+      case "STAFF_LOCKED":
+        return {
+          title: t("Locked after 5 wrong PINs"),
+          detail: t("The account opens again at {time}. Until then nobody can log in with it, not even with the right PIN.", { time: formatDateTime(String(info.lockedUntil ?? "")) }),
+        };
+      case "STAFF_INACTIVE":
+        return {
+          title: t("The account is switched off"),
+          detail: t("The PIN is right, but {username} is set to inactive. Edit the account and tick Active to let them log in.", { username }),
+        };
+      case "STAFF_EXPIRED":
+        return {
+          title: t("The account has expired"),
+          detail: t("The PIN is right, but the account only worked until {date}. Edit the account to extend or remove the end date.", {
+            date: formatDate(`${expiryDayInput(String(info.expiresAt ?? ""))}T12:00:00`),
+          }),
+        };
+      case "STAFF_OUTSIDE_HOURS": {
+        const when = describeHours(
+          { loginDays: (info.loginDays as number | null) ?? null, loginFrom: (info.loginFrom as string | null) ?? null, loginTo: (info.loginTo as string | null) ?? null },
+          t
+        );
+        return {
+          title: t("Outside the allowed login times"),
+          detail: t("The PIN is right, but {username} may only log in {when} (Danish time). Edit the account to change the times.", { username, when }),
+        };
+      }
+      case "REGISTER_NOT_FOUND":
+        return { title: t("Register not found"), detail: t("The chosen register no longer exists. Reload the page and choose another one.") };
+      default:
+        return { title: t("The test login failed"), detail: getErrorMessage(err, t("POS login failed.")) };
+    }
+  };
+
+  const WARNING_TEXT: Record<StaffLoginWarning, string> = {
+    NO_ROLE: "This cashier has no role, so the till will refuse every action. Give them a role.",
+    NO_SALE_RIGHT: "The role does not include Record sales, so this cashier cannot sell.",
+    REGISTER_OTHER_BRANCH: "The register belongs to another branch than the cashier.",
+    REGISTER_OFFLINE: "The register has not been in contact for more than 10 minutes. Check that it is switched on and online.",
+  };
+
   const handleStaffLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setSessionBusy(true);
+    setTestError(null);
     try {
       const res = await api.staff.loginSession({
         username: loginUsername.trim(),
         password: loginPassword,
         deviceId: loginDeviceId || null,
       });
-      setActiveSession(res.data.session);
-      setToast({
-        type: "success",
-        message: t("POS Session started for {username} (logged to Electronic Journal).", { username: res.data.staff.username }),
-      });
+      setTestResult(res.data);
+      setLoginPassword("");
+      await loadAll();
     } catch (err: unknown) {
-      setToast({ type: "error", message: getErrorMessage(err, t("POS login failed.")) });
+      setTestResult(null);
+      setTestError(explainRefusal(err, loginUsername.trim()));
     } finally {
       setSessionBusy(false);
     }
@@ -255,8 +310,9 @@ export default function StaffPage() {
     setSessionBusy(true);
     try {
       await api.staff.logoutSession(activeSession.id);
-      setActiveSession(null);
-      setToast({ type: "info", message: t("POS staff session ended (`STAFF_LOGOUT` recorded).") });
+      setTestResult(null);
+      setToast({ type: "info", message: t("Test login ended. The logout is recorded in the electronic journal.") });
+      await loadAll();
     } catch (err: unknown) {
       setToast({ type: "error", message: getErrorMessage(err, t("POS logout failed.")) });
     } finally {
@@ -274,7 +330,7 @@ export default function StaffPage() {
           <div>
             <h2 className="text-base font-bold text-foreground">{t("POS Staff Accounts")}</h2>
             <p className="text-xs text-foreground-muted">
-              Cashier and manager terminal logins (`scrypt`-hashed PINs, assigned to branches &amp; roles).
+              {t("Each cashier logs in at the till with a username and PIN. Their role decides what they may do.")}
             </p>
           </div>
           <button
@@ -408,7 +464,7 @@ export default function StaffPage() {
         <div className="rounded-2xl border border-border bg-card p-5 shadow-xs space-y-4">
           <div className="flex items-center justify-between">
             <div>
-              <h3 className="text-base font-bold text-foreground">POS Roles &amp; Permissions</h3>
+              <h3 className="text-base font-bold text-foreground">{t("Till roles and rights")}</h3>
               <p className="text-xs text-foreground-muted">
                 {t("Deny by default: staff can only do what their role explicitly allows.")}
               </p>
@@ -472,34 +528,72 @@ export default function StaffPage() {
 
         <div className="rounded-2xl border border-border bg-card p-5 shadow-xs space-y-4">
           <div>
-            <h3 className="text-base font-bold text-foreground">{t("POS Terminal Session Tester")}</h3>
+            <h3 className="text-base font-bold text-foreground">{t("Test cashier login")}</h3>
             <p className="text-xs text-foreground-muted">
-              Authenticate a staff PIN session (`/api/v1/staff/sessions/login` &amp; `/logout`) and write to the Electronic Journal.
+              {t("Check that a cashier's username, PIN and role work before they use the till. The test logs in like a till does, and the login and logout are recorded in the electronic journal.")}
             </p>
           </div>
 
-          {activeSession ? (
-            <div className="rounded-xl border border-success/40 bg-success-subtle p-4 space-y-3 text-xs">
-              <div className="font-bold text-success-foreground" role="status">{t("Active Staff Session Running")}</div>
-              <div className="font-mono text-foreground">{t("Session ID:")} {activeSession.id}</div>
-              <div className="text-foreground-muted">{t("Started:")} {formatDateTime(activeSession.loginTime)}</div>
+          {testResult ? (
+            <div className="rounded-xl border border-success/40 bg-success-subtle p-4 space-y-3 text-xs" role="status">
+              <div className="font-bold text-success-foreground">{t("{username} is logged in", { username: testResult.staff.username })}</div>
+              <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+                <dt className="font-semibold text-foreground-muted">{t("Role")}</dt>
+                <dd className="text-foreground">{testResult.role ? testResult.role.name : t("No role")}</dd>
+                {testResult.role ? (
+                  <>
+                    <dt className="font-semibold text-foreground-muted">{t("May")}</dt>
+                    <dd className="text-foreground">
+                      {testResult.role.rights.length ? testResult.role.rights.map((r) => t(PERMISSION_LABELS[r as PermissionKey]?.label ?? r)).join(", ") : t("Nothing")}
+                    </dd>
+                  </>
+                ) : null}
+                <dt className="font-semibold text-foreground-muted">{t("Register")}</dt>
+                <dd className="text-foreground">
+                  {testResult.register ? `${testResult.register.name} (${testResult.register.terminalId})` : t("No register chosen")}
+                </dd>
+                {testResult.register ? (
+                  <>
+                    <dt className="font-semibold text-foreground-muted">{t("Last contact")}</dt>
+                    <dd className="text-foreground" title={testResult.register.lastHeartbeatAt ? formatDateTime(testResult.register.lastHeartbeatAt) : undefined}>
+                      {testResult.register.lastHeartbeatAt ? timeAgo(testResult.register.lastHeartbeatAt, t) : t("Never connected")}
+                    </dd>
+                  </>
+                ) : null}
+                <dt className="font-semibold text-foreground-muted">{t("Started")}</dt>
+                <dd className="text-foreground">{formatDateTime(testResult.session.loginTime)}</dd>
+              </dl>
+              {testResult.warnings.length ? (
+                <ul className="space-y-1 rounded-lg border border-warning/40 bg-warning-subtle p-2 text-warning-foreground">
+                  {testResult.warnings.map((w) => (
+                    <li key={w}>⚠ {t(WARNING_TEXT[w] ?? w)}</li>
+                  ))}
+                </ul>
+              ) : null}
               <button
                 type="button"
                 disabled={sessionBusy}
                 onClick={handleStaffLogout}
                 className="rounded-xl bg-error px-4 py-2 font-semibold text-white disabled:opacity-50"
               >
-                {sessionBusy ? t("Ending...") : t("End Staff Session (STAFF_LOGOUT)")}
+                {sessionBusy ? t("Ending...") : t("End test login")}
               </button>
             </div>
           ) : (
             <form onSubmit={handleStaffLogin} className="space-y-3 text-xs">
+              {testError ? (
+                <div role="alert" className="rounded-xl border border-error/30 bg-error-subtle p-3">
+                  <p className="font-bold text-error">{testError.title}</p>
+                  <p className="mt-0.5 text-foreground">{testError.detail}</p>
+                </div>
+              ) : null}
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label htmlFor="staff-username" className="block font-semibold text-foreground mb-1">{t("Username")}</label>
                   <input id="staff-username"
                     type="text"
                     required
+                    autoComplete="off"
                     value={loginUsername}
                     onChange={(e) => setLoginUsername(e.target.value)}
                     className="w-full rounded-xl border border-border bg-background px-3 py-2 font-mono"
@@ -510,6 +604,7 @@ export default function StaffPage() {
                   <input id="staff-pin-password"
                     type="password"
                     required
+                    autoComplete="off"
                     value={loginPassword}
                     onChange={(e) => setLoginPassword(e.target.value)}
                     className="w-full rounded-xl border border-border bg-background px-3 py-2 font-mono"
@@ -517,16 +612,16 @@ export default function StaffPage() {
                 </div>
               </div>
               <div>
-                <label htmlFor="staff-pos-terminal-optional" className="block font-semibold text-foreground mb-1">{t("POS Terminal (Optional)")}</label>
+                <label htmlFor="staff-pos-terminal-optional" className="block font-semibold text-foreground mb-1">{t("Register (optional)")}</label>
                 <select id="staff-pos-terminal-optional"
                   value={loginDeviceId}
                   onChange={(e) => setLoginDeviceId(e.target.value)}
                   className="w-full rounded-xl border border-border bg-background px-3 py-2"
                 >
-                  <option value="">{t("Any Register")}</option>
+                  <option value="">{t("No particular register")}</option>
                   {registers.map((r) => (
                     <option key={r.id} value={r.id}>
-                      {r.terminalId} — {r.name}
+                      {r.name} ({r.terminalId}) · {r.lastHeartbeatAt ? t("last contact {when}", { when: timeAgo(r.lastHeartbeatAt, t) }) : t("never connected")}
                     </option>
                   ))}
                 </select>
@@ -536,7 +631,7 @@ export default function StaffPage() {
                 disabled={sessionBusy}
                 className="rounded-xl bg-accent px-4 py-2 font-semibold text-white disabled:opacity-50"
               >
-                {sessionBusy ? t("Authenticating...") : t("Start POS Session (STAFF_LOGIN)")}
+                {sessionBusy ? t("Testing...") : t("Test login")}
               </button>
             </form>
           )}
@@ -564,7 +659,7 @@ export default function StaffPage() {
                         setSessionBusy(true);
                         try {
                           await api.staff.logoutSession(sess.id);
-                          if (activeSession?.id === sess.id) setActiveSession(null);
+                          if (activeSession?.id === sess.id) setTestResult(null);
                           setToast({ type: "success", message: t("Staff session ended.") });
                           await loadAll();
                         } catch (err: unknown) {

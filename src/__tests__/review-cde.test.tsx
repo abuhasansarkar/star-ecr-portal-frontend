@@ -24,7 +24,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
 });
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => "/dashboard" }));
 
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 import ActivityLogPage from "@/app/dashboard/compliance/activity/page";
 import StaffPage from "@/app/dashboard/staff/page";
 import AccountingPage from "@/app/dashboard/accounting/page";
@@ -225,6 +225,54 @@ describe("Staff access limits and new rights (items 18-19)", () => {
     await waitFor(() => expect(m.staff.createRole).toHaveBeenCalled());
     const blob = JSON.parse(m.staff.createRole.mock.calls[0][0].permissionsBlob);
     expect(blob.fullControl).toBe(true);
+  });
+});
+
+// ---------------------------------------------------------------------------
+describe("Test cashier login (item 19a)", () => {
+  const fill = async (user: string, pin: string, registerId = "") => {
+    render(<StaffPage />);
+    fireEvent.change(await screen.findByLabelText("Username"), { target: { value: user } });
+    fireEvent.change(screen.getByLabelText("PIN / Password"), { target: { value: pin } });
+    if (registerId) fireEvent.change(screen.getByLabelText("Register (optional)"), { target: { value: registerId } });
+    fireEvent.click(screen.getByRole("button", { name: "Test login" }));
+  };
+
+  it("shows the role's rights, the register's last contact and what will go wrong at the till", async () => {
+    m.registers.syncStatus.mockReturnValue(ok({ registers: [{ id: "reg1", name: "Kasse 1", terminalId: "T1", lastHeartbeatAt: "2026-12-08T08:00:00Z" }] }));
+    m.staff.loginSession.mockReturnValue(ok({
+      session: { id: "sess1", merchantId: "u", staffUserId: "s1", loginTime: "2026-12-08T10:00:00Z" },
+      staff: { id: "s1", username: "ida" },
+      role: { id: "r1", name: "kasserer", rights: ["sale", "shiftClose"] },
+      register: { id: "reg1", name: "Kasse 1", terminalId: "T1", branchId: null, lastHeartbeatAt: "2026-12-08T08:00:00Z" },
+      warnings: ["REGISTER_OFFLINE"],
+    }));
+    m.staff.logoutSession.mockReturnValue(ok({}));
+    await fill("ida", "4711", "reg1");
+    await waitFor(() => expect(m.staff.loginSession).toHaveBeenCalledWith({ username: "ida", password: "4711", deviceId: "reg1" }));
+    const box = await screen.findByRole("status");
+    expect(within(box).getByText("ida is logged in")).toBeInTheDocument();
+    expect(within(box).getByText("Record sales, Close shifts")).toBeInTheDocument();
+    expect(within(box).getByText("Kasse 1 (T1)")).toBeInTheDocument();
+    expect(within(box).getByText(/not been in contact for more than 10 minutes/)).toBeInTheDocument();
+    fireEvent.click(within(box).getByRole("button", { name: "End test login" }));
+    await waitFor(() => expect(m.staff.logoutSession).toHaveBeenCalledWith("sess1"));
+    expect(await screen.findByRole("button", { name: "Test login" })).toBeInTheDocument();
+  });
+
+  it.each([
+    [new ApiError(401, "x", [{ code: "STAFF_BAD_CREDENTIALS" }]), "Wrong username or PIN", /locked for 15 minutes/],
+    [new ApiError(403, "x", [{ code: "STAFF_INACTIVE" }]), "The account is switched off", /ida is set to inactive/],
+    [new ApiError(403, "x", [{ code: "STAFF_EXPIRED", expiresAt: "2026-12-01T23:00:00Z" }]), "The account has expired", /until 01\.12\.2026/],
+    [new ApiError(403, "x", [{ code: "STAFF_OUTSIDE_HOURS", loginDays: 31, loginFrom: "08:00", loginTo: "17:00" }]), "Outside the allowed login times", /Mon–Fri 08:00–17:00/],
+    [new ApiError(429, "x", [{ code: "STAFF_LOCKED", lockedUntil: "2026-12-08T10:15:00Z" }]), "Locked after 5 wrong PINs", /opens again at/],
+    [new ApiError(500, "Database down"), "The test login failed", /Database down/],
+  ])("explains a refusal in plain words (%#)", async (err, title, detail) => {
+    m.staff.loginSession.mockRejectedValue(err);
+    await fill("ida", "4711");
+    const alert = await screen.findByRole("alert");
+    expect(within(alert).getByText(title)).toBeInTheDocument();
+    expect(alert).toHaveTextContent(detail);
   });
 });
 
