@@ -11,6 +11,7 @@ import {
   User,
   Session,
   Product,
+  MerchantSettings,
   ProductListResponse,
   ProductListParams,
   ProductPayload,
@@ -448,6 +449,12 @@ export const api = {
     get: (id: string) => request<ApiResponse<Product>>(`/api/v1/products/${id}`),
     priceHistory: (id: string) =>
       request<ApiResponse<ProductPriceHistoryItem[]>>(`/api/v1/products/${id}/price-history`),
+    /** Replace the products sold automatically with this one (same quantity, own receipt line). */
+    setLinks: (id: string, linkedProductIds: string[]) =>
+      request<ApiResponse<Product>>(`/api/v1/products/${id}/links`, {
+        method: "PUT",
+        body: JSON.stringify({ linkedProductIds }),
+      }),
     create: (data: ProductPayload) =>
       request<ApiResponse<Product>>("/api/v1/products", {
         method: "POST",
@@ -978,6 +985,14 @@ export const api = {
       request<ApiResponse<NotificationListResponse>>(`/api/v1/notifications${buildQueryString(params)}`),
     markRead: (id: string) => request<ApiResponse<AppNotification>>(`/api/v1/notifications/${id}/read`, { method: "POST" }),
     markAllRead: () => request<ApiResponse<{ updated: number }>>("/api/v1/notifications/read-all", { method: "POST" }),
+  },
+
+  settings: {
+    get: () => request<ApiResponse<MerchantSettings>>("/api/v1/settings/merchant"),
+    update: (data: Partial<Pick<MerchantSettings, "lowMarginPct" | "notificationEmails">> & { emailGroups?: Partial<MerchantSettings["emailGroups"]> }) =>
+      request<ApiResponse<MerchantSettings>>("/api/v1/settings/merchant", { method: "PATCH", body: JSON.stringify(data) }),
+    testEmail: () =>
+      request<ApiResponse<{ delivered: boolean; recipients: string[]; message?: string }>>("/api/v1/settings/merchant/test-email", { method: "POST" }),
   },
 
   billing: {

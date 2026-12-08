@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
+import LinkedProductsPicker from "@/components/catalog/LinkedProductsPicker";
 import ModalDrawer from "@/components/ui/ModalDrawer";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import { api } from "@/lib/api";
@@ -16,12 +17,19 @@ import type {
   Product,
   ProductCategory,
   ProductPayload,
+  ProductLink,
   ProductPriceHistoryItem,
   RevenueAccount,
   TaxRate,
 } from "@/types/api";
 
 import { useT } from "@/i18n";
+
+/** Till display limits, same as the API: 8-digit prices, 4-digit sequence, 8-character unit. */
+export const MAX_PRICE_DKK = 999999.99;
+export const MAX_SEQUENCE = 9999;
+export const MAX_UNIT_LENGTH = 8;
+
 interface ProductFormDrawerProps {
   open: boolean;
   onClose: () => void;
@@ -31,6 +39,7 @@ interface ProductFormDrawerProps {
   revenueAccounts: RevenueAccount[];
   branches: Branch[];
   defaultCategoryId?: string;
+  lowMarginPct?: number;
   onSaved: (saved: Product, isNew: boolean) => void;
   onDeleted: (deletedId: string, hard: boolean) => void;
 }
@@ -43,6 +52,7 @@ function ProductFormBody({
   revenueAccounts,
   branches,
   defaultCategoryId,
+  lowMarginPct,
   onSaved,
   onDeleted,
 }: Omit<ProductFormDrawerProps, "open">) {
@@ -82,6 +92,29 @@ function ProductFormBody({
   const [history, setHistory] = useState<ProductPriceHistoryItem[]>([]);
   const [loadingHistory, setLoadingHistory] = useState(false);
 
+  const [links, setLinks] = useState<ProductLink[]>(product?.links ?? []);
+  const [lastChange, setLastChange] = useState<Product["lastChange"]>(product?.lastChange ?? null);
+  const initialLinkIds = (product?.links ?? []).map((l) => l.id).join(",");
+
+  // The list row has no "last changed by"; the detail call adds it (and fresh links).
+  useEffect(() => {
+    if (!product) return;
+    let active = true;
+    api.products
+      .get(product.id)
+      .then((res) => {
+        if (!active) return;
+        setLastChange(res.data.lastChange ?? null);
+        if (res.data.links) setLinks(res.data.links);
+      })
+      .catch(() => {
+        // the drawer still works without the extra details
+      });
+    return () => {
+      active = false;
+    };
+  }, [product]);
+
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [hardDelete, setHardDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -107,6 +140,7 @@ function ProductFormBody({
     purchasePrice,
     taxRate: taxRatePct,
     isTaxInclusive,
+    lowMarginPct,
   });
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -115,6 +149,15 @@ function ProductFormBody({
 
     if (!barcode.trim() || !name.trim() || !categoryId) {
       setError(t("Barcode, Product Name, and Category are required."));
+      return;
+    }
+    const seqNum = Number(sequence);
+    if (!Number.isInteger(seqNum) || seqNum < 0 || seqNum > MAX_SEQUENCE) {
+      setError(t("Sequence must be a whole number from 0 to 9999 (4 digits)."));
+      return;
+    }
+    if (unit.trim().length > MAX_UNIT_LENGTH) {
+      setError(t("Unit can be at most 8 characters."));
       return;
     }
 
@@ -128,13 +171,17 @@ function ProductFormBody({
       setError(t("Purchase price must be a valid non-negative number."));
       return;
     }
+    if (parsedSalePrice > MAX_PRICE_DKK || parsedPurchasePrice > MAX_PRICE_DKK) {
+      setError(t("Prices can have at most 8 digits (max 999.999,99 DKK)."));
+      return;
+    }
 
     setSaving(true);
     try {
       const payload: ProductPayload = {
         barcode: barcode.trim(),
         name: name.trim(),
-        sequence: Number.isFinite(Number(sequence)) ? Math.max(0, Math.trunc(Number(sequence))) : 0,
+        sequence: seqNum,
         productCode: productCode.trim() || null,
         unit: unit.trim() || "pcs",
         description: description.trim(),
@@ -154,7 +201,20 @@ function ProductFormBody({
         ? await api.products.update(product.id, payload)
         : await api.products.create(payload);
 
-      onSaved(res.data, !isEdit);
+      let saved = res.data;
+      const linkIds = links.map((l) => l.id);
+      if (linkIds.join(",") !== initialLinkIds) {
+        try {
+          saved = (await api.products.setLinks(saved.id, linkIds)).data;
+        } catch (err: unknown) {
+          // The product itself is saved; say clearly that only the links failed.
+          onSaved(saved, !isEdit);
+          setError(getErrorMessage(err, t("The product was saved, but the linked products could not be saved.")));
+          return;
+        }
+      }
+
+      onSaved(saved, !isEdit);
       onClose();
     } catch (err: unknown) {
       setError(getErrorMessage(err, t("Failed to save product.")));
@@ -251,6 +311,13 @@ function ProductFormBody({
             >
               {t("Price History")}
             </button>
+            {product ? (
+              <span className="ml-auto self-center text-[11px] text-foreground-muted" data-testid="product-last-updated">
+                {lastChange?.byName
+                  ? t("Last updated {date} by {name}", { date: formatDateTime(lastChange.at), name: lastChange.byName })
+                  : t("Last updated {date}", { date: formatDateTime(product.updatedAt) })}
+              </span>
+            ) : null}
           </div>
         )}
 
@@ -293,7 +360,22 @@ function ProductFormBody({
           </div>
         ) : (
           <form id="product-editor-form" onSubmit={handleSubmit} className="space-y-4">
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label htmlFor="productformdrawer-name" className="block text-xs font-semibold text-foreground mb-1">
+                {t("Product name")} <span className="text-error">*</span>
+              </label>
+              <input id="productformdrawer-name"
+                type="text"
+                required
+                maxLength={160}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder={t("e.g. Coca-Cola 0,5 l bottle")}
+                className="w-full rounded-xl border border-border bg-background px-3.5 py-2 text-sm text-foreground focus:border-accent focus:outline-none"
+              />
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-[2fr_1fr_1fr]">
               <div>
                 <label htmlFor="productformdrawer-barcode" className="block text-xs font-semibold text-foreground mb-1">
                   {t("Barcode")} <span className="text-error">*</span>
@@ -301,47 +383,24 @@ function ProductFormBody({
                 <input id="productformdrawer-barcode"
                   type="text"
                   required
+                  maxLength={64}
                   value={barcode}
                   onChange={(e) => setBarcode(e.target.value)}
-                  placeholder="100001"
+                  placeholder="5740700000000"
                   className="w-full rounded-xl border border-border bg-background px-3.5 py-2 text-sm font-mono text-foreground focus:border-accent focus:outline-none"
                 />
               </div>
 
-              <div>
-                <label htmlFor="productformdrawer-name" className="block text-xs font-semibold text-foreground mb-1">
-                  {t("Name")} <span className="text-error">*</span>
-                </label>
-                <input id="productformdrawer-name"
-                  type="text"
-                  required
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="coke"
-                  className="w-full rounded-xl border border-border bg-background px-3.5 py-2 text-sm text-foreground focus:border-accent focus:outline-none"
-                />
-              </div>
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-3">
               <div>
                 <label htmlFor="productformdrawer-sequence" className="block text-xs font-semibold text-foreground mb-1">{t("Sequence")}</label>
                 <input id="productformdrawer-sequence"
                   type="number"
                   min={0}
+                  max={MAX_SEQUENCE}
+                  step={1}
                   value={sequence}
-                  onChange={(e) => setSequence(e.target.value)}
-                  className="w-full rounded-xl border border-border bg-background px-3.5 py-2 text-sm font-mono text-foreground focus:border-accent focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label htmlFor="productformdrawer-product-code" className="block text-xs font-semibold text-foreground mb-1">{t("Product Code")}</label>
-                <input id="productformdrawer-product-code"
-                  type="text"
-                  value={productCode}
-                  onChange={(e) => setProductCode(e.target.value)}
-                  placeholder="CAP01"
+                  onChange={(e) => setSequence(e.target.value.slice(0, 4))}
+                  placeholder="0001"
                   className="w-full rounded-xl border border-border bg-background px-3.5 py-2 text-sm font-mono text-foreground focus:border-accent focus:outline-none"
                 />
               </div>
@@ -350,6 +409,7 @@ function ProductFormBody({
                 <label htmlFor="productformdrawer-unit" className="block text-xs font-semibold text-foreground mb-1">{t("Unit")}</label>
                 <input id="productformdrawer-unit"
                   type="text"
+                  maxLength={MAX_UNIT_LENGTH}
                   value={unit}
                   onChange={(e) => setUnit(e.target.value)}
                   placeholder={t("pcs / cup")}
@@ -358,15 +418,30 @@ function ProductFormBody({
               </div>
             </div>
 
-            <div>
-              <label htmlFor="productformdrawer-description" className="block text-xs font-semibold text-foreground mb-1">{t("Description")}</label>
-              <input id="productformdrawer-description"
-                type="text"
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                placeholder={t("coca cola")}
-                className="w-full rounded-xl border border-border bg-background px-3.5 py-2 text-sm text-foreground focus:border-accent focus:outline-none"
-              />
+            <div className="grid gap-4 sm:grid-cols-[1fr_2fr]">
+              <div>
+                <label htmlFor="productformdrawer-product-code" className="block text-xs font-semibold text-foreground mb-1">{t("Product Code")}</label>
+                <input id="productformdrawer-product-code"
+                  type="text"
+                  maxLength={30}
+                  value={productCode}
+                  onChange={(e) => setProductCode(e.target.value)}
+                  placeholder="CAP01"
+                  className="w-full rounded-xl border border-border bg-background px-3.5 py-2 text-sm font-mono text-foreground focus:border-accent focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="productformdrawer-description" className="block text-xs font-semibold text-foreground mb-1">{t("Description")}</label>
+                <input id="productformdrawer-description"
+                  type="text"
+                  maxLength={1000}
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  placeholder={t("coca cola")}
+                  className="w-full rounded-xl border border-border bg-background px-3.5 py-2 text-sm text-foreground focus:border-accent focus:outline-none"
+                />
+              </div>
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2">
@@ -377,6 +452,7 @@ function ProductFormBody({
                 <input id="productformdrawer-sale-price-dkk"
                   type="number"
                   min={0}
+                  max={MAX_PRICE_DKK}
                   step="0.01"
                   required
                   value={salePrice}
@@ -393,6 +469,7 @@ function ProductFormBody({
                 <input id="productformdrawer-purchase-price-dkk"
                   type="number"
                   min={0}
+                  max={MAX_PRICE_DKK}
                   step="0.01"
                   required
                   value={purchasePrice}
@@ -494,6 +571,8 @@ function ProductFormBody({
                 </select>
               </div>
             </div>
+
+            <LinkedProductsPicker productId={product?.id ?? null} links={links} onChange={setLinks} />
 
             <div className="grid grid-cols-3 gap-3 pt-2">
               <label className="flex items-center gap-2 rounded-xl border border-border bg-background-subtle px-3 py-2.5 text-xs font-semibold text-foreground cursor-pointer">

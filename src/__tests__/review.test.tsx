@@ -1,0 +1,144 @@
+import React from "react";
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
+import "@testing-library/jest-dom/vitest";
+
+const ok = <T,>(data: T) => Promise.resolve({ statusCode: 200, data, message: "ok", success: true });
+
+vi.mock("@/lib/api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/api")>();
+  return {
+    ...actual,
+    api: {
+      products: { list: vi.fn(), get: vi.fn(), create: vi.fn(), update: vi.fn(), setLinks: vi.fn(), priceHistory: vi.fn(), remove: vi.fn() },
+      categories: { list: vi.fn(), update: vi.fn(), create: vi.fn(), remove: vi.fn() },
+      taxes: { list: vi.fn() },
+      revenueAccounts: { list: vi.fn() },
+      branches: { list: vi.fn() },
+      registers: { syncStatus: vi.fn() },
+      settings: { get: vi.fn(), update: vi.fn(), testEmail: vi.fn() },
+    },
+  };
+});
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => "/dashboard" }));
+vi.mock("@/components/ThemeToggle", () => ({ default: () => null }));
+vi.mock("@/hooks", () => ({
+  useAuth: () => ({ user: { id: "u", name: "Ejer", email: "owner@example.dk", role: "merchant", cvr: "12345678" }, signOut: vi.fn() }),
+}));
+
+import { api } from "@/lib/api";
+import Sidebar from "@/components/dashboard/Sidebar";
+import ProductsPage from "@/app/dashboard/products/page";
+import CategoriesPage from "@/app/dashboard/categories/page";
+import ProductFormDrawer from "@/components/catalog/ProductFormDrawer";
+import type { Product, ProductCategory } from "@/types/api";
+
+const m = api as unknown as Record<string, Record<string, ReturnType<typeof vi.fn>>>;
+
+const product = (over: Partial<Product> = {}): Product => ({
+  id: "p1", barcode: "5701", name: "Cola 0,5 l", unit: "pcs", sequence: 1, description: "", currency: "DKK",
+  salePrice: 25, purchasePrice: 8, taxRate: 25, isTaxInclusive: true, isStarred: false, isActive: true,
+  categoryId: "c1", netPrice: 20, grossPrice: 25, grossMarginPct: 60, isLowMargin: false, version: 3,
+  createdAt: "2026-12-01T10:00:00Z", updatedAt: "2026-12-07T09:30:00Z", links: [], ...over,
+});
+const category = (over: Partial<ProductCategory> = {}): ProductCategory =>
+  ({ id: "c1", name: "Drikke", slug: "drikke", sequence: 1, isActive: true, products: [], ...over }) as ProductCategory;
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  m.products.list.mockReturnValue(ok({ items: [product()], pagination: { page: 1, limit: 50, total: 1, totalPages: 1 }, summary: { totalActiveItems: 1, avgGrossMargin: 60, starredCount: 0, quickKeyLimit: 20, lowMarginPct: 45 }, categoryCounts: [] }));
+  m.products.get.mockReturnValue(ok(product({ lastChange: { at: "2026-12-07T09:30:00Z", action: "update", byName: "Mette" } })));
+  m.categories.list.mockReturnValue(ok([category()]));
+  m.taxes.list.mockReturnValue(ok([{ id: "t1", name: "Moms", rate: 25, isDefault: true, isActive: true }]));
+  m.revenueAccounts.list.mockReturnValue(ok([]));
+  m.branches.list.mockReturnValue(ok([]));
+  m.registers.syncStatus.mockReturnValue(ok({ registers: [], totalRegisters: 0 }));
+});
+
+describe("Sidebar (item 1)", () => {
+  it("lists Categories before Products", () => {
+    render(<Sidebar />);
+    const labels = screen.getAllByRole("link").map((a) => a.textContent ?? "");
+    const cat = labels.findIndex((l) => l.includes("Categories"));
+    const prod = labels.findIndex((l) => l.includes("Products Catalog"));
+    expect(cat).toBeGreaterThan(-1);
+    expect(cat).toBeLessThan(prod);
+  });
+});
+
+describe("Products page (items 2 and 5)", () => {
+  it("has no Tax / Incl. column", async () => {
+    render(<ProductsPage />);
+    await screen.findByText("Cola 0,5 l");
+    const headers = screen.getAllByRole("columnheader").map((h) => h.textContent);
+    expect(headers.some((h) => /Tax|Incl/.test(h ?? ""))).toBe(false);
+    expect(screen.queryByRole("button", { name: /^Incl$|^Excl$/ })).not.toBeInTheDocument();
+  });
+
+  it("shows the merchant's low-margin level and lets the owner change it", async () => {
+    m.settings.update.mockReturnValue(ok({ lowMarginPct: 35, notificationEmails: [], usesOwnerEmail: true, emailGroups: {}, updatedAt: null }));
+    render(<ProductsPage />);
+    expect(await screen.findByText("Low-margin alert below 45%")).toBeInTheDocument();
+    expect(screen.getByText("Low Margin (<45%)")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Change" }));
+    fireEvent.change(screen.getByLabelText("Low-margin level (%)"), { target: { value: "35" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(m.settings.update).toHaveBeenCalledWith({ lowMarginPct: 35 }));
+    expect(await screen.findByText("Low-margin alert below 35%")).toBeInTheDocument();
+  });
+});
+
+describe("Product form (items 3, 4 and 6)", () => {
+  const renderDrawer = (p: Product | null = product()) =>
+    render(
+      <ProductFormDrawer open onClose={vi.fn()} product={p} categories={[category()]} taxes={[]} revenueAccounts={[]} branches={[]} onSaved={vi.fn()} onDeleted={vi.fn()} />
+    );
+
+  it("puts the product name first, then barcode, sequence and unit", () => {
+    renderDrawer(null);
+    const ids = Array.from(document.querySelectorAll("#product-editor-form input")).map((el) => el.id);
+    expect(ids.slice(0, 4)).toEqual(["productformdrawer-name", "productformdrawer-barcode", "productformdrawer-sequence", "productformdrawer-unit"]);
+    expect(screen.getByLabelText("Unit")).toHaveAttribute("maxLength", "8");
+    expect(screen.getByLabelText("Sequence")).toHaveAttribute("max", "9999");
+  });
+
+  it("refuses a price with more than 8 digits before calling the API", async () => {
+    renderDrawer();
+    fireEvent.change(screen.getByLabelText(/Sale price/), { target: { value: "1000000" } });
+    fireEvent.submit(document.getElementById("product-editor-form")!);
+    expect(await screen.findByText("Prices can have at most 8 digits (max 999.999,99 DKK).")).toBeInTheDocument();
+    expect(m.products.update).not.toHaveBeenCalled();
+  });
+
+  it("shows who updated the product last next to Price History", async () => {
+    renderDrawer();
+    expect(await screen.findByTestId("product-last-updated")).toHaveTextContent("Mette");
+  });
+
+  it("links a deposit product and saves the links with the product", async () => {
+    const pant = product({ id: "p2", name: "Pant A", barcode: "9001", salePrice: 1 });
+    m.products.list.mockReturnValue(ok({ items: [pant], pagination: { page: 1, limit: 8, total: 1, totalPages: 1 }, summary: {}, categoryCounts: [] }));
+    m.products.update.mockReturnValue(ok(product()));
+    m.products.setLinks.mockReturnValue(ok(product({ links: [{ id: "p2", name: "Pant A", barcode: "9001", salePrice: 1, isActive: true }] })));
+    renderDrawer();
+    fireEvent.change(screen.getByLabelText("Search product to link"), { target: { value: "pant" } });
+    fireEvent.click(await screen.findByRole("button", { name: /Pant A/ }));
+    const list = screen.getByRole("list", { name: "Linked products" });
+    expect(within(list).getByText("Pant A")).toBeInTheDocument();
+    fireEvent.submit(document.getElementById("product-editor-form")!);
+    await waitFor(() => expect(m.products.setLinks).toHaveBeenCalledWith("p1", ["p2"]));
+  });
+});
+
+describe("Categories page (item 7)", () => {
+  it("toggles active/inactive on the card and keeps delete inside Edit", async () => {
+    m.categories.update.mockReturnValue(ok(category({ isActive: false })));
+    render(<CategoriesPage />);
+    const toggle = await screen.findByRole("switch", { name: "Drikke is active" });
+    expect(screen.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
+    fireEvent.click(toggle);
+    await waitFor(() => expect(m.categories.update).toHaveBeenCalledWith("c1", { isActive: false }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    expect(await screen.findByRole("button", { name: "Delete category" })).toBeInTheDocument();
+  });
+});

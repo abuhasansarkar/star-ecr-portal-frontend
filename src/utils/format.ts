@@ -102,6 +102,8 @@ export function computeProductPreviewMetrics(params: {
   purchasePrice: string | number;
   taxRate: number;
   isTaxInclusive: boolean;
+  /** The merchant's low-margin level in percent (default 60). */
+  lowMarginPct?: number;
 }) {
   const sale = parseMoneyInput(params.salePrice) ?? 0;
   const purchase = parseMoneyInput(params.purchasePrice) ?? 0;
@@ -121,7 +123,7 @@ export function computeProductPreviewMetrics(params: {
     netPrice: Math.round(netPrice * 100) / 100,
     grossPrice: Math.round(grossPrice * 100) / 100,
     grossMarginPct,
-    isLowMargin: grossMarginPct < LOW_MARGIN_THRESHOLD,
+    isLowMargin: grossMarginPct < (params.lowMarginPct ?? LOW_MARGIN_THRESHOLD),
   };
 }
 

@@ -28,6 +28,7 @@ export default function CategoriesPage() {
   // Category Form Modal
   const [catModalOpen, setCatModalOpen] = useState(false);
   const [editingCategory, setEditingCategory] = useState<ProductCategory | null>(null);
+  const [togglingId, setTogglingId] = useState<string | null>(null);
   const [catName, setCatName] = useState("");
   const [catCode, setCatCode] = useState("");
   const [catSeq, setCatSeq] = useState("1");
@@ -159,6 +160,24 @@ export default function CategoriesPage() {
     }
   };
 
+  const handleToggleActive = async (cat: ProductCategory) => {
+    setTogglingId(cat.id);
+    try {
+      await api.categories.update(cat.id, { isActive: !cat.isActive });
+      setToast({
+        type: "success",
+        message: cat.isActive
+          ? t("\"{name}\" is now inactive and hidden on the tills.", { name: cat.name })
+          : t("\"{name}\" is active again.", { name: cat.name }),
+      });
+      await loadCategories();
+    } catch (err: unknown) {
+      setToast({ type: "error", message: getErrorMessage(err, t("Could not change the category status.")) });
+    } finally {
+      setTogglingId(null);
+    }
+  };
+
   const handleDeleteCategory = async () => {
     if (!deleteTarget) return;
     setDeleting(true);
@@ -229,7 +248,7 @@ export default function CategoriesPage() {
       ) : (
         <div className="grid gap-5 lg:grid-cols-2">
           {categories.map((cat) => (
-            <div key={cat.id} className="rounded-2xl border border-border bg-card shadow-xs overflow-hidden flex flex-col">
+            <div key={cat.id} className={`rounded-2xl border border-border bg-card shadow-xs overflow-hidden flex flex-col ${cat.isActive ? "" : "opacity-60"}`}>
               <div className="flex items-center justify-between gap-3 border-b border-border bg-background-subtle px-5 py-4">
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
@@ -244,7 +263,7 @@ export default function CategoriesPage() {
                     </span>
                   </div>
                   <div className="text-[11px] text-foreground-subtle mt-0.5">
-                    {t("Sequence #")}{cat.sequence} • {cat.isActive ? t("Active") : t("Inactive")}
+                    {t("Sequence #")}{cat.sequence}
                   </div>
                 </div>
 
@@ -271,10 +290,19 @@ export default function CategoriesPage() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setDeleteTarget(cat)}
-                    className="rounded-lg border border-error/30 bg-error-subtle px-2.5 py-1.5 text-[11px] font-semibold text-error hover:bg-error/20"
+                    role="switch"
+                    aria-checked={cat.isActive}
+                    aria-label={t("{name} is active", { name: cat.name })}
+                    disabled={togglingId === cat.id}
+                    onClick={() => handleToggleActive(cat)}
+                    className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition-colors disabled:opacity-50 ${
+                      cat.isActive
+                        ? "border-success/30 bg-success-subtle text-success-foreground"
+                        : "border-border bg-background-subtle text-foreground-muted"
+                    }`}
                   >
-                    {t("Delete")}
+                    <span aria-hidden className={`h-2 w-2 rounded-full ${cat.isActive ? "bg-success" : "bg-foreground-subtle"}`} />
+                    {cat.isActive ? t("Active") : t("Inactive")}
                   </button>
                 </div>
               </div>
@@ -319,7 +347,22 @@ export default function CategoriesPage() {
         variant="modal"
         size="md"
         footer={
-          <div className="flex justify-end gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              {editingCategory ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCatModalOpen(false);
+                    setDeleteTarget(editingCategory);
+                  }}
+                  className="rounded-xl border border-error/30 bg-error-subtle px-4 py-2 text-xs font-semibold text-error hover:bg-error/20"
+                >
+                  {t("Delete category")}
+                </button>
+              ) : null}
+            </div>
+            <div className="flex gap-2">
             <button
               type="button"
               onClick={() => setCatModalOpen(false)}
@@ -335,6 +378,7 @@ export default function CategoriesPage() {
             >
               {savingCat ? t("Saving...") : t("Save Category")}
             </button>
+            </div>
           </div>
         }
       >

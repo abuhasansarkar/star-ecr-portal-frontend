@@ -218,6 +218,28 @@ export interface Product {
   createdAt: string;
   updatedAt: string;
   deletedAt?: string | null;
+  /** Products added automatically with this one, same quantity (e.g. bottle deposit). */
+  links?: ProductLink[];
+  /** Only on GET /products/:id: the latest change and who made it. */
+  lastChange?: { at: string; action: string; byName: string | null } | null;
+}
+
+export interface ProductLink {
+  id: string;
+  name: string;
+  barcode: string;
+  salePrice: number;
+  isActive: boolean;
+}
+
+export type NotificationGroup = "stock" | "cash" | "registers" | "billing";
+
+export interface MerchantSettings {
+  lowMarginPct: number;
+  notificationEmails: string[];
+  usesOwnerEmail: boolean;
+  emailGroups: Record<NotificationGroup, boolean>;
+  updatedAt: string | null;
 }
 
 export interface PaginationMeta {
@@ -232,6 +254,7 @@ export interface ProductListSummary {
   avgGrossMargin: number;
   starredCount: number;
   quickKeyLimit: number;
+  lowMarginPct?: number;
 }
 
 export interface CategoryCountSummary {
@@ -451,6 +474,8 @@ export interface CashDrawerShift {
 export interface PosTransactionLine {
   id: string;
   sequenceNo: number;
+  /** Set on a linked product added automatically with another line (bottle deposit). */
+  parentLineId?: string | null;
   productId?: string | null;
   productCode?: string | null;
   productName: string;

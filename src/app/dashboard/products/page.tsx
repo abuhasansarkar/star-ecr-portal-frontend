@@ -8,6 +8,7 @@ import ToastBanner, { type ToastMessage } from "@/components/ui/ToastBanner";
 import ModalDrawer from "@/components/ui/ModalDrawer";
 import ProductFormDrawer from "@/components/catalog/ProductFormDrawer";
 import ProductImportModal from "@/components/catalog/ProductImportModal";
+import LowMarginSetting from "@/components/catalog/LowMarginSetting";
 import type {
   Branch,
   BulkUpdateOperation,
@@ -37,6 +38,8 @@ export default function ProductsCatalogPage() {
   const [categoryId, setCategoryId] = useState("");
   const [starredOnly, setStarredOnly] = useState(false);
   const [lowMarginOnly, setLowMarginOnly] = useState(false);
+  const [lowMarginPct, setLowMarginPct] = useState(60);
+  const [reloadKey, setReloadKey] = useState(0);
   const [includeInactive, setIncludeInactive] = useState(false);
   const [sortBy, setSortBy] = useState<"sequence" | "name" | "barcode" | "salePrice" | "purchasePrice" | "updatedAt">("sequence");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
@@ -162,6 +165,7 @@ export default function ProductsCatalogPage() {
       .then((res) => {
         if (!active) return;
         setData(res.data);
+        if (typeof res.data.summary.lowMarginPct === "number") setLowMarginPct(res.data.summary.lowMarginPct);
         const drafts: Record<string, { salePrice: string; purchasePrice: string; sequence: string }> = {};
         for (const item of res.data.items) {
           drafts[item.id] = {
@@ -184,7 +188,7 @@ export default function ProductsCatalogPage() {
     return () => {
       active = false;
     };
-  }, [q, categoryId, starredOnly, lowMarginOnly, includeInactive, sortBy, sortDir, page, t]);
+  }, [q, categoryId, starredOnly, lowMarginOnly, includeInactive, sortBy, sortDir, page, t, reloadKey]);
 
   const handleUndo = async () => {
     try {
@@ -390,7 +394,13 @@ export default function ProductsCatalogPage() {
           <div className="mt-1 text-2xl font-extrabold text-foreground">
             {data?.summary.avgGrossMargin ?? 0}%
           </div>
-          <div className="text-xs text-foreground-subtle mt-0.5">{t("Low-margin alert below 60%")}</div>
+          <LowMarginSetting
+            pct={lowMarginPct}
+            onSaved={(pct) => {
+              setLowMarginPct(pct);
+              setReloadKey((k) => k + 1);
+            }}
+          />
         </div>
 
         <div className="rounded-2xl border border-border bg-card p-4 shadow-xs">
@@ -515,7 +525,7 @@ export default function ProductsCatalogPage() {
                 }}
                 className="accent-warning"
               />
-              Low Margin (&lt;60%)
+              {t("Low Margin (<{pct}%)", { pct: lowMarginPct })}
             </label>
 
             <label className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-background-subtle px-3 py-2 text-xs font-semibold text-foreground cursor-pointer">
@@ -801,7 +811,6 @@ export default function ProductsCatalogPage() {
                 <th className="p-3">{t("Category")}</th>
                 <th className="p-3">{t("Sale Price")}</th>
                 <th className="p-3">{t("Purchase")}</th>
-                <th className="p-3">{t("Tax / Incl.")}</th>
                 <th className="p-3">{t("Margin")}</th>
                 <th className="p-3 text-center">{t("POS ★")}</th>
                 <th className="p-3 text-center">{t("Active")}</th>
@@ -810,10 +819,10 @@ export default function ProductsCatalogPage() {
             </thead>
             <tbody className="divide-y divide-border">
               {loading ? (
-                <TableSkeleton rows={8} cols={12} />
+                <TableSkeleton rows={8} cols={11} />
               ) : items.length === 0 ? (
                 <tr>
-                  <td colSpan={12} className="p-10 text-center space-y-2">
+                  <td colSpan={11} className="p-10 text-center space-y-2">
                     <div className="text-sm font-bold text-foreground">{t("No products match this view")}</div>
                     <div className="text-xs text-foreground-muted">
                       Click &quot;+ New Product&quot; or import a spreadsheet to populate your POS catalog.
@@ -955,42 +964,6 @@ export default function ProductsCatalogPage() {
                         />
                       </td>
 
-                      <td className="p-3">
-                        <div className="flex items-center gap-1.5">
-                          <select
-                            aria-label={t("Tax for {name}", { name: p.name })}
-                            value={p.taxId || ""}
-                            disabled={busy}
-                            onChange={(e) => {
-                              const nextTaxId = e.target.value || null;
-                              if (nextTaxId !== (p.taxId || null)) {
-                                const matched = taxes.find((tax) => tax.id === nextTaxId);
-                                handleInlinePatch(p, {
-                                  taxId: nextTaxId,
-                                  ...(matched ? { taxRate: matched.rate } : {}),
-                                });
-                              }
-                            }}
-                            className="w-28 rounded-lg border border-border bg-background px-2 py-1 text-xs font-mono text-foreground focus:border-accent focus:outline-none disabled:opacity-50"
-                          >
-                            {!p.taxId && <option value="">{p.taxRate}{t("% Custom")}</option>}
-                            {taxes.map((tax) => (
-                              <option key={tax.id} value={tax.id}>
-                                {tax.rate}% {tax.code || tax.name}
-                              </option>
-                            ))}
-                          </select>
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => handleInlinePatch(p, { isTaxInclusive: !p.isTaxInclusive })}
-                            title={t("Toggle tax-inclusive pricing")}
-                            className="rounded-lg border border-border bg-background-subtle px-2 py-1 text-[10px] font-bold text-foreground-muted hover:text-foreground"
-                          >
-                            {p.isTaxInclusive ? t("Incl") : t("Excl")}
-                          </button>
-                        </div>
-                      </td>
 
                       <td className="p-3">
                         <span
@@ -1080,6 +1053,7 @@ export default function ProductsCatalogPage() {
 
       {/* Create / Edit Product Drawer */}
       <ProductFormDrawer
+        lowMarginPct={lowMarginPct}
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         product={editingProduct}
