@@ -31,6 +31,7 @@ import {
   Branch,
   PosRole,
   PosStaffAccount,
+  StaffAccessLimits,
   PosStaffSession,
   PaymentMethod,
   CashDrawerShift,
@@ -597,25 +598,11 @@ export const api = {
         method: "POST",
         body: JSON.stringify(data),
       }),
-    update: (
-      id: string,
-      data: Partial<{
-        name: string;
-        code: string | null;
-        rate: number | string;
-        validFrom: string | null;
-        validTo: string | null;
-        isDefault: boolean;
-        isActive: boolean;
-      }>
-    ) =>
+    /** Create-only: after creation only the default flag and active status can change. */
+    update: (id: string, data: Partial<{ isDefault: boolean; isActive: boolean }>) =>
       request<ApiResponse<TaxRate>>(`/api/v1/taxes/${id}`, {
         method: "PATCH",
         body: JSON.stringify(data),
-      }),
-    remove: (id: string) =>
-      request<ApiResponse<{ deleted: boolean; id: string }>>(`/api/v1/taxes/${id}`, {
-        method: "DELETE",
       }),
   },
 
@@ -626,17 +613,11 @@ export const api = {
         method: "POST",
         body: JSON.stringify(data),
       }),
-    update: (
-      id: string,
-      data: Partial<{ code: string; name: string; isDefault: boolean; isActive: boolean }>
-    ) =>
+    /** Create-only: after creation only the default flag and active status can change. */
+    update: (id: string, data: Partial<{ isDefault: boolean; isActive: boolean }>) =>
       request<ApiResponse<RevenueAccount>>(`/api/v1/revenue-accounts/${id}`, {
         method: "PATCH",
         body: JSON.stringify(data),
-      }),
-    remove: (id: string) =>
-      request<ApiResponse<{ deleted: boolean; id: string }>>(`/api/v1/revenue-accounts/${id}`, {
-        method: "DELETE",
       }),
   },
 
@@ -736,7 +717,7 @@ export const api = {
       username: string;
       password: string;
       active?: boolean;
-    }) =>
+    } & StaffAccessLimits) =>
       request<ApiResponse<PosStaffAccount>>("/api/v1/staff", {
         method: "POST",
         body: JSON.stringify(data),
@@ -749,7 +730,8 @@ export const api = {
         username: string;
         password: string;
         active: boolean;
-      }>
+      }> &
+        StaffAccessLimits
     ) =>
       request<ApiResponse<PosStaffAccount>>(`/api/v1/staff/${id}`, {
         method: "PATCH",

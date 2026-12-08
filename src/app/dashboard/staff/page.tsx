@@ -9,21 +9,34 @@ import type { Branch, PosRegister, PosRole, PosStaffAccount, PosStaffSession } f
 
 import { useT } from "@/i18n";
 import { TableSkeleton } from "@/components/ui/primitives";
-interface RolePerms {
-  sale: boolean;
-  refund: boolean;
-  discount: boolean;
-  shiftClose: boolean;
-}
+import { ALL_DAYS, WEEKDAYS, dayOn, describeHours, expiryDayInput, isStaffExpired, toggleDay } from "@/utils/staffAccess";
+const PERMISSION_KEYS = [
+  "sale",
+  "refund",
+  "discount",
+  "shiftClose",
+  "cashInOut",
+  "customerBalance",
+  "catalogEdit",
+  "systemSettings",
+  "fullControl",
+] as const;
+type PermissionKey = (typeof PERMISSION_KEYS)[number];
+type RolePerms = Record<PermissionKey, boolean>;
 
-const PERMISSION_KEYS: (keyof RolePerms)[] = ["sale", "refund", "discount", "shiftClose"];
-
-const PERMISSION_LABELS: Record<keyof RolePerms, { label: string; hint: string }> = {
+const PERMISSION_LABELS: Record<PermissionKey, { label: string; hint: string }> = {
   sale: { label: "Record sales", hint: "Ring up receipts on a register" },
   refund: { label: "Issue refunds", hint: "Create linked refund receipts" },
   discount: { label: "Give discounts", hint: "Apply line discounts" },
   shiftClose: { label: "Close shifts", hint: "Count the drawer and end a shift" },
+  cashInOut: { label: "Add / remove cash", hint: "Put cash into or take cash out of the drawer" },
+  customerBalance: { label: "Add / remove customer points", hint: "Give rewards and correct loyalty points" },
+  catalogEdit: { label: "Update categories and products", hint: "Change names, prices and categories on the till" },
+  systemSettings: { label: "Configure system settings", hint: "Printer, receipt and till settings" },
+  fullControl: { label: "Full control", hint: "Every right above, including future ones" },
 };
+
+const NEW_ROLE_PERMS: RolePerms = Object.fromEntries(PERMISSION_KEYS.map((k) => [k, k === "sale" || k === "shiftClose"])) as RolePerms;
 
 function parseBlob(blob: string): Record<string, unknown> {
   try {
@@ -37,13 +50,11 @@ function parseBlob(blob: string): Record<string, unknown> {
 /** Mirrors the backend's deny-by-default rule: a permission is granted only when it is exactly `true`. */
 function parsePermissions(blob: string): RolePerms {
   const parsed = parseBlob(blob);
-  return {
-    sale: parsed.sale === true,
-    refund: parsed.refund === true,
-    discount: parsed.discount === true,
-    shiftClose: parsed.shiftClose === true,
-  };
+  return Object.fromEntries(PERMISSION_KEYS.map((k) => [k, parsed[k] === true])) as RolePerms;
 }
+
+/** Full control grants every right, like the backend. */
+const grants = (p: RolePerms, k: PermissionKey) => p.fullControl || p[k];
 
 function isLocked(account: PosStaffAccount): boolean {
   return Boolean(account.lockedUntil && new Date(account.lockedUntil).getTime() > Date.now());
@@ -66,18 +77,17 @@ export default function StaffPage() {
   const [stBranchId, setStBranchId] = useState("");
   const [stRoleId, setStRoleId] = useState("");
   const [stActive, setStActive] = useState(true);
+  const [stExpiry, setStExpiry] = useState("");
+  const [stDays, setStDays] = useState(ALL_DAYS);
+  const [stFrom, setStFrom] = useState("");
+  const [stTo, setStTo] = useState("");
   const [savingStaff, setSavingStaff] = useState(false);
 
   // Role Modal
   const [roleModalOpen, setRoleModalOpen] = useState(false);
   const [editingRole, setEditingRole] = useState<PosRole | null>(null);
   const [roleName, setRoleName] = useState("");
-  const [rolePerms, setRolePerms] = useState<RolePerms>({
-    sale: true,
-    refund: false,
-    discount: false,
-    shiftClose: true,
-  });
+  const [rolePerms, setRolePerms] = useState<RolePerms>(NEW_ROLE_PERMS);
   const [savingRole, setSavingRole] = useState(false);
 
   // POS Staff Session Tester
@@ -149,6 +159,15 @@ export default function StaffPage() {
       setToast({ type: "error", message: t("PIN / password must be at least 4 characters.") });
       return;
     }
+    if (Boolean(stFrom) !== Boolean(stTo)) {
+      setToast({ type: "error", message: t("Give both a from and a to time, or neither.") });
+      return;
+    }
+    if (stDays === 0) {
+      setToast({ type: "error", message: t("Choose at least one day.") });
+      return;
+    }
+    const access = { expiresAt: stExpiry || null, loginDays: stDays, loginFrom: stFrom || null, loginTo: stTo || null };
     setSavingStaff(true);
     try {
       if (editingStaff) {
@@ -158,6 +177,7 @@ export default function StaffPage() {
           branchId: stBranchId || null,
           roleId: stRoleId || null,
           active: stActive,
+          ...access,
         });
         setToast({ type: "success", message: t("Updated staff account \"{stUsername}\".", { stUsername }) });
       } else {
@@ -167,6 +187,7 @@ export default function StaffPage() {
           branchId: stBranchId || null,
           roleId: stRoleId || null,
           active: stActive,
+          ...access,
         });
         setToast({ type: "success", message: t("Created staff account \"{stUsername}\".", { stUsername }) });
       }
@@ -183,7 +204,7 @@ export default function StaffPage() {
     e.preventDefault();
     setSavingRole(true);
     try {
-      // Keep any extra keys (e.g. from a StarECR import) and overwrite only the four managed permissions.
+      // Keep any extra keys (e.g. from a StarECR import) and overwrite only the managed permissions.
       const base = editingRole ? parseBlob(editingRole.permissionsBlob) : {};
       const permissionsBlob = JSON.stringify({ ...base, ...rolePerms });
       if (editingRole) {
@@ -265,6 +286,10 @@ export default function StaffPage() {
               setStBranchId(branches[0]?.id || "");
               setStRoleId(roles.find((r) => r.name === "cashier")?.id || roles[0]?.id || "");
               setStActive(true);
+              setStExpiry("");
+              setStDays(ALL_DAYS);
+              setStFrom("");
+              setStTo("");
               setStaffModalOpen(true);
             }}
             className="rounded-xl bg-accent px-4 py-2 text-xs font-semibold text-white"
@@ -281,16 +306,17 @@ export default function StaffPage() {
                 <th className="p-3.5">{t("Role")}</th>
                 <th className="p-3.5">{t("Branch")}</th>
                 <th className="p-3.5">{t("Status")}</th>
+                <th className="p-3.5">{t("Access")}</th>
                 <th className="p-3.5">{t("Created")}</th>
                 <th className="p-3.5 text-right">{t("Action")}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
               {loading ? (
-                <TableSkeleton rows={4} cols={6} />
+                <TableSkeleton rows={4} cols={7} />
               ) : staff.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="p-8 text-center text-foreground-muted">
+                  <td colSpan={7} className="p-8 text-center text-foreground-muted">
                     No staff accounts yet. Create one or seed demo data (`cashier1` / `pin1234`).
                   </td>
                 </tr>
@@ -322,6 +348,11 @@ export default function StaffPage() {
                               {t("Locked until")} {formatDateTime(st.lockedUntil)}
                             </span>
                           )}
+                          {isStaffExpired(st) && (
+                            <span className="rounded-full bg-error-subtle px-2.5 py-0.5 text-[10px] font-bold uppercase text-error-foreground">
+                              {t("Expired")}
+                            </span>
+                          )}
                           {!role && (
                             <span
                               title={t("Without a role this account cannot record sales (deny by default).")}
@@ -331,6 +362,15 @@ export default function StaffPage() {
                             </span>
                           )}
                         </div>
+                      </td>
+                      <td className="p-3.5 text-foreground-muted">
+                        {st.expiresAt ? (
+                          <div className={isStaffExpired(st) ? "text-error" : ""}>
+                            {t("Until {date}", { date: expiryDayInput(st.expiresAt).split("-").reverse().join(".") })}
+                          </div>
+                        ) : null}
+                        {describeHours(st, t) ? <div>{describeHours(st, t)}</div> : null}
+                        {!st.expiresAt && !describeHours(st, t) ? t("Always") : null}
                       </td>
                       <td className="p-3.5 text-foreground-muted">{formatDateTime(st.createdAt)}</td>
                       <td className="p-3.5 text-right">
@@ -343,6 +383,10 @@ export default function StaffPage() {
                             setStBranchId(st.branchId || "");
                             setStRoleId(st.roleId || "");
                             setStActive(st.active);
+                            setStExpiry(expiryDayInput(st.expiresAt));
+                            setStDays(st.loginDays ?? ALL_DAYS);
+                            setStFrom(st.loginFrom ?? "");
+                            setStTo(st.loginTo ?? "");
                             setStaffModalOpen(true);
                           }}
                           className="font-semibold text-accent hover:underline"
@@ -374,7 +418,7 @@ export default function StaffPage() {
               onClick={() => {
                 setEditingRole(null);
                 setRoleName("");
-                setRolePerms({ sale: true, refund: false, discount: false, shiftClose: true });
+                setRolePerms(NEW_ROLE_PERMS);
                 setRoleModalOpen(true);
               }}
               className="rounded-xl border border-border bg-background px-3 py-1.5 text-xs font-semibold hover:bg-card-hover"
@@ -413,7 +457,7 @@ export default function StaffPage() {
                       <span
                         key={k}
                         className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                          p[k] ? "bg-success-subtle text-success-foreground" : "bg-card text-foreground-subtle border border-border line-through"
+                          grants(p, k) ? "bg-success-subtle text-success-foreground" : "bg-card text-foreground-subtle border border-border line-through"
                         }`}
                       >
                         {t(PERMISSION_LABELS[k].label)}
@@ -636,6 +680,56 @@ export default function StaffPage() {
               </select>
             </div>
           </div>
+          <fieldset className="space-y-3 rounded-xl border border-border p-3">
+            <legend className="px-1 font-semibold text-foreground">{t("Access limits (optional)")}</legend>
+            <div>
+              <label htmlFor="staff-expiry" className="block font-semibold text-foreground mb-1">{t("Account works until")}</label>
+              <div className="flex gap-2">
+                <input
+                  id="staff-expiry"
+                  type="date"
+                  value={stExpiry}
+                  onChange={(e) => setStExpiry(e.target.value)}
+                  className="w-full rounded-xl border border-border bg-background px-3 py-2 font-mono"
+                />
+                {stExpiry ? (
+                  <button type="button" onClick={() => setStExpiry("")} className="shrink-0 rounded-xl border border-border px-3 font-semibold">
+                    {t("No end date")}
+                  </button>
+                ) : null}
+              </div>
+              <p className="mt-1 text-[11px] text-foreground-muted">{t("Leave empty for no end date. The account stops at midnight after this day (Danish time).")}</p>
+            </div>
+            <div role="group" aria-label={t("Allowed days")}>
+              <div className="mb-1 font-semibold text-foreground">{t("Allowed days")}</div>
+              <div className="flex flex-wrap gap-1.5">
+                {WEEKDAYS.map((d, i) => (
+                  <button
+                    key={d}
+                    type="button"
+                    aria-pressed={dayOn(stDays, i)}
+                    onClick={() => setStDays((m) => toggleDay(m, i))}
+                    className={`rounded-lg px-2.5 py-1.5 font-semibold ${
+                      dayOn(stDays, i) ? "bg-accent text-white" : "border border-border text-foreground-muted hover:text-foreground"
+                    }`}
+                  >
+                    {t(d)}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label htmlFor="staff-from" className="block font-semibold text-foreground mb-1">{t("Log in from")}</label>
+                <input id="staff-from" type="time" value={stFrom} onChange={(e) => setStFrom(e.target.value)} className="w-full rounded-xl border border-border bg-background px-3 py-2 font-mono" />
+              </div>
+              <div>
+                <label htmlFor="staff-to" className="block font-semibold text-foreground mb-1">{t("Log in until")}</label>
+                <input id="staff-to" type="time" value={stTo} onChange={(e) => setStTo(e.target.value)} className="w-full rounded-xl border border-border bg-background px-3 py-2 font-mono" />
+              </div>
+            </div>
+            <p className="text-[11px] text-foreground-muted">{t("Danish time. Leave both empty for any time. 22:00–02:00 crosses midnight. The limits apply when the cashier logs in at the till.")}</p>
+          </fieldset>
           <label className="flex items-center gap-2 font-semibold text-foreground cursor-pointer">
             <input
               type="checkbox"
@@ -695,11 +789,14 @@ export default function StaffPage() {
               {PERMISSION_KEYS.map((key) => (
                 <label
                   key={key}
-                  className="flex items-start gap-2 rounded-xl border border-border bg-background-subtle px-3 py-2.5 cursor-pointer"
+                  className={`flex items-start gap-2 rounded-xl border px-3 py-2.5 cursor-pointer ${
+                    key === "fullControl" ? "border-accent/40 bg-accent/5 sm:col-span-2" : "border-border bg-background-subtle"
+                  }`}
                 >
                   <input
                     type="checkbox"
-                    checked={rolePerms[key]}
+                    checked={grants(rolePerms, key)}
+                    disabled={key !== "fullControl" && rolePerms.fullControl}
                     onChange={(e) => setRolePerms((prev) => ({ ...prev, [key]: e.target.checked }))}
                     className="mt-0.5 accent-accent"
                   />

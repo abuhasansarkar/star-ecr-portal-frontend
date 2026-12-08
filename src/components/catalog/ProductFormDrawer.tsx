@@ -58,8 +58,11 @@ function ProductFormBody({
 }: Omit<ProductFormDrawerProps, "open">) {
   const { t } = useT();
   const isEdit = Boolean(product);
-  const defaultTax = taxes.find((tax) => tax.isDefault) || taxes[0];
-  const defaultAcct = revenueAccounts.find((a) => a.isDefault) || revenueAccounts[0];
+  // Inactive VAT rates / accounts cannot be picked again, but a product keeps the one it already has.
+  const pickableTaxes = taxes.filter((tax) => tax.isActive !== false || tax.id === product?.taxId);
+  const pickableAccounts = revenueAccounts.filter((a) => a.isActive !== false || a.id === product?.revenueAccountId);
+  const defaultTax = pickableTaxes.find((tax) => tax.isDefault) || pickableTaxes[0];
+  const defaultAcct = pickableAccounts.find((a) => a.isDefault) || pickableAccounts[0];
 
   const [tab, setTab] = useState<"details" | "history">("details");
 
@@ -529,9 +532,9 @@ function ProductFormBody({
                   className="w-full rounded-xl border border-border bg-background px-3.5 py-2 text-sm text-foreground focus:border-accent focus:outline-none"
                 >
                   <option value="">{t("Default 25% Moms")}</option>
-                  {taxes.map((tax) => (
+                  {pickableTaxes.map((tax) => (
                     <option key={tax.id} value={tax.id}>
-                      {tax.code ? `${tax.code} · ` : ""}{tax.name} ({tax.rate}%)
+                      {tax.code ? `${tax.code} · ` : ""}{tax.name} ({tax.rate}%){tax.isActive === false ? ` · ${t("inactive")}` : ""}
                     </option>
                   ))}
                 </select>
@@ -547,9 +550,9 @@ function ProductFormBody({
                   className="w-full rounded-xl border border-border bg-background px-3.5 py-2 text-sm text-foreground focus:border-accent focus:outline-none"
                 >
                   <option value="">{t("Unassigned")}</option>
-                  {revenueAccounts.map((acc) => (
+                  {pickableAccounts.map((acc) => (
                     <option key={acc.id} value={acc.id}>
-                      {acc.code} · {acc.name}
+                      {acc.code} · {acc.name}{acc.isActive === false ? ` · ${t("inactive")}` : ""}
                     </option>
                   ))}
                 </select>

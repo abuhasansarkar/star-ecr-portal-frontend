@@ -434,8 +434,24 @@ export interface PosStaffAccount {
   active: boolean;
   /** Set after repeated failed PIN logins; the account is locked until this time. */
   lockedUntil?: string | null;
+  /** The account stops working at this moment (00:00 Danish time after the last allowed day). */
+  expiresAt?: string | null;
+  /** Allowed weekdays as a bitmask (1 = Monday … 64 = Sunday); null = every day. */
+  loginDays?: number | null;
+  /** Daily login window in Danish time, "HH:MM"; both null = any time. */
+  loginFrom?: string | null;
+  loginTo?: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+/** Optional access limits sent when creating or editing a POS staff account. */
+export interface StaffAccessLimits {
+  /** Last allowed day "YYYY-MM-DD" (Danish time), or null for no end date. */
+  expiresAt?: string | null;
+  loginDays?: number | null;
+  loginFrom?: string | null;
+  loginTo?: string | null;
 }
 
 export interface PosStaffSession {

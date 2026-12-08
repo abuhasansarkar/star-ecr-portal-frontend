@@ -4,41 +4,97 @@ import React, { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { getErrorMessage } from "@/utils/format";
 import ModalDrawer from "@/components/ui/ModalDrawer";
-import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import ToastBanner, { type ToastMessage } from "@/components/ui/ToastBanner";
 import type { RevenueAccount, TaxRate } from "@/types/api";
 
 import { useT } from "@/i18n";
 import { CardSkeleton } from "@/components/ui/primitives";
+
+/**
+ * One VAT rate or revenue account. These are create-only: name, code and rate are on past
+ * receipts and in SAF-T, so only "Set as default" and Active/Inactive can change.
+ */
+function MetaRow({
+  title,
+  code,
+  detail,
+  isDefault,
+  isActive,
+  busy,
+  onSetDefault,
+  onToggleActive,
+}: {
+  title: React.ReactNode;
+  code?: string | null;
+  detail: React.ReactNode;
+  isDefault: boolean;
+  isActive: boolean;
+  busy: boolean;
+  onSetDefault: () => void;
+  onToggleActive: () => void;
+}) {
+  const { t } = useT();
+  const label = typeof title === "string" ? title : code || "";
+  return (
+    <div className={`flex items-center justify-between gap-3 px-5 py-3.5 text-xs ${isActive ? "" : "opacity-60"}`}>
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-center gap-2">
+          {title}
+          {code ? <span className="rounded border border-border bg-background-subtle px-1.5 py-0.5 font-mono text-[10px]">{code}</span> : null}
+          {isDefault ? <span className="rounded-full bg-accent-subtle px-2 py-0.5 text-[10px] font-bold text-accent">{t("Default")}</span> : null}
+          {!isActive ? (
+            <span className="rounded-full border border-border bg-background-subtle px-2 py-0.5 text-[10px] font-bold text-foreground-muted">{t("Inactive")}</span>
+          ) : null}
+        </div>
+        <div className="mt-0.5 text-[11px] text-foreground-muted">{detail}</div>
+      </div>
+      <div className="flex shrink-0 items-center gap-3">
+        {!isDefault && isActive ? (
+          <button type="button" disabled={busy} onClick={onSetDefault} className="font-semibold text-accent hover:underline disabled:opacity-50">
+            {t("Set as default")}
+          </button>
+        ) : null}
+        <button
+          type="button"
+          role="switch"
+          aria-checked={isActive}
+          aria-label={t("{name} is active", { name: label })}
+          title={isDefault ? t("Set another one as default before deactivating this one.") : undefined}
+          disabled={busy || isDefault}
+          onClick={onToggleActive}
+          className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors disabled:cursor-not-allowed ${isActive ? "bg-success" : "bg-border"}`}
+        >
+          <span className={`inline-block h-4 w-4 rounded-full bg-white shadow transition-transform ${isActive ? "translate-x-4" : "translate-x-0.5"}`} />
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export default function AccountingPage() {
   const { t } = useT();
   const [taxes, setTaxes] = useState<TaxRate[]>([]);
   const [accounts, setAccounts] = useState<RevenueAccount[]>([]);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState<ToastMessage | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
 
-  // Tax modal
+  // New VAT rate
   const [taxModalOpen, setTaxModalOpen] = useState(false);
-  const [editingTax, setEditingTax] = useState<TaxRate | null>(null);
   const [taxName, setTaxName] = useState("");
   const [taxCode, setTaxCode] = useState("");
   const [taxRate, setTaxRate] = useState("25");
   const [taxValidFrom, setTaxValidFrom] = useState("");
   const [taxValidTo, setTaxValidTo] = useState("");
   const [taxDefault, setTaxDefault] = useState(false);
-  const [taxActive, setTaxActive] = useState(true);
   const [savingTax, setSavingTax] = useState(false);
-  const [deleteTaxTarget, setDeleteTaxTarget] = useState<TaxRate | null>(null);
 
-  // Account modal
+  // New revenue account
   const [acctModalOpen, setAcctModalOpen] = useState(false);
-  const [editingAcct, setEditingAcct] = useState<RevenueAccount | null>(null);
   const [acctCode, setAcctCode] = useState("");
   const [acctName, setAcctName] = useState("");
   const [acctDefault, setAcctDefault] = useState(false);
-  const [acctActive, setAcctActive] = useState(true);
   const [savingAcct, setSavingAcct] = useState(false);
-  const [deleteAcctTarget, setDeleteAcctTarget] = useState<RevenueAccount | null>(null);
 
   const loadAll = useCallback(async () => {
     try {
@@ -61,9 +117,7 @@ export default function AccountingPage() {
         setAccounts(acctRes.data || []);
       })
       .catch((err: unknown) => {
-        if (active) {
-          setToast({ type: "error", message: getErrorMessage(err, t("Failed to load taxes & revenue accounts.")) });
-        }
+        if (active) setToast({ type: "error", message: getErrorMessage(err, t("Failed to load taxes & revenue accounts.")) });
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -73,26 +127,34 @@ export default function AccountingPage() {
     };
   }, [t]);
 
-  const handleSaveTax = async (e: React.FormEvent) => {
+  /** Runs a default/active change and reloads both lists (setting a default clears the old one). */
+  const change = async (id: string, run: () => Promise<unknown>, success: string) => {
+    setBusyId(id);
+    try {
+      await run();
+      setToast({ type: "success", message: success });
+      await loadAll();
+    } catch (err: unknown) {
+      setToast({ type: "error", message: getErrorMessage(err, t("The change could not be saved.")) });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleCreateTax = async (e: React.FormEvent) => {
     e.preventDefault();
     setSavingTax(true);
     try {
-      const payload = {
+      await api.taxes.create({
         name: taxName.trim(),
         code: taxCode.trim() || undefined,
         rate: taxRate,
         validFrom: taxValidFrom.trim() || null,
         validTo: taxValidTo.trim() || null,
         isDefault: taxDefault,
-        isActive: taxActive,
-      };
-      if (editingTax) {
-        await api.taxes.update(editingTax.id, payload);
-        setToast({ type: "success", message: `Tax "${taxName}" updated.` });
-      } else {
-        await api.taxes.create(payload);
-        setToast({ type: "success", message: `Tax "${taxName}" created.` });
-      }
+        isActive: true,
+      });
+      setToast({ type: "success", message: t("VAT rate \"{name}\" created.", { name: taxName.trim() }) });
       setTaxModalOpen(false);
       await loadAll();
     } catch (err: unknown) {
@@ -102,23 +164,12 @@ export default function AccountingPage() {
     }
   };
 
-  const handleSaveAccount = async (e: React.FormEvent) => {
+  const handleCreateAccount = async (e: React.FormEvent) => {
     e.preventDefault();
     setSavingAcct(true);
     try {
-      const payload = {
-        code: acctCode.trim(),
-        name: acctName.trim(),
-        isDefault: acctDefault,
-        isActive: acctActive,
-      };
-      if (editingAcct) {
-        await api.revenueAccounts.update(editingAcct.id, payload);
-        setToast({ type: "success", message: t("Revenue account {acctCode} updated.", { acctCode }) });
-      } else {
-        await api.revenueAccounts.create(payload);
-        setToast({ type: "success", message: t("Revenue account {acctCode} created.", { acctCode }) });
-      }
+      await api.revenueAccounts.create({ code: acctCode.trim(), name: acctName.trim(), isDefault: acctDefault, isActive: true });
+      setToast({ type: "success", message: t("Revenue account {acctCode} created.", { acctCode }) });
       setAcctModalOpen(false);
       await loadAll();
     } catch (err: unknown) {
@@ -127,6 +178,12 @@ export default function AccountingPage() {
       setSavingAcct(false);
     }
   };
+
+  const createOnlyNote = (
+    <p className="border-b border-border bg-background-subtle px-5 py-2 text-[11px] text-foreground-muted">
+      {t("Create only: name, code and rate cannot be changed or deleted, because they appear on past receipts and in SAF-T. Create a new one and deactivate the old one instead.")}
+    </p>
+  );
 
   return (
     <div className="p-4 sm:p-6 lg:p-8 space-y-6 max-w-7xl mx-auto">
@@ -138,19 +195,17 @@ export default function AccountingPage() {
           <div className="p-5 border-b border-border flex items-center justify-between">
             <div>
               <h2 className="text-base font-bold text-foreground">{t("Danish VAT / Tax Rates")}</h2>
-              <p className="text-xs text-foreground-muted">Configure Moms rates (e.g. 25%, 0% Momsfrie) &amp; validity dates.</p>
+              <p className="text-xs text-foreground-muted">{t("Moms rates for products, e.g. 25% and 0% (momsfri).")}</p>
             </div>
             <button
               type="button"
               onClick={() => {
-                setEditingTax(null);
                 setTaxName("");
                 setTaxCode("");
                 setTaxRate("25");
                 setTaxValidFrom("");
                 setTaxValidTo("");
                 setTaxDefault(false);
-                setTaxActive(true);
                 setTaxModalOpen(true);
               }}
               className="rounded-xl bg-accent px-3.5 py-2 text-xs font-semibold text-white"
@@ -158,58 +213,34 @@ export default function AccountingPage() {
               {t("+ New Tax")}
             </button>
           </div>
+          {createOnlyNote}
 
           <div className="divide-y divide-border">
             {loading ? (
               <div className="p-5"><CardSkeleton count={3} className="h-10" /></div>
             ) : (
               taxes.map((tax) => (
-                <div key={tax.id} className="flex items-center justify-between gap-3 px-5 py-3.5 text-xs">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="font-bold text-foreground">{tax.name}</span>
-                      {tax.code && (
-                        <span className="rounded bg-background-subtle border border-border px-1.5 py-0.5 font-mono text-[10px]">
-                          {tax.code}
-                        </span>
-                      )}
-                      {tax.isDefault && (
-                        <span className="rounded-full bg-accent-subtle px-2 py-0.5 text-[10px] font-bold text-accent">
-                          {t("Default")}
-                        </span>
-                      )}
-                    </div>
-                    <div className="text-[11px] text-foreground-muted mt-0.5 font-mono">
+                <MetaRow
+                  key={tax.id}
+                  title={<span className="font-bold text-foreground">{tax.name}</span>}
+                  code={tax.code}
+                  detail={
+                    <span className="font-mono">
                       {t("Rate:")} {tax.rate}% {tax.validFrom || tax.validTo ? `• ${tax.validFrom || "…"} → ${tax.validTo || "…"}` : ""}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditingTax(tax);
-                        setTaxName(tax.name);
-                        setTaxCode(tax.code || "");
-                        setTaxRate(String(tax.rate));
-                        setTaxValidFrom(tax.validFrom || "");
-                        setTaxValidTo(tax.validTo || "");
-                        setTaxDefault(tax.isDefault);
-                        setTaxActive(tax.isActive);
-                        setTaxModalOpen(true);
-                      }}
-                      className="font-semibold text-accent hover:underline"
-                    >
-                      {t("Edit")}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDeleteTaxTarget(tax)}
-                      className="font-semibold text-error hover:underline"
-                    >
-                      {t("Delete")}
-                    </button>
-                  </div>
-                </div>
+                    </span>
+                  }
+                  isDefault={tax.isDefault}
+                  isActive={tax.isActive}
+                  busy={busyId === tax.id}
+                  onSetDefault={() => change(tax.id, () => api.taxes.update(tax.id, { isDefault: true }), t("\"{name}\" is now the default VAT rate.", { name: tax.name }))}
+                  onToggleActive={() =>
+                    change(
+                      tax.id,
+                      () => api.taxes.update(tax.id, { isActive: !tax.isActive }),
+                      tax.isActive ? t("\"{name}\" is inactive. Products that use it keep it.", { name: tax.name }) : t("\"{name}\" is active again.", { name: tax.name })
+                    )
+                  }
+                />
               ))
             )}
           </div>
@@ -220,16 +251,14 @@ export default function AccountingPage() {
           <div className="p-5 border-b border-border flex items-center justify-between">
             <div>
               <h2 className="text-base font-bold text-foreground">{t("Revenue Accounts (Bogføring)")}</h2>
-              <p className="text-xs text-foreground-muted">Danish chart-of-accounts mapping (e.g. `1010 · Salg af varer og ydelser`).</p>
+              <p className="text-xs text-foreground-muted">{t("Account numbers your accountant books sales on, e.g. 1010 Salg af varer.")}</p>
             </div>
             <button
               type="button"
               onClick={() => {
-                setEditingAcct(null);
                 setAcctCode("");
                 setAcctName("");
                 setAcctDefault(false);
-                setAcctActive(true);
                 setAcctModalOpen(true);
               }}
               className="rounded-xl bg-accent px-3.5 py-2 text-xs font-semibold text-white"
@@ -237,88 +266,66 @@ export default function AccountingPage() {
               {t("+ New Account")}
             </button>
           </div>
+          {createOnlyNote}
 
           <div className="divide-y divide-border">
             {loading ? (
               <div className="p-5"><CardSkeleton count={3} className="h-10" /></div>
             ) : (
               accounts.map((a) => (
-                <div key={a.id} className="flex items-center justify-between gap-3 px-5 py-3.5 text-xs">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono font-extrabold text-foreground">{a.code}</span>
-                      <span className="font-semibold text-foreground">{a.name}</span>
-                      {a.isDefault && (
-                        <span className="rounded-full bg-accent-subtle px-2 py-0.5 text-[10px] font-bold text-accent">
-                          {t("Default")}
-                        </span>
-                      )}
-                    </div>
-                    <div className="text-[11px] text-foreground-muted mt-0.5">
-                      {a.isActive ? t("Active ledger account") : t("Inactive")}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditingAcct(a);
-                        setAcctCode(a.code);
-                        setAcctName(a.name);
-                        setAcctDefault(a.isDefault);
-                        setAcctActive(a.isActive);
-                        setAcctModalOpen(true);
-                      }}
-                      className="font-semibold text-accent hover:underline"
-                    >
-                      {t("Edit")}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDeleteAcctTarget(a)}
-                      className="font-semibold text-error hover:underline"
-                    >
-                      {t("Delete")}
-                    </button>
-                  </div>
-                </div>
+                <MetaRow
+                  key={a.id}
+                  title={
+                    <span>
+                      <span className="font-mono font-extrabold text-foreground">{a.code}</span> <span className="font-semibold text-foreground">{a.name}</span>
+                    </span>
+                  }
+                  code={null}
+                  detail={a.isActive ? t("Active ledger account") : t("Inactive")}
+                  isDefault={a.isDefault}
+                  isActive={a.isActive}
+                  busy={busyId === a.id}
+                  onSetDefault={() => change(a.id, () => api.revenueAccounts.update(a.id, { isDefault: true }), t("Account {code} is now the default.", { code: a.code }))}
+                  onToggleActive={() =>
+                    change(
+                      a.id,
+                      () => api.revenueAccounts.update(a.id, { isActive: !a.isActive }),
+                      a.isActive ? t("Account {code} is inactive. Products that use it keep it.", { code: a.code }) : t("Account {code} is active again.", { code: a.code })
+                    )
+                  }
+                />
               ))
             )}
           </div>
         </div>
       </div>
 
-      {/* Tax Modal */}
+      {/* New VAT rate */}
       <ModalDrawer
         open={taxModalOpen}
         onClose={() => setTaxModalOpen(false)}
-        title={editingTax ? t("Edit Tax — {name}", { name: editingTax.name }) : t("New Tax Rate")}
+        title={t("New Tax Rate")}
         variant="modal"
         size="md"
         footer={
           <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setTaxModalOpen(false)}
-              className="rounded-xl border border-border bg-card px-4 py-2 text-xs font-semibold"
-            >
+            <button type="button" onClick={() => setTaxModalOpen(false)} className="rounded-xl border border-border bg-card px-4 py-2 text-xs font-semibold">
               {t("Cancel")}
             </button>
-            <button
-              type="submit"
-              form="tax-form"
-              disabled={savingTax}
-              className="rounded-xl bg-accent px-4 py-2 text-xs font-semibold text-white"
-            >
-              {savingTax ? t("Saving...") : t("Save Tax")}
+            <button type="submit" form="tax-form" disabled={savingTax} className="rounded-xl bg-accent px-4 py-2 text-xs font-semibold text-white">
+              {savingTax ? t("Saving...") : t("Create VAT rate")}
             </button>
           </div>
         }
       >
-        <form id="tax-form" onSubmit={handleSaveTax} className="space-y-3 text-xs">
+        <form id="tax-form" onSubmit={handleCreateTax} className="space-y-3 text-xs">
+          <p role="note" className="rounded-xl border border-warning/40 bg-warning-subtle px-3 py-2 text-[11px] text-warning-foreground">
+            {t("Check the name, code and rate: they cannot be changed after the VAT rate is created.")}
+          </p>
           <div>
             <label htmlFor="accounting-tax-name" className="block font-semibold text-foreground mb-1">{t("Tax Name *")}</label>
-            <input id="accounting-tax-name"
+            <input
+              id="accounting-tax-name"
               type="text"
               required
               value={taxName}
@@ -330,17 +337,12 @@ export default function AccountingPage() {
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label htmlFor="accounting-code" className="block font-semibold text-foreground mb-1">{t("Code")}</label>
-              <input id="accounting-code"
-                type="text"
-                value={taxCode}
-                onChange={(e) => setTaxCode(e.target.value)}
-                placeholder="MOMS25"
-                className="w-full rounded-xl border border-border bg-background px-3 py-2 font-mono"
-              />
+              <input id="accounting-code" type="text" value={taxCode} onChange={(e) => setTaxCode(e.target.value)} placeholder="MOMS25" className="w-full rounded-xl border border-border bg-background px-3 py-2 font-mono" />
             </div>
             <div>
               <label htmlFor="accounting-rate" className="block font-semibold text-foreground mb-1">{t("Rate (%) *")}</label>
-              <input id="accounting-rate"
+              <input
+                id="accounting-rate"
                 type="number"
                 min={0}
                 max={100}
@@ -353,94 +355,53 @@ export default function AccountingPage() {
               />
             </div>
           </div>
-          {editingTax && Number(taxRate) !== editingTax.rate && (
-            <div role="alert" className="rounded-xl border border-warning/40 bg-warning-subtle px-3 py-2 text-[11px] text-warning-foreground">
-              {t("Changing the rate from {from}% to {to}% updates every product linked to this tax and pushes the new prices to all registers. Past receipts are not changed.", { from: editingTax.rate, to: taxRate || "?" })}
-            </div>
-          )}
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label htmlFor="accounting-valid-from-yyyy-mm" className="block font-semibold text-foreground mb-1">{t("Valid From (YYYY-MM-DD)")}</label>
-              <input id="accounting-valid-from-yyyy-mm"
-                type="date"
-                value={taxValidFrom}
-                onChange={(e) => setTaxValidFrom(e.target.value)}
-                className="w-full rounded-xl border border-border bg-background px-3 py-2 font-mono"
-              />
+              <input id="accounting-valid-from-yyyy-mm" type="date" value={taxValidFrom} onChange={(e) => setTaxValidFrom(e.target.value)} className="w-full rounded-xl border border-border bg-background px-3 py-2 font-mono" />
             </div>
             <div>
               <label htmlFor="accounting-valid-to-yyyy-mm" className="block font-semibold text-foreground mb-1">{t("Valid To (YYYY-MM-DD)")}</label>
-              <input id="accounting-valid-to-yyyy-mm"
-                type="date"
-                value={taxValidTo}
-                onChange={(e) => setTaxValidTo(e.target.value)}
-                className="w-full rounded-xl border border-border bg-background px-3 py-2 font-mono"
-              />
+              <input id="accounting-valid-to-yyyy-mm" type="date" value={taxValidTo} onChange={(e) => setTaxValidTo(e.target.value)} className="w-full rounded-xl border border-border bg-background px-3 py-2 font-mono" />
             </div>
           </div>
           <label className="flex items-center gap-2 font-semibold text-foreground cursor-pointer">
-            <input
-              type="checkbox"
-              checked={taxDefault}
-              onChange={(e) => setTaxDefault(e.target.checked)}
-              className="accent-accent"
-            />
+            <input type="checkbox" checked={taxDefault} onChange={(e) => setTaxDefault(e.target.checked)} className="accent-accent" />
             {t("Default tax rate for new products")}
-          </label>
-          <label className="flex items-center gap-2 font-semibold text-foreground cursor-pointer">
-            <input
-              type="checkbox"
-              checked={taxActive}
-              onChange={(e) => setTaxActive(e.target.checked)}
-              className="accent-accent"
-            />
-            {t("Active")}
           </label>
         </form>
       </ModalDrawer>
 
-      {/* Revenue Account Modal */}
+      {/* New revenue account */}
       <ModalDrawer
         open={acctModalOpen}
         onClose={() => setAcctModalOpen(false)}
-        title={editingAcct ? t("Edit Account — {code}", { code: editingAcct.code }) : t("New Revenue Account")}
+        title={t("New Revenue Account")}
         variant="modal"
         size="md"
         footer={
           <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setAcctModalOpen(false)}
-              className="rounded-xl border border-border bg-card px-4 py-2 text-xs font-semibold"
-            >
+            <button type="button" onClick={() => setAcctModalOpen(false)} className="rounded-xl border border-border bg-card px-4 py-2 text-xs font-semibold">
               {t("Cancel")}
             </button>
-            <button
-              type="submit"
-              form="acct-form"
-              disabled={savingAcct}
-              className="rounded-xl bg-accent px-4 py-2 text-xs font-semibold text-white"
-            >
-              {savingAcct ? t("Saving...") : t("Save Account")}
+            <button type="submit" form="acct-form" disabled={savingAcct} className="rounded-xl bg-accent px-4 py-2 text-xs font-semibold text-white">
+              {savingAcct ? t("Saving...") : t("Create account")}
             </button>
           </div>
         }
       >
-        <form id="acct-form" onSubmit={handleSaveAccount} className="space-y-3 text-xs">
+        <form id="acct-form" onSubmit={handleCreateAccount} className="space-y-3 text-xs">
+          <p role="note" className="rounded-xl border border-warning/40 bg-warning-subtle px-3 py-2 text-[11px] text-warning-foreground">
+            {t("Check the code and name: they cannot be changed after the account is created.")}
+          </p>
           <div>
             <label htmlFor="accounting-account-code" className="block font-semibold text-foreground mb-1">{t("Account Code *")}</label>
-            <input id="accounting-account-code"
-              type="text"
-              required
-              value={acctCode}
-              onChange={(e) => setAcctCode(e.target.value)}
-              placeholder="1010"
-              className="w-full rounded-xl border border-border bg-background px-3 py-2 font-mono"
-            />
+            <input id="accounting-account-code" type="text" required value={acctCode} onChange={(e) => setAcctCode(e.target.value)} placeholder="1010" className="w-full rounded-xl border border-border bg-background px-3 py-2 font-mono" />
           </div>
           <div>
             <label htmlFor="accounting-account-name" className="block font-semibold text-foreground mb-1">{t("Account Name *")}</label>
-            <input id="accounting-account-name"
+            <input
+              id="accounting-account-name"
               type="text"
               required
               value={acctName}
@@ -450,67 +411,11 @@ export default function AccountingPage() {
             />
           </div>
           <label className="flex items-center gap-2 font-semibold text-foreground cursor-pointer">
-            <input
-              type="checkbox"
-              checked={acctDefault}
-              onChange={(e) => setAcctDefault(e.target.checked)}
-              className="accent-accent"
-            />
+            <input type="checkbox" checked={acctDefault} onChange={(e) => setAcctDefault(e.target.checked)} className="accent-accent" />
             {t("Default revenue account")}
-          </label>
-          <label className="flex items-center gap-2 font-semibold text-foreground cursor-pointer">
-            <input
-              type="checkbox"
-              checked={acctActive}
-              onChange={(e) => setAcctActive(e.target.checked)}
-              className="accent-accent"
-            />
-            {t("Active")}
           </label>
         </form>
       </ModalDrawer>
-
-      <ConfirmDialog
-        open={Boolean(deleteTaxTarget)}
-        onClose={() => setDeleteTaxTarget(null)}
-        onConfirm={async () => {
-          if (!deleteTaxTarget) return;
-          try {
-            await api.taxes.remove(deleteTaxTarget.id);
-            setToast({ type: "info", message: t("Deleted tax \"{name}\".", { name: deleteTaxTarget.name }) });
-            setDeleteTaxTarget(null);
-            loadAll();
-          } catch (err: unknown) {
-            setToast({ type: "error", message: getErrorMessage(err, t("Failed to delete tax.")) });
-            setDeleteTaxTarget(null);
-          }
-        }}
-        title={t("Delete Tax Rate")}
-        description={t("Delete tax \"{name}\"? A tax rate still linked to products cannot be deleted; move those products to another rate first.", { name: deleteTaxTarget?.name })}
-        confirmLabel={t("Delete Tax")}
-        destructive
-      />
-
-      <ConfirmDialog
-        open={Boolean(deleteAcctTarget)}
-        onClose={() => setDeleteAcctTarget(null)}
-        onConfirm={async () => {
-          if (!deleteAcctTarget) return;
-          try {
-            await api.revenueAccounts.remove(deleteAcctTarget.id);
-            setToast({ type: "info", message: t("Deleted account {code}.", { code: deleteAcctTarget.code }) });
-            setDeleteAcctTarget(null);
-            loadAll();
-          } catch (err: unknown) {
-            setToast({ type: "error", message: getErrorMessage(err, t("Failed to delete revenue account.")) });
-            setDeleteAcctTarget(null);
-          }
-        }}
-        title={t("Delete Revenue Account")}
-        description={t("Delete revenue account \"{code} · {name}\"? Accounts still linked to products cannot be deleted.", { code: deleteAcctTarget?.code, name: deleteAcctTarget?.name })}
-        confirmLabel={t("Delete Account")}
-        destructive
-      />
     </div>
   );
 }

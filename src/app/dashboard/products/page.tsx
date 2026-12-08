@@ -725,7 +725,7 @@ export default function ProductsCatalogPage() {
                   className="rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs text-foreground"
                 >
                   <option value="">{t("Default 25% Moms")}</option>
-                  {taxes.map((tax) => (
+                  {taxes.filter((tax) => tax.isActive !== false).map((tax) => (
                     <option key={tax.id} value={tax.id}>
                       {tax.name} ({tax.rate}%)
                     </option>
@@ -740,7 +740,7 @@ export default function ProductsCatalogPage() {
                   className="rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs text-foreground"
                 >
                   <option value="">{t("Unassigned")}</option>
-                  {revenueAccounts.map((a) => (
+                  {revenueAccounts.filter((a) => a.isActive !== false).map((a) => (
                     <option key={a.id} value={a.id}>
                       {a.code} · {a.name}
                     </option>
