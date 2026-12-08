@@ -16,6 +16,7 @@ import type {
   TransactionListResponse,
 } from "@/types/api";
 
+import { useRefreshKey } from "@/components/dashboard/RefreshContext";
 import { useT } from "@/i18n";
 function StatCard({
   label,
@@ -69,6 +70,7 @@ function InfoRow({ label, value, mono = false }: { label: string; value: string;
 
 export default function DashboardPage() {
   const { t } = useT();
+  const refreshKey = useRefreshKey();
   const router = useRouter();
   const { user, isLoading } = useAuth();
 
@@ -121,7 +123,7 @@ export default function DashboardPage() {
     return () => {
       active = false;
     };
-  }, [user?.cvr, t]);
+  }, [user?.cvr, refreshKey, t]);
 
   const handleSeedDemo = async () => {
     setSeeding(true);

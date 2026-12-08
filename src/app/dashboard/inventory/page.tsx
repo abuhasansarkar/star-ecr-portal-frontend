@@ -7,6 +7,7 @@ import { useIsMobile } from "@/hooks/useMediaQuery";
 import ToastBanner, { type ToastMessage } from "@/components/ui/ToastBanner";
 import { Badge, Button, CardSkeleton, EmptyState, Input, Section, Select, StatCard, TableSkeleton } from "@/components/ui/primitives";
 import StockDrawer, { formatQty } from "@/components/inventory/StockDrawer";
+import { useRefreshKey } from "@/components/dashboard/RefreshContext";
 import { useT } from "@/i18n";
 import type { InventoryItem, InventoryListResponse, StockStatus } from "@/types/api";
 
@@ -21,6 +22,7 @@ const STATUS: Record<StockStatus, { tone: "neutral" | "success" | "warning" | "e
 
 export default function InventoryPage() {
   const { t } = useT();
+  const refreshKey = useRefreshKey();
   const isMobile = useIsMobile();
   const [data, setData] = useState<InventoryListResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -31,6 +33,9 @@ export default function InventoryPage() {
   const [page, setPage] = useState(1);
   const [reloadKey, setReloadKey] = useState(0);
   const [selected, setSelected] = useState<InventoryItem | null>(null);
+  const [checked, setChecked] = useState<Set<string>>(new Set());
+  const [bulkLevel, setBulkLevel] = useState("");
+  const [bulkBusy, setBulkBusy] = useState(false);
 
   // Search as you type, without a request per keystroke.
   useEffect(() => {
@@ -45,13 +50,19 @@ export default function InventoryPage() {
     let active = true;
     api.inventory
       .list({ search: query, filter, page, limit: 50 })
-      .then((res) => active && setData(res.data))
+      .then((res) => {
+        if (!active) return;
+        setData(res.data);
+        // Keep only ticks for rows still on screen.
+        const visible = new Set(res.data.items.map((i) => i.productId));
+        setChecked((prev) => new Set([...prev].filter((id) => visible.has(id))));
+      })
       .catch((err: unknown) => active && setToast({ type: "error", message: getErrorMessage(err, t("Could not load the inventory.")) }))
       .finally(() => active && setLoading(false));
     return () => {
       active = false;
     };
-  }, [query, filter, page, reloadKey, t]);
+  }, [query, filter, page, reloadKey, refreshKey, t]);
 
   const onChanged = useCallback((item: InventoryItem) => {
     setData((prev) => (prev ? { ...prev, items: prev.items.map((i) => (i.productId === item.productId ? item : i)) } : prev));
@@ -64,6 +75,41 @@ export default function InventoryPage() {
   };
 
   const items = data?.items ?? [];
+  const allChecked = items.length > 0 && items.every((i) => checked.has(i.productId));
+  const someChecked = !allChecked && items.some((i) => checked.has(i.productId));
+  const toggleAll = () => setChecked(allChecked ? new Set() : new Set(items.map((i) => i.productId)));
+  const toggleOne = (id: string) =>
+    setChecked((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+
+  const applyBulk = async (change: { trackStock?: boolean; lowStockThreshold?: number }) => {
+    if (checked.size === 0) return;
+    setBulkBusy(true);
+    try {
+      const res = await api.inventory.bulkSettings({ productIds: [...checked], ...change });
+      setToast({ type: "success", message: t("Updated {updated} of {selected} selected products.", { updated: res.data.updated, selected: res.data.selected }) });
+      setChecked(new Set());
+      setBulkLevel("");
+      setReloadKey((k) => k + 1);
+    } catch (err: unknown) {
+      setToast({ type: "error", message: getErrorMessage(err, t("Could not update the selected products.")) });
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+
+  const applyBulkLevel = () => {
+    const level = Number(bulkLevel.replace(",", "."));
+    if (bulkLevel.trim() === "" || !Number.isFinite(level) || level < 0) {
+      setToast({ type: "error", message: t("Enter a low-stock level of 0 or more.") });
+      return;
+    }
+    void applyBulk({ lowStockThreshold: level });
+  };
   const summary = data?.summary;
   const statusBadge = (s: StockStatus) => <Badge tone={STATUS[s].tone}>{t(STATUS[s].label)}</Badge>;
 
@@ -111,6 +157,34 @@ export default function InventoryPage() {
           </>
         }
       >
+        {checked.size > 0 ? (
+          <div role="region" aria-label={t("Bulk stock actions")} className="flex flex-wrap items-center gap-2 border-t border-border bg-accent/5 px-4 py-2.5 text-xs">
+            <span className="font-semibold text-foreground">{t("{count} selected", { count: checked.size })}</span>
+            <Button size="sm" variant="secondary" disabled={bulkBusy} onClick={() => void applyBulk({ trackStock: true })}>
+              {t("Start tracking")}
+            </Button>
+            <Button size="sm" variant="secondary" disabled={bulkBusy} onClick={() => void applyBulk({ trackStock: false })}>
+              {t("Stop tracking")}
+            </Button>
+            <span className="flex items-center gap-1.5">
+              <Input
+                type="text"
+                inputMode="decimal"
+                aria-label={t("Low-stock level for selected")}
+                placeholder={t("Low-stock level")}
+                value={bulkLevel}
+                onChange={(e) => setBulkLevel(e.target.value)}
+                className="!w-32 !py-1"
+              />
+              <Button size="sm" variant="secondary" disabled={bulkBusy || bulkLevel.trim() === ""} onClick={applyBulkLevel}>
+                {t("Set level")}
+              </Button>
+            </span>
+            <button type="button" onClick={() => setChecked(new Set())} className="ml-auto font-semibold text-foreground-muted hover:text-foreground">
+              {t("Clear selection")}
+            </button>
+          </div>
+        ) : null}
         <div className="border-t border-border">
           {isMobile ? (
             loading && !data ? (
@@ -140,6 +214,19 @@ export default function InventoryPage() {
                 <caption className="sr-only">{t("Stock levels")}</caption>
                 <thead>
                   <tr className="border-b border-border bg-background-subtle text-[11px] font-bold uppercase tracking-wider text-foreground-muted">
+                    <th scope="col" className="w-10 p-3.5">
+                      <input
+                        type="checkbox"
+                        aria-label={t("Select all on this page")}
+                        checked={allChecked}
+                        ref={(el) => {
+                          if (el) el.indeterminate = someChecked;
+                        }}
+                        onChange={toggleAll}
+                        disabled={items.length === 0}
+                        className="h-4 w-4 accent-accent"
+                      />
+                    </th>
                     <th scope="col" className="p-3.5">{t("Product")}</th>
                     <th scope="col" className="p-3.5">{t("Status")}</th>
                     <th scope="col" className="p-3.5 text-right">{t("In stock")}</th>
@@ -150,14 +237,23 @@ export default function InventoryPage() {
                 </thead>
                 <tbody className="divide-y divide-border">
                   {loading && !data ? (
-                    <TableSkeleton rows={6} cols={6} />
+                    <TableSkeleton rows={6} cols={7} />
                   ) : items.length === 0 ? (
                     <tr>
-                      <td colSpan={6}>{empty}</td>
+                      <td colSpan={7}>{empty}</td>
                     </tr>
                   ) : (
                     items.map((i) => (
-                      <tr key={i.productId} className="hover:bg-background-subtle">
+                      <tr key={i.productId} className={checked.has(i.productId) ? "bg-accent/5" : "hover:bg-background-subtle"}>
+                        <td className="p-3.5">
+                          <input
+                            type="checkbox"
+                            aria-label={t("Select {name}", { name: i.name })}
+                            checked={checked.has(i.productId)}
+                            onChange={() => toggleOne(i.productId)}
+                            className="h-4 w-4 accent-accent"
+                          />
+                        </td>
                         <td className="p-3.5">
                           <div className="font-semibold text-foreground">{i.name}</div>
                           <div className="font-mono text-[11px] text-foreground-subtle">{i.barcode}</div>

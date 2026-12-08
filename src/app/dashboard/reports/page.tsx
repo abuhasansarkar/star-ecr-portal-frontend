@@ -9,6 +9,7 @@ import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import ModalDrawer from "@/components/ui/ModalDrawer";
 import type { CashRegisterReport, PosRegister, ZReportVerifyResult } from "@/types/api";
 
+import { useRefreshKey } from "@/components/dashboard/RefreshContext";
 import { useT } from "@/i18n";
 import { CardSkeleton, TableSkeleton } from "@/components/ui/primitives";
 const WEB_SCOPE = "web";
@@ -27,6 +28,9 @@ function Stat({ label, value, hint }: { label: string; value: string; hint?: str
 function ReportBreakdown({ report }: { report: CashRegisterReport }) {
   const { t } = useT();
   const paymentsTotal = report.paymentBreakdown.reduce((sum, p) => sum + p.amount, 0);
+  // Reports closed before the split was recorded only have the net per method.
+  const hasSplit = report.paymentBreakdown.length > 0 && report.paymentBreakdown.every((p) => p.saleAmount != null && p.refundAmount != null);
+  const splitTotal = (k: "saleAmount" | "refundAmount") => report.paymentBreakdown.reduce((sum, p) => sum + (p[k] ?? 0), 0);
   return (
     <div className="space-y-4 text-xs">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -80,12 +84,14 @@ function ReportBreakdown({ report }: { report: CashRegisterReport }) {
               <tr className="border-y border-border text-[11px] text-foreground-muted">
                 <th className="p-2.5">{t("Method")}</th>
                 <th className="p-2.5 text-right">{t("Count")}</th>
-                <th className="p-2.5 text-right">{t("Amount")}</th>
+                {hasSplit ? <th className="p-2.5 text-right">{t("Sales")}</th> : null}
+                {hasSplit ? <th className="p-2.5 text-right">{t("Refunds")}</th> : null}
+                <th className="p-2.5 text-right">{hasSplit ? t("Net") : t("Amount")}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
               {report.paymentBreakdown.length === 0 ? (
-                <tr><td colSpan={3} className="p-3 text-center text-foreground-muted">{t("No payments in this period.")}</td></tr>
+                <tr><td colSpan={hasSplit ? 5 : 3} className="p-3 text-center text-foreground-muted">{t("No payments in this period.")}</td></tr>
               ) : (
                 report.paymentBreakdown.map((p) => (
                   <tr key={p.code}>
@@ -93,7 +99,9 @@ function ReportBreakdown({ report }: { report: CashRegisterReport }) {
                       <span className="font-semibold text-foreground">{p.description || p.code}</span>{" "}
                       <span className="font-mono text-[11px] text-foreground-muted">{p.code}{p.isDigital ? t(" · digital") : ""}</span>
                     </td>
-                    <td className="p-2.5 text-right font-mono">{p.count}</td>
+                    <td className="p-2.5 text-right font-mono" title={hasSplit ? t("{sales} sales · {refunds} refunds", { sales: p.saleCount ?? 0, refunds: p.refundCount ?? 0 }) : undefined}>{p.count}</td>
+                    {hasSplit ? <td className="p-2.5 text-right font-mono">{formatDkk(p.saleAmount ?? 0, false)}</td> : null}
+                    {hasSplit ? <td className={`p-2.5 text-right font-mono ${p.refundAmount ? "text-error" : ""}`}>{formatDkk(p.refundAmount ?? 0, false)}</td> : null}
                     <td className="p-2.5 text-right font-mono">{formatDkk(p.amount, false)}</td>
                   </tr>
                 ))
@@ -102,6 +110,8 @@ function ReportBreakdown({ report }: { report: CashRegisterReport }) {
             <tfoot>
               <tr className="border-t border-border font-bold">
                 <td className="p-2.5" colSpan={2}>{t("Total")}</td>
+                {hasSplit ? <td className="p-2.5 text-right font-mono">{formatDkk(splitTotal("saleAmount"), false)}</td> : null}
+                {hasSplit ? <td className="p-2.5 text-right font-mono">{formatDkk(splitTotal("refundAmount"), false)}</td> : null}
                 <td className="p-2.5 text-right font-mono">{formatDkk(paymentsTotal, false)}</td>
               </tr>
             </tfoot>
@@ -126,6 +136,7 @@ function ReportBreakdown({ report }: { report: CashRegisterReport }) {
 
 export default function ReportsPage() {
   const { t } = useT();
+  const refreshKey = useRefreshKey();
   const [registers, setRegisters] = useState<PosRegister[]>([]);
   const [scope, setScope] = useState<string>(WEB_SCOPE);
   const [xReport, setXReport] = useState<CashRegisterReport | null>(null);
@@ -173,7 +184,7 @@ export default function ReportsPage() {
     return () => {
       active = false;
     };
-  }, [scope, reloadKey, t]);
+  }, [scope, reloadKey, refreshKey, t]);
 
   const handleCloseDay = async () => {
     setClosing(true);
@@ -308,14 +319,6 @@ export default function ReportsPage() {
             </p>
           </div>
           <div className="flex flex-wrap gap-2 text-xs">
-            <button
-              type="button"
-              onClick={reload}
-              disabled={loading}
-              className="rounded-xl border border-border px-3 py-2 font-semibold text-foreground hover:bg-card-hover disabled:opacity-50"
-            >
-              {t("Refresh")}
-            </button>
             <button
               type="button"
               onClick={() => handlePrint("x", () => api.reports.xHtml(scope))}

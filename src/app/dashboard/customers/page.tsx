@@ -5,13 +5,15 @@ import { api } from "@/lib/api";
 import { formatDateTime, formatDkk, getErrorMessage, parseMoneyInput } from "@/utils/format";
 import { useIsMobile } from "@/hooks/useMediaQuery";
 import ToastBanner, { type ToastMessage } from "@/components/ui/ToastBanner";
-import { Button, CardSkeleton, EmptyState, Field, Input, MoneyInput, Section, StatCard, TableSkeleton } from "@/components/ui/primitives";
+import { Badge, Button, CardSkeleton, EmptyState, Field, Input, MoneyInput, Section, StatCard, TableSkeleton } from "@/components/ui/primitives";
 import CustomerDrawer from "@/components/customers/CustomerDrawer";
+import { useRefreshKey } from "@/components/dashboard/RefreshContext";
 import { useT } from "@/i18n";
 import type { Customer, CustomerListResponse, LoyaltySettings } from "@/types/api";
 
 export default function CustomersPage() {
   const { t } = useT();
+  const refreshKey = useRefreshKey();
   const isMobile = useIsMobile();
   const [data, setData] = useState<CustomerListResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -27,6 +29,7 @@ export default function CustomersPage() {
   const [enabled, setEnabled] = useState(false);
   const [rate, setRate] = useState("1");
   const [threshold, setThreshold] = useState("500");
+  const rewardReady = (balance: number) => Boolean(loyalty?.enabled && balance >= loyalty.rewardThresholdPoints);
   const [reward, setReward] = useState("");
   const [savingLoyalty, setSavingLoyalty] = useState(false);
 
@@ -48,7 +51,7 @@ export default function CustomersPage() {
     return () => {
       active = false;
     };
-  }, [query, page, reloadKey, t]);
+  }, [query, page, reloadKey, refreshKey, t]);
 
   useEffect(() => {
     let active = true;
@@ -152,7 +155,10 @@ export default function CustomersPage() {
                         <div className="truncate text-sm font-semibold text-foreground">{c.name}</div>
                         <div className="truncate text-[11px] text-foreground-muted">{contact(c)}</div>
                       </div>
-                      <div className="shrink-0 text-right font-mono text-sm font-bold text-foreground">{t("{points} pt", { points: c.pointsBalance })}</div>
+                      <div className="shrink-0 text-right">
+                        <div className="font-mono text-sm font-bold text-foreground">{t("{points} pt", { points: c.pointsBalance })}</div>
+                        {rewardReady(c.pointsBalance) ? <Badge tone="success">{t("Reward available")}</Badge> : null}
+                      </div>
                     </button>
                   </li>
                 ))}
@@ -198,7 +204,14 @@ export default function CustomersPage() {
                         <td className="p-3.5 font-mono text-foreground-muted">{c.customerNumber}</td>
                         <td className="p-3.5 font-semibold text-foreground">{c.name}</td>
                         <td className="p-3.5 text-foreground-muted">{contact(c)}</td>
-                        <td className={`p-3.5 text-right font-mono font-bold ${c.pointsBalance < 0 ? "text-error" : "text-foreground"}`}>{c.pointsBalance}</td>
+                        <td className={`p-3.5 text-right font-mono font-bold ${c.pointsBalance < 0 ? "text-error" : "text-foreground"}`}>
+                          {rewardReady(c.pointsBalance) ? (
+                            <span className="mr-2 align-middle font-sans">
+                              <Badge tone="success">{t("Reward available")}</Badge>
+                            </span>
+                          ) : null}
+                          {c.pointsBalance}
+                        </td>
                         <td className="p-3.5 text-right font-mono text-foreground-muted">{c.visitCount}</td>
                         <td className="p-3.5 text-right font-mono text-foreground-muted">{formatDkk(c.totalSpent)}</td>
                         <td className="p-3.5 text-foreground-muted">{c.lastVisitAt ? formatDateTime(c.lastVisitAt) : "—"}</td>
@@ -246,6 +259,16 @@ export default function CustomersPage() {
             {t("Save loyalty programme")}
           </Button>
         </form>
+        <details className="mx-5 mb-5 rounded-xl border border-border bg-background-subtle p-4 text-xs text-foreground-muted">
+          <summary className="cursor-pointer font-semibold text-foreground">{t("How loyalty works")}</summary>
+          <ul className="mt-2 list-disc space-y-1 pl-5">
+            <li>{t("When a live sale is linked to a customer, they earn points on the amount paid (rounded down). Training sales never earn points.")}</li>
+            <li>{t("A refund takes back the points for the refunded part of the sale.")}</li>
+            <li>{t("When a customer reaches the reward level, the list shows “Reward available”. Open the customer and click Give reward: exactly the reward level is taken off their balance.")}</li>
+            <li>{t("Ring the reward up at the till as a normal sale with a discount.")}</li>
+            <li>{t("Corrections (add or remove points) need a reason and are kept in the customer's history and the activity log.")}</li>
+          </ul>
+        </details>
       </Section>
 
       {drawer !== undefined ? (

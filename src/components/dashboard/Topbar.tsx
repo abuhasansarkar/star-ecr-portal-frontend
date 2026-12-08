@@ -9,6 +9,7 @@ import type { RegisterSyncStatus } from "@/types/api";
 
 import { LanguageToggle, useT } from "@/i18n";
 import NotificationBell from "./NotificationBell";
+import { useRefreshControl } from "./RefreshContext";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 interface TopbarProps {
   onOpenSidebar?: () => void;
@@ -45,6 +46,7 @@ export default function Topbar({ onOpenSidebar }: TopbarProps) {
   const { user, signOut } = useAuth();
   const [syncStatus, setSyncStatus] = useState<RegisterSyncStatus | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const refreshControl = useRefreshControl();
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -100,7 +102,7 @@ export default function Topbar({ onOpenSidebar }: TopbarProps) {
     return () => {
       active = false;
     };
-  }, [user?.cvr, pathname]);
+  }, [user?.cvr, pathname, refreshControl?.refreshKey]);
 
   return (
     <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center justify-between gap-4 border-b border-border bg-card/90 px-4 sm:px-6 backdrop-blur-md">
@@ -169,6 +171,21 @@ export default function Topbar({ onOpenSidebar }: TopbarProps) {
             {t("Link Danish CVR")}
           </Link>
         )}
+
+        {refreshControl ? (
+          <button
+            type="button"
+            onClick={refreshControl.refresh}
+            disabled={refreshControl.refreshing}
+            title={t("Reload the data on this page")}
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-border bg-background px-3 text-xs font-semibold text-foreground-muted hover:bg-card-hover hover:text-foreground disabled:opacity-70 transition-colors"
+          >
+            <svg className={`h-4 w-4 ${refreshControl.refreshing ? "animate-spin" : ""}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+            </svg>
+            <span className="hidden sm:inline">{t("Refresh")}</span>
+          </button>
+        ) : null}
 
         <NotificationBell />
 

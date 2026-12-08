@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/hooks";
 import ThemeToggle from "@/components/ThemeToggle";
 import TwoFactorSettings from "@/components/dashboard/TwoFactorSettings";
+import NotificationSettings from "@/components/dashboard/NotificationSettings";
 import { API_BASE_URL } from "@/lib/api";
 
 import { LanguageToggle, useT } from "@/i18n";
@@ -125,6 +126,8 @@ export default function SettingsPage() {
           </div>
         </div>
       </details>
+
+      <NotificationSettings />
 
       {/* Display & Preferences */}
       <div className="rounded-2xl border border-border bg-card p-6 shadow-xs space-y-4">

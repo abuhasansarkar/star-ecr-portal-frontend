@@ -6,6 +6,7 @@ import { formatDkk, getErrorMessage } from "@/utils/format";
 import ToastBanner, { type ToastMessage } from "@/components/ui/ToastBanner";
 import type { SalesAnalyticsReport, SalesGroupBy, VatReport } from "@/types/api";
 
+import { useRefreshKey } from "@/components/dashboard/RefreshContext";
 import { useT } from "@/i18n";
 import { TableSkeleton } from "@/components/ui/primitives";
 /** Local calendar date as YYYY-MM-DD (the API interprets it in Danish time). */
@@ -13,7 +14,9 @@ function isoDay(d: Date): string {
   return d.toLocaleDateString("en-CA");
 }
 
-type Preset = "today" | "yesterday" | "week" | "month" | "lastMonth" | "quarter" | "year";
+type Preset = "today" | "yesterday" | "week" | "month" | "lastMonth" | "quarter";
+/** Longest period the report API accepts. */
+const MAX_RANGE_DAYS = 400;
 
 function presetRange(preset: Preset, now = new Date()): { from: string; to: string } {
   const y = now.getFullYear();
@@ -35,8 +38,6 @@ function presetRange(preset: Preset, now = new Date()): { from: string; to: stri
       return { from: isoDay(new Date(y, m - 1, 1)), to: isoDay(new Date(y, m, 0)) };
     case "quarter":
       return { from: isoDay(new Date(y, Math.floor(m / 3) * 3, 1)), to: isoDay(now) };
-    case "year":
-      return { from: isoDay(new Date(y, 0, 1)), to: isoDay(now) };
   }
 }
 
@@ -47,7 +48,6 @@ const PRESETS: { id: Preset; label: string }[] = [
   { id: "month", label: "This month" },
   { id: "lastMonth", label: "Last month" },
   { id: "quarter", label: "This quarter" },
-  { id: "year", label: "This year" },
 ];
 
 const GROUPS: { id: SalesGroupBy; label: string; column: string }[] = [
@@ -62,8 +62,9 @@ const GROUPS: { id: SalesGroupBy; label: string; column: string }[] = [
 
 export default function AnalyticsPage() {
   const { t } = useT();
+  const refreshKey = useRefreshKey();
   const [range, setRange] = useState(() => presetRange("month"));
-  const [activePreset, setActivePreset] = useState<Preset | null>("month");
+  const [activePreset, setActivePreset] = useState<Preset | "custom">("month");
   const [groupBy, setGroupBy] = useState<SalesGroupBy>("product");
   const [sales, setSales] = useState<SalesAnalyticsReport | null>(null);
   const [vat, setVat] = useState<VatReport | null>(null);
@@ -72,7 +73,9 @@ export default function AnalyticsPage() {
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [downloading, setDownloading] = useState<"sales" | "vat" | null>(null);
 
-  const invalidRange = range.to < range.from;
+  const rangeDays = Math.round((Date.parse(range.to) - Date.parse(range.from)) / 86_400_000) + 1;
+  const tooLong = rangeDays > MAX_RANGE_DAYS;
+  const invalidRange = range.to < range.from || tooLong;
 
   useEffect(() => {
     if (invalidRange) return;
@@ -93,7 +96,7 @@ export default function AnalyticsPage() {
     return () => {
       active = false;
     };
-  }, [range, groupBy, invalidRange, t]);
+  }, [range, groupBy, invalidRange, refreshKey, t]);
 
   const choosePreset = (preset: Preset) => {
     setActivePreset(preset);
@@ -103,7 +106,7 @@ export default function AnalyticsPage() {
 
   const setBound = (key: "from" | "to", value: string) => {
     if (!value) return;
-    setActivePreset(null);
+    setActivePreset("custom");
     setLoading(true);
     setRange((r) => ({ ...r, [key]: value }));
   };
@@ -145,8 +148,19 @@ export default function AnalyticsPage() {
               {t(p.label)}
             </button>
           ))}
+          <button
+            type="button"
+            aria-pressed={activePreset === "custom"}
+            onClick={() => setActivePreset("custom")}
+            className={`rounded-lg px-3 py-1.5 font-semibold ${
+              activePreset === "custom" ? "bg-accent text-white" : "border border-border text-foreground-muted hover:text-foreground"
+            }`}
+          >
+            {t("Custom")}
+          </button>
         </div>
-        <div className="flex items-end gap-2 ml-auto">
+        {activePreset === "custom" ? (
+        <div className="flex flex-wrap items-end gap-2 ml-auto">
           <div>
             <label htmlFor="an-from" className="block font-semibold text-foreground mb-1">{t("From")}</label>
             <input id="an-from" type="date" value={range.from} onChange={(e) => setBound("from", e.target.value)} className="rounded-xl border border-border bg-background px-3 py-1.5 font-mono" />
@@ -155,11 +169,19 @@ export default function AnalyticsPage() {
             <label htmlFor="an-to" className="block font-semibold text-foreground mb-1">{t("To")}</label>
             <input id="an-to" type="date" value={range.to} onChange={(e) => setBound("to", e.target.value)} className="rounded-xl border border-border bg-background px-3 py-1.5 font-mono" />
           </div>
+          <p className="w-full text-right text-[11px] text-foreground-muted">{t("Up to {days} days per report.", { days: MAX_RANGE_DAYS })}</p>
         </div>
+        ) : (
+          <p className="ml-auto font-mono text-foreground-muted">
+            {range.from === range.to ? range.from : `${range.from} – ${range.to}`}
+          </p>
+        )}
       </div>
 
       {invalidRange ? (
-        <p role="alert" className="rounded-xl border border-error/30 bg-error-subtle p-3 text-xs text-error">{t("The end date must be on or after the start date.")}</p>
+        <p role="alert" className="rounded-xl border border-error/30 bg-error-subtle p-3 text-xs text-error">
+          {tooLong ? t("Choose a period of at most {days} days.", { days: MAX_RANGE_DAYS }) : t("The end date must be on or after the start date.")}
+        </p>
       ) : null}
       {loadError ? (
         <p role="alert" className="rounded-xl border border-error/30 bg-error-subtle p-3 text-xs text-error">{loadError}</p>
@@ -219,11 +241,23 @@ export default function AnalyticsPage() {
               <thead>
                 <tr className="border-y border-border bg-background-subtle text-[11px] font-bold uppercase text-foreground-muted">
                   <th className="p-3">{t(group.column)}</th>
-                  <th className="p-3 text-right">{t("Receipts")}</th>
-                  {hasQuantity ? <th className="p-3 text-right">{t("Units")}</th> : null}
-                  {!isPayment ? <th className="p-3 text-right">{t("Excl. VAT")}</th> : null}
-                  {!isPayment ? <th className="p-3 text-right">VAT</th> : null}
-                  <th className="p-3 text-right">{isPayment ? t("Amount") : t("Incl. VAT")}</th>
+                  {isPayment ? (
+                    <>
+                      <th className="p-3 text-right">{t("Sales")}</th>
+                      <th className="p-3 text-right">{t("Sales amount")}</th>
+                      <th className="p-3 text-right">{t("Refunds")}</th>
+                      <th className="p-3 text-right">{t("Refund amount")}</th>
+                      <th className="p-3 text-right">{t("Net")}</th>
+                    </>
+                  ) : (
+                    <>
+                      <th className="p-3 text-right">{t("Receipts")}</th>
+                      {hasQuantity ? <th className="p-3 text-right">{t("Units")}</th> : null}
+                      <th className="p-3 text-right">{t("Excl. VAT")}</th>
+                      <th className="p-3 text-right">VAT</th>
+                      <th className="p-3 text-right">{t("Incl. VAT")}</th>
+                    </>
+                  )}
                   <th className="p-3 text-right">{t("Share")}</th>
                 </tr>
               </thead>
@@ -240,10 +274,21 @@ export default function AnalyticsPage() {
                   sales.rows.map((r) => (
                     <tr key={r.key} className="hover:bg-background-subtle">
                       <td className="p-3 font-semibold text-foreground">{r.label}</td>
-                      <td className="p-3 text-right font-mono">{r.transactionCount}</td>
-                      {hasQuantity ? <td className="p-3 text-right font-mono">{r.quantity?.toLocaleString("da-DK")}</td> : null}
-                      {!isPayment ? <td className="p-3 text-right font-mono">{formatDkk(r.netAmount ?? 0, false)}</td> : null}
-                      {!isPayment ? <td className="p-3 text-right font-mono">{formatDkk(r.vatAmount ?? 0, false)}</td> : null}
+                      {isPayment ? (
+                        <>
+                          <td className="p-3 text-right font-mono">{r.saleCount ?? 0}</td>
+                          <td className="p-3 text-right font-mono">{formatDkk(r.saleAmount ?? 0, false)}</td>
+                          <td className="p-3 text-right font-mono">{r.refundCount ?? 0}</td>
+                          <td className={`p-3 text-right font-mono ${r.refundAmount ? "text-error" : ""}`}>{formatDkk(r.refundAmount ?? 0, false)}</td>
+                        </>
+                      ) : (
+                        <>
+                          <td className="p-3 text-right font-mono">{r.transactionCount}</td>
+                          {hasQuantity ? <td className="p-3 text-right font-mono">{r.quantity?.toLocaleString("da-DK")}</td> : null}
+                          <td className="p-3 text-right font-mono">{formatDkk(r.netAmount ?? 0, false)}</td>
+                          <td className="p-3 text-right font-mono">{formatDkk(r.vatAmount ?? 0, false)}</td>
+                        </>
+                      )}
                       <td className="p-3 text-right font-mono font-bold text-foreground">{formatDkk(r.grossAmount, false)}</td>
                       <td className="p-3 text-right font-mono text-foreground-muted">
                         {totalGross ? `${((r.grossAmount / totalGross) * 100).toLocaleString("da-DK", { maximumFractionDigits: 1 })} %` : "—"}

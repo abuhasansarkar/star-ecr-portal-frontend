@@ -107,3 +107,20 @@ body {
   min-height: 100vh;
   transition: background-color 0.2s ease, color 0.2s ease;
 }
+
+/* Secondary scroll areas (sidebar nav): no visible scrollbar until hovered, so the page shows one scrollbar. */
+.scroll-quiet {
+  scrollbar-width: none;
+}
+.scroll-quiet::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+}
+.scroll-quiet:hover,
+.scroll-quiet:focus-within {
+  scrollbar-width: thin;
+}
+.scroll-quiet:hover::-webkit-scrollbar,
+.scroll-quiet:focus-within::-webkit-scrollbar {
+  width: 6px;
+}

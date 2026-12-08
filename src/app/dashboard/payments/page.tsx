@@ -11,6 +11,8 @@ import LedgerTable from "@/components/payments/LedgerTable";
 import ReceiptDrawer from "@/components/payments/ReceiptDrawer";
 import SaleModal from "@/components/payments/SaleModal";
 import CardAttempts from "@/components/payments/CardAttempts";
+import PaymentMethodSplit from "@/components/payments/PaymentMethodSplit";
+import { useRefreshKey } from "@/components/dashboard/RefreshContext";
 import { useT } from "@/i18n";
 import type {
   Branch,
@@ -28,6 +30,7 @@ type StatusFilter = "" | "completed" | "partially_refunded" | "refunded" | "void
 
 export default function PaymentsPage() {
   const { t } = useT();
+  const refreshKey = useRefreshKey();
   const { user } = useAuth();
   // Live sales are blocked by the API until company (CVR) ownership is verified; training stays open.
   const cvrVerified = Boolean(user?.cvrVerifiedAt);
@@ -95,7 +98,7 @@ export default function PaymentsPage() {
     return () => {
       active = false;
     };
-  }, [metaKey]);
+  }, [metaKey, refreshKey]);
 
   useEffect(() => {
     let active = true;
@@ -113,7 +116,7 @@ export default function PaymentsPage() {
     return () => {
       active = false;
     };
-  }, [branchFilter, statusFilter, trainingFilter, page, ledgerKey, t]);
+  }, [branchFilter, statusFilter, trainingFilter, page, ledgerKey, refreshKey, t]);
 
   const reloadLedger = useCallback(() => setLedgerKey((k) => k + 1), []);
 
@@ -203,6 +206,8 @@ export default function PaymentsPage() {
         />
       </div>
 
+      <PaymentMethodSplit refreshKey={ledgerKey + refreshKey} />
+
       {/* Live Transaction Ledger */}
       <Section
         title={t("Live POS Transaction Ledger")}
@@ -265,7 +270,7 @@ export default function PaymentsPage() {
       </Section>
 
       {/* Card terminal attempts (also declined / cancelled ones) */}
-      <CardAttempts refreshKey={ledgerKey} />
+      <CardAttempts refreshKey={ledgerKey + refreshKey} />
 
       {/* Payment Methods Configuration */}
       <Section

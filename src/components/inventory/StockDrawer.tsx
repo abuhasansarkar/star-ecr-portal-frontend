@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { api } from "@/lib/api";
-import { formatDateTime, getErrorMessage, parseMoneyInput } from "@/utils/format";
+import { formatDateTime, formatDkk, getErrorMessage, parseMoneyInput } from "@/utils/format";
 import ModalDrawer from "@/components/ui/ModalDrawer";
 import { Badge, Button, Field, Input, MoneyInput, Select, Skeleton } from "@/components/ui/primitives";
 import type { ToastMessage } from "@/components/ui/ToastBanner";
@@ -42,6 +42,9 @@ export default function StockDrawer({ item, onClose, onChanged, notify }: StockD
   const [kind, setKind] = useState<ManualKind>("receive");
   const [quantity, setQuantity] = useState("");
   const [reason, setReason] = useState("");
+  const [unitCost, setUnitCost] = useState("");
+  const [costTaxInclusive, setCostTaxInclusive] = useState(false);
+  const [updatePurchasePrice, setUpdatePurchasePrice] = useState(true);
   const [saving, setSaving] = useState(false);
 
   const [movements, setMovements] = useState<StockMovement[] | null>(null);
@@ -95,13 +98,33 @@ export default function StockDrawer({ item, onClose, onChanged, notify }: StockD
       notify({ type: "error", message: t("Enter a quantity, e.g. 12 or 2,5.") });
       return;
     }
+    let cost: number | undefined;
+    if (kind === "receive" && unitCost.trim() !== "") {
+      const parsed = parseMoneyInput(unitCost);
+      if (parsed === null || parsed < 0 || parsed > 999999.99) {
+        notify({ type: "error", message: t("Enter the buy price per unit as an amount, e.g. 12,50.") });
+        return;
+      }
+      cost = parsed;
+    }
     setSaving(true);
     try {
-      const res = await api.inventory.adjust(item.productId, { kind, quantity: q, reason: reason.trim() || undefined });
+      const res = await api.inventory.adjust(item.productId, {
+        kind,
+        quantity: q,
+        reason: reason.trim() || undefined,
+        ...(cost !== undefined ? { unitCost: cost, costTaxInclusive, updatePurchasePrice } : {}),
+      });
       setQuantity("");
       setReason("");
+      setUnitCost("");
       changed(res.data.item);
-      notify({ type: "success", message: t("{name}: {quantity} {unit} in stock.", { name: item.name, quantity: formatQty(res.data.item.stockQuantity), unit: item.unit }) });
+      notify({
+        type: "success",
+        message: res.data.purchasePriceUpdated
+          ? t("{name}: {quantity} {unit} in stock. Purchase price is now {price} excl. VAT.", { name: item.name, quantity: formatQty(res.data.item.stockQuantity), unit: item.unit, price: formatDkk(res.data.item.purchasePrice) })
+          : t("{name}: {quantity} {unit} in stock.", { name: item.name, quantity: formatQty(res.data.item.stockQuantity), unit: item.unit }),
+      });
     } catch (err: unknown) {
       notify({ type: "error", message: getErrorMessage(err, t("Could not update the stock.")) });
     } finally {
@@ -182,6 +205,30 @@ export default function StockDrawer({ item, onClose, onChanged, notify }: StockD
                 <MoneyInput value={quantity} onChange={(e) => setQuantity(e.target.value)} placeholder={kind === "adjust" ? "-2" : "12"} />
               </Field>
             </div>
+            {kind === "receive" ? (
+              <div className="space-y-2 rounded-lg border border-border bg-background-subtle p-3">
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Field label={t("Buy price per unit (optional)")} hint={t("Current purchase price: {price} excl. VAT", { price: formatDkk(current.purchasePrice) })}>
+                    <MoneyInput value={unitCost} onChange={(e) => setUnitCost(e.target.value)} placeholder="12,50" />
+                  </Field>
+                  <fieldset>
+                    <legend className="mb-1 block text-xs font-semibold text-foreground">{t("Buy price is")}</legend>
+                    <div className="flex gap-2">
+                      {[false, true].map((incl) => (
+                        <label key={String(incl)} className={`flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-2 font-semibold ${costTaxInclusive === incl ? "border-accent bg-accent-subtle text-accent" : "border-border text-foreground"}`}>
+                          <input type="radio" name="cost-vat" checked={costTaxInclusive === incl} onChange={() => setCostTaxInclusive(incl)} className="accent-accent" />
+                          {incl ? t("incl. VAT") : t("excl. VAT")}
+                        </label>
+                      ))}
+                    </div>
+                  </fieldset>
+                </div>
+                <label className="flex cursor-pointer items-center gap-2 font-semibold text-foreground">
+                  <input type="checkbox" checked={updatePurchasePrice} onChange={(e) => setUpdatePurchasePrice(e.target.checked)} className="accent-accent" />
+                  {t("Update the product's purchase price")}
+                </label>
+              </div>
+            ) : null}
             <Field label={t("Reason (optional)")}>
               <Input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} placeholder={t("Delivery note 1234, broken bottle, ...")} />
             </Field>
@@ -210,6 +257,9 @@ export default function StockDrawer({ item, onClose, onChanged, notify }: StockD
                       <span className="text-[11px] text-foreground-subtle">{formatDateTime(m.createdAt)}</span>
                     </div>
                     {m.reason ? <div className="mt-0.5 truncate text-[11px] text-foreground-muted">{m.reason}</div> : null}
+                    {m.unitCost !== null && m.unitCost !== undefined ? (
+                      <div className="mt-0.5 text-[11px] text-foreground-muted">{t("Buy price {price} excl. VAT", { price: formatDkk(m.unitCost) })}</div>
+                    ) : null}
                   </div>
                   <div className="shrink-0 text-right font-mono">
                     <div className={`font-bold ${m.quantity < 0 ? "text-error" : "text-success-foreground"}`}>

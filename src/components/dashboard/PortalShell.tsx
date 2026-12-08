@@ -3,6 +3,7 @@
 import React, { useState, useSyncExternalStore } from "react";
 import Sidebar from "@/components/dashboard/Sidebar";
 import Topbar from "@/components/dashboard/Topbar";
+import { RefreshProvider, useRefreshControl } from "@/components/dashboard/RefreshContext";
 
 const emptySubscribe = () => () => {};
 
@@ -23,6 +24,7 @@ export default function PortalShell({ children }: { children: React.ReactNode })
   }
 
   return (
+    <RefreshProvider>
     <div className="flex h-screen overflow-hidden bg-background">
       <Sidebar
         isOpen={sidebarOpen}
@@ -37,8 +39,18 @@ export default function PortalShell({ children }: { children: React.ReactNode })
         }`}
       >
         <Topbar onOpenSidebar={() => setSidebarOpen(true)} />
-        <main className="flex-1 overflow-y-auto">{children}</main>
+        <RefreshableMain>{children}</RefreshableMain>
       </div>
     </div>
+    </RefreshProvider>
+  );
+}
+
+function RefreshableMain({ children }: { children: React.ReactNode }) {
+  const remountKey = useRefreshControl()?.remountKey ?? 0;
+  return (
+    <main key={remountKey} className="flex-1 overflow-y-auto">
+      {children}
+    </main>
   );
 }

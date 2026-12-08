@@ -93,6 +93,7 @@ beforeEach(() => {
   m.products.list.mockReturnValue(ok({ items: [product], pagination: { page: 1, limit: 100, total: 1, totalPages: 1 }, summary: {}, categoryCounts: [] }));
   m.payments.config.mockReturnValue(ok(cardConfig));
   m.payments.listIntents.mockReturnValue(ok([]));
+  m.reports.sales.mockReturnValue(ok({ groupBy: "payment", period: { from: "2026-12-08", to: "2026-12-08", timeZone: "Europe/Copenhagen" }, rows: [], totals: { saleCount: 0, refundCount: 0, netAmount: 0, vatAmount: 0, grossAmount: 0, averageSale: 0 } }));
   m.shifts.list.mockReturnValue(ok([]));
   m.staff.list.mockReturnValue(ok([]));
   m.staff.listRoles.mockReturnValue(ok([]));
@@ -517,6 +518,7 @@ describe("Sales & VAT reports page", () => {
     render(<AnalyticsPage />);
     await screen.findByText("Tebirkes");
     const calls = m.reports.sales.mock.calls.length;
+    fireEvent.click(screen.getByRole("button", { name: "Custom" }));
     fireEvent.change(screen.getByLabelText("From"), { target: { value: "2030-01-01" } });
     expect(await screen.findByText(/end date must be on or after/i)).toBeInTheDocument();
     expect(m.reports.sales.mock.calls.length).toBe(calls);

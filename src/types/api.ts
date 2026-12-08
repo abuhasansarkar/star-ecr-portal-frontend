@@ -636,6 +636,11 @@ export interface ReportPaymentLine {
   isDigital: boolean;
   amount: number;
   count: number;
+  /** Split into sales and refunds; null on Z-reports closed before this was recorded. */
+  saleAmount?: number | null;
+  refundAmount?: number | null;
+  saleCount?: number | null;
+  refundCount?: number | null;
 }
 
 export interface CashRegisterReport {
@@ -788,6 +793,12 @@ export interface SalesAnalyticsRow {
   /** Not present for the payment grouping. */
   netAmount?: number;
   vatAmount?: number;
+  /** Payment grouping only: sales and refunds paid with this method (refunds negative). */
+  code?: string;
+  saleCount?: number;
+  refundCount?: number;
+  saleAmount?: number;
+  refundAmount?: number;
   grossAmount: number;
 }
 
@@ -898,6 +909,8 @@ export interface StockMovement {
   kind: StockMovementKind;
   quantity: number;
   balanceAfter: number;
+  /** Buy price per unit excl. VAT (goods received), when one was entered. */
+  unitCost?: number | null;
   reason: string | null;
   transactionId: string | null;
   createdByUserId: string | null;

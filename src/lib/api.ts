@@ -950,11 +950,25 @@ export const api = {
       request<ApiResponse<StockMovementListResponse>>(`/api/v1/inventory/movements${buildQueryString(params)}`),
     updateSettings: (productId: string, data: { trackStock?: boolean; lowStockThreshold?: number | string | null; initialQuantity?: number | string | null }) =>
       request<ApiResponse<InventoryItem>>(`/api/v1/inventory/${productId}`, { method: "PATCH", body: JSON.stringify(data) }),
-    adjust: (productId: string, data: { kind: "receive" | "adjust" | "count" | "waste"; quantity: number | string; reason?: string }) =>
-      request<ApiResponse<{ movement: StockMovement; item: InventoryItem }>>(`/api/v1/inventory/${productId}/movements`, {
+    adjust: (
+      productId: string,
+      data: {
+        kind: "receive" | "adjust" | "count" | "waste";
+        quantity: number | string;
+        reason?: string;
+        /** Goods received: buy price per unit, and whether it is incl. VAT / becomes the product's purchase price. */
+        unitCost?: number;
+        costTaxInclusive?: boolean;
+        updatePurchasePrice?: boolean;
+      }
+    ) =>
+      request<ApiResponse<{ movement: StockMovement; item: InventoryItem; purchasePriceUpdated?: boolean }>>(`/api/v1/inventory/${productId}/movements`, {
         method: "POST",
         body: JSON.stringify(data),
       }),
+    /** Same stock settings for many products ("select all"). */
+    bulkSettings: (data: { productIds: string[]; trackStock?: boolean; lowStockThreshold?: number | null }) =>
+      request<ApiResponse<{ selected: number; updated: number }>>("/api/v1/inventory/bulk", { method: "PATCH", body: JSON.stringify(data) }),
   },
 
   customers: {

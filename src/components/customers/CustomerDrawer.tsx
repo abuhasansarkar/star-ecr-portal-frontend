@@ -197,13 +197,23 @@ export default function CustomerDrawer({ customerId, loyalty, onClose, onSaved, 
             <>
               <section className="space-y-3 rounded-xl border border-border p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="font-bold text-foreground">{t("Loyalty points")}</h3>
-                  {loyalty?.enabled && loyalty.rewardDescription ? (
-                    <Button size="sm" disabled={!canRedeem || pointsBusy} onClick={() => changePoints("redeem", loyalty.rewardThresholdPoints, loyalty.rewardDescription)}>
-                      {t("Give reward: {reward} (−{points})", { reward: loyalty.rewardDescription, points: loyalty.rewardThresholdPoints })}
+                  <h3 className="flex items-center gap-2 font-bold text-foreground">
+                    {t("Loyalty points")}
+                    {canRedeem ? <Badge tone="success">{t("Reward available")}</Badge> : null}
+                  </h3>
+                  {loyalty?.enabled ? (
+                    <Button size="sm" disabled={!canRedeem || pointsBusy} onClick={() => changePoints("redeem", loyalty.rewardThresholdPoints, loyalty.rewardDescription || undefined)}>
+                      {loyalty.rewardDescription
+                        ? t("Give reward: {reward} (−{points})", { reward: loyalty.rewardDescription, points: loyalty.rewardThresholdPoints })
+                        : t("Give reward (−{points})", { points: loyalty.rewardThresholdPoints })}
                     </Button>
                   ) : null}
                 </div>
+                {loyalty?.enabled && !canRedeem ? (
+                  <p className="text-[11px] text-foreground-muted">
+                    {t("{points} more points to the next reward.", { points: Math.max(0, loyalty.rewardThresholdPoints - detail.pointsBalance) })}
+                  </p>
+                ) : null}
                 <form onSubmit={submitAdjust} className="grid gap-2 sm:grid-cols-[8rem_1fr_auto]">
                   <Input aria-label={t("Points to add or remove")} inputMode="numeric" value={pointsDelta} onChange={(e) => setPointsDelta(e.target.value)} placeholder="+50 / -20" />
                   <Input aria-label={t("Reason for the correction")} value={pointsReason} onChange={(e) => setPointsReason(e.target.value)} placeholder={t("Reason for the correction")} maxLength={200} />

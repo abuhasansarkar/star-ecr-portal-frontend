@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { formatDateTime, formatDkk, getErrorMessage } from "@/utils/format";
-import { Badge, Button, EmptyState, Section, TableSkeleton } from "@/components/ui/primitives";
+import { Badge, EmptyState, Section, TableSkeleton } from "@/components/ui/primitives";
 import { useT } from "@/i18n";
 import type { PaymentIntent, PaymentIntentStatus } from "@/types/api";
 
@@ -24,7 +24,6 @@ export default function CardAttempts({ refreshKey = 0 }: { refreshKey?: number }
   const { t } = useT();
   const [items, setItems] = useState<PaymentIntent[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -43,22 +42,12 @@ export default function CardAttempts({ refreshKey = 0 }: { refreshKey?: number }
     return () => {
       active = false;
     };
-  }, [refreshKey, reloadKey, t]);
-
-  const refresh = () => {
-    setItems(null);
-    setReloadKey((k) => k + 1);
-  };
+  }, [refreshKey, t]);
 
   return (
     <Section
       title={t("Card payment attempts")}
       description={t("Every card terminal attempt, including declined, cancelled and expired ones that never became a receipt.")}
-      actions={
-        <Button variant="secondary" size="sm" onClick={refresh} disabled={items === null}>
-          {t("↻ Refresh")}
-        </Button>
-      }
     >
       <div className="overflow-x-auto border-t border-border">
         <table className="w-full border-collapse text-left text-xs">
