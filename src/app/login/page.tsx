@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import React, { Suspense, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useAuth, useOtp } from "@/hooks";
 import AuthShowcaseRail from "@/components/signup/AuthShowcaseRail";
@@ -10,9 +10,22 @@ import OtpInput from "@/components/signup/OtpInput";
 import PasswordInput from "@/components/ui/PasswordInput";
 import ThemeToggle from "@/components/ThemeToggle";
 import { getErrorMessage } from "@/utils/format";
+import { oauthErrorMessage } from "@/utils/googleSignIn";
 
 import { LanguageToggle, useT } from "@/i18n";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
+/** A failed Google sign-in comes back as /login?error=<code> (Better Auth errorCallbackURL). */
+function OAuthErrorNotice() {
+  const { t } = useT();
+  const code = useSearchParams().get("error");
+  if (!code) return null;
+  return (
+    <div role="alert" className="rounded-xl border border-error/30 bg-error-subtle p-3.5 text-xs sm:text-sm font-medium text-error-foreground">
+      {oauthErrorMessage(code, t)}
+    </div>
+  );
+}
+
 export default function LoginPage() {
   const { t } = useT();
   useDocumentTitle(t("Sign in"));
@@ -33,6 +46,8 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  // Hides the ?error= notice from a failed Google sign-in once the user tries again.
+  const [oauthDismissed, setOauthDismissed] = useState(false);
   const [needsEmailVerification, setNeedsEmailVerification] = useState(false);
   const [showOtpStep, setShowOtpStep] = useState(false);
   // Second sign-in step for accounts with an authenticator app.
@@ -57,6 +72,7 @@ export default function LoginPage() {
 
     setIsLoading(true);
     setErrorMessage(null);
+    setOauthDismissed(true);
     setNeedsEmailVerification(false);
 
     try {
@@ -294,6 +310,12 @@ export default function LoginPage() {
                     </span>
                   </div>
                 </div>
+
+                {!errorMessage && !oauthDismissed && (
+                  <Suspense fallback={null}>
+                    <OAuthErrorNotice />
+                  </Suspense>
+                )}
 
                 {errorMessage && (
                   <div

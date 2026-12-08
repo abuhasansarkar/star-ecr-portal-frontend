@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useState } from "react";
-import { api, ApiError } from "@/lib/api";
+import { api, ApiError, getApiBaseUrl } from "@/lib/api";
+import { googleHostMismatch, isLoopbackHost, samePageOnHost } from "@/utils/googleSignIn";
 import { getErrorMessage } from "@/utils/format";
 
 import { useT } from "@/i18n";
@@ -17,18 +18,30 @@ export default function SocialLoginButtons({
   const { t } = useT();
   const [isRedirecting, setIsRedirecting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  // Portal opened under another host name than the server's Google return address (local setups).
+  const [hostProblem, setHostProblem] = useState<{ returnHost: string; apiHost: string; fixUrl: string | null } | null>(null);
 
   const handleGoogleSignIn = async () => {
     setErrorMessage(null);
+    setHostProblem(null);
     setIsRedirecting(true);
 
     try {
-      const callbackURL =
-        typeof window !== "undefined"
-          ? `${window.location.origin}/onboarding/cvr`
-          : "/onboarding/cvr";
+      const origin = typeof window !== "undefined" ? window.location.origin : "";
+      const callbackURL = `${origin}/onboarding/cvr`;
+      // Any failure (expired state, cancelled consent...) comes back to the portal, not the API's error page.
+      const errorCallbackURL = origin ? `${origin}/login` : undefined;
 
-      const data = await api.auth.socialSignIn("google", callbackURL);
+      const data = await api.auth.socialSignIn("google", callbackURL, errorCallbackURL);
+
+      const mismatch = data?.url ? googleHostMismatch(data.url, getApiBaseUrl()) : null;
+      if (mismatch) {
+        // Going on would always end in "state_mismatch": stop here and explain instead.
+        const fixUrl = isLoopbackHost(mismatch.returnHost) ? samePageOnHost(window.location.href, mismatch.returnHost) : null;
+        setHostProblem({ ...mismatch, fixUrl });
+        setIsRedirecting(false);
+        return;
+      }
 
       if (data?.url) {
         window.location.href = data.url;
@@ -78,6 +91,25 @@ export default function SocialLoginButtons({
         )}
         <span>{isRedirecting ? t("Connecting to Google...") : t("{actionLabel} with Google", { actionLabel: t(actionLabel) })}</span>
       </button>
+
+      {hostProblem && (
+        <div
+          className="rounded-xl border border-warning/30 bg-warning-subtle p-3 text-xs text-foreground space-y-1.5"
+          role="alert"
+        >
+          <p className="font-semibold">{t("Google sign-in does not work from this address")}</p>
+          <p>
+            {t("Google sends you back to {returnHost}, but this page is open at {apiHost}, so the sign-in cannot be completed here.", hostProblem)}
+          </p>
+          {hostProblem.fixUrl ? (
+            <a href={hostProblem.fixUrl} className="inline-block font-bold text-accent hover:underline">
+              {t("Open the portal at {host} instead", { host: hostProblem.returnHost })} →
+            </a>
+          ) : (
+            <p>{t("Open the portal at the address the server is set up for, or sign in with email and password.")}</p>
+          )}
+        </div>
+      )}
 
       {errorMessage && (
         <div

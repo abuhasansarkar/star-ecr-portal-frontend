@@ -417,10 +417,11 @@ export const api = {
         method: "POST",
         body: JSON.stringify({}),
       }),
-    socialSignIn: (provider: "google" | "github", callbackURL = "/dashboard") =>
+    /** errorCallbackURL: where a failed sign-in lands (with ?error=<code>); must be a portal URL. */
+    socialSignIn: (provider: "google" | "github", callbackURL = "/dashboard", errorCallbackURL?: string) =>
       request<{ url: string }>("/api/auth/sign-in/social", {
         method: "POST",
-        body: JSON.stringify({ provider, callbackURL }),
+        body: JSON.stringify(errorCallbackURL ? { provider, callbackURL, errorCallbackURL } : { provider, callbackURL }),
       }),
     nativeSendOtp: (email: string, type: string) =>
       request<unknown>("/api/auth/email-otp/send-verification-otp", {

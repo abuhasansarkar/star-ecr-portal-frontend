@@ -291,4 +291,15 @@ export const part9: Record<string, string> = {
   "As an administrator you can manage everyone except administrators. Only the account owner can add or change an administrator.": "Som administrator kan du administrere alle undtagen administratorer. Kun kontoejeren kan tilføje eller ændre en administrator.",
   "Owner only": "Kun ejeren",
   "Everything except billing, company identity (CVR, Google onboarding) and other administrators.": "Alt undtagen abonnement, virksomhedens identitet (CVR, Google-onboarding) og andre administratorer.",
+  // Google sign-in errors (fixes 4 and 5)
+  "Sign-in with Google timed out or was started twice (for example in two tabs). Please try again.": "Login med Google udløb eller blev startet to gange (fx i to faner). Prøv igen.",
+  "Google sign-in was cancelled. Choose an account and allow access to continue.": "Login med Google blev annulleret. Vælg en konto, og giv adgang for at fortsætte.",
+  "This email already has a StarPay account that is not linked to Google. Sign in with email and password.": "Denne e-mail har allerede en StarPay-konto, som ikke er knyttet til Google. Log ind med e-mail og adgangskode.",
+  "No StarPay account could be created for this Google account. Create an account with email first, or contact support.": "Der kunne ikke oprettes en StarPay-konto til denne Google-konto. Opret først en konto med e-mail, eller kontakt support.",
+  "Google did not share an email address for this account, so you cannot sign in with it.": "Google delte ikke en e-mailadresse for denne konto, så du kan ikke logge ind med den.",
+  "Google sign-in failed ({code}). Please try again.": "Login med Google mislykkedes ({code}). Prøv igen.",
+  "Google sign-in does not work from this address": "Login med Google virker ikke fra denne adresse",
+  "Google sends you back to {returnHost}, but this page is open at {apiHost}, so the sign-in cannot be completed here.": "Google sender dig tilbage til {returnHost}, men siden er åbnet på {apiHost}, så login kan ikke gennemføres her.",
+  "Open the portal at {host} instead": "Åbn portalen på {host} i stedet",
+  "Open the portal at the address the server is set up for, or sign in with email and password.": "Åbn portalen på den adresse, serveren er sat op til, eller log ind med e-mail og adgangskode.",
 };
