@@ -232,7 +232,7 @@ export interface ProductLink {
   isActive: boolean;
 }
 
-export type NotificationGroup = "stock" | "cash" | "registers" | "billing";
+export type NotificationGroup = "stock" | "cash" | "registers" | "billing" | "margin";
 
 export interface MerchantSettings {
   lowMarginPct: number;
@@ -612,12 +612,28 @@ export interface ConfigAuditLog {
   id: number;
   merchantId: string;
   actorUserId?: string | null;
+  /** Name (or email) of who made the change; null for system changes and tills. */
+  actorName?: string | null;
   entityType: string;
   entityId: string;
   action: string;
   oldValues?: string | null;
   newValues?: string | null;
   changeDatetime: string;
+}
+
+/** Activity log filters: from/to are YYYY-MM-DD (whole Danish days). */
+export interface AuditLogFilters {
+  entityType?: string;
+  actorUserId?: string;
+  from?: string;
+  to?: string;
+  search?: string;
+}
+
+export interface AuditLogFacets {
+  entityTypes: string[];
+  actors: { id: string; name: string | null }[];
 }
 
 export interface OutboundSyncItem {
@@ -846,25 +862,30 @@ export interface VatReport {
 // Phase 3: team accounts
 // ---------------------------------------------------------------------------
 
-export type TeamRole = "manager" | "accountant";
+export type TeamRole = "administrator" | "manager" | "supervisor" | "accountant";
 
 export interface TeamMember {
   id: string;
   userId: string;
   role: TeamRole;
   disabledAt: string | null;
+  suspendedAt: string | null;
+  accessExpiresAt: string | null;
   createdAt: string;
   name: string;
   email: string;
   twoFactorEnabled: boolean | null;
+  lastLoginAt: string | null;
   active: boolean;
 }
 
 export interface TeamInvitation {
   id: string;
   email: string;
+  name: string | null;
   role: TeamRole;
   expiresAt: string;
+  accessExpiresAt: string | null;
   createdAt: string;
 }
 
@@ -876,8 +897,10 @@ export interface TeamOverview {
 export interface CreatedInvitation {
   id: string;
   email: string;
+  name: string | null;
   role: TeamRole;
   expiresAt: string;
+  accessExpiresAt: string | null;
   delivered: boolean;
   /** Local development only (no mail server). */
   devLink?: string;
@@ -885,9 +908,11 @@ export interface CreatedInvitation {
 
 export interface InvitationLookup {
   email: string;
+  name: string | null;
   role: TeamRole;
   companyName: string | null;
   expiresAt: string;
+  accessExpiresAt: string | null;
 }
 
 /* ===================== Phase 5: inventory, notifications, customers, billing ===================== */
@@ -946,7 +971,9 @@ export type NotificationType =
   | "trial_ending"
   | "trial_expired"
   | "invoice_issued"
-  | "invoice_overdue";
+  | "invoice_overdue"
+  | "low_margin"
+  | "team_access_expired";
 
 export interface AppNotification {
   id: string;

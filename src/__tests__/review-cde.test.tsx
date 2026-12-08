@@ -1,0 +1,246 @@
+import React from "react";
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
+import "@testing-library/jest-dom/vitest";
+
+const ok = <T,>(data: T) => Promise.resolve({ statusCode: 200, data, message: "ok", success: true });
+
+vi.mock("@/lib/api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/api")>();
+  return {
+    ...actual,
+    api: {
+      compliance: { auditLogs: vi.fn(), auditLogFacets: vi.fn(), downloadAuditLogsCsv: vi.fn() },
+      staff: {
+        list: vi.fn(), listRoles: vi.fn(), listSessions: vi.fn(), create: vi.fn(), update: vi.fn(),
+        createRole: vi.fn(), updateRole: vi.fn(), loginSession: vi.fn(), logoutSession: vi.fn(),
+      },
+      branches: { list: vi.fn() },
+      registers: { syncStatus: vi.fn() },
+      taxes: { list: vi.fn(), create: vi.fn(), update: vi.fn() },
+      revenueAccounts: { list: vi.fn(), create: vi.fn(), update: vi.fn() },
+    },
+  };
+});
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => "/dashboard" }));
+
+import { api } from "@/lib/api";
+import ActivityLogPage from "@/app/dashboard/compliance/activity/page";
+import StaffPage from "@/app/dashboard/staff/page";
+import AccountingPage from "@/app/dashboard/accounting/page";
+import { auditDiff } from "@/utils/auditDiff";
+import { danishDayEndIso, timeAgo } from "@/utils/staffAccess";
+import type { ConfigAuditLog } from "@/types/api";
+
+const m = api as unknown as Record<string, Record<string, ReturnType<typeof vi.fn>>>;
+const en = (s: string, v?: Record<string, string | number>) => s.replace(/\{(\w+)\}/g, (_, k) => String(v?.[k] ?? ""));
+
+const logRow = (over: Partial<ConfigAuditLog> = {}): ConfigAuditLog => ({
+  id: 1,
+  merchantId: "u",
+  actorUserId: "abcDEF123notAUuid",
+  actorName: "Mette Leder",
+  entityType: "tax",
+  entityId: "t1",
+  action: "update",
+  oldValues: '{"isDefault":false,"isActive":true}',
+  newValues: '{"isDefault":true,"isActive":true}',
+  changeDatetime: "2026-12-08T09:30:00Z",
+  ...over,
+});
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  m.compliance.auditLogs.mockReturnValue(ok([logRow()]));
+  m.compliance.auditLogFacets.mockReturnValue(ok({ entityTypes: ["product", "tax"], actors: [{ id: "abcDEF123notAUuid", name: "Mette Leder" }] }));
+  m.compliance.downloadAuditLogsCsv.mockResolvedValue(undefined);
+  m.staff.list.mockReturnValue(ok([]));
+  m.staff.listRoles.mockReturnValue(ok([{ id: "r1", merchantId: "u", name: "kasserer", permissionsBlob: '{"sale":true}', createdAt: "", updatedAt: "" }]));
+  m.staff.listSessions.mockReturnValue(ok([]));
+  m.branches.list.mockReturnValue(ok([]));
+  m.registers.syncStatus.mockReturnValue(ok([]));
+});
+
+// ---------------------------------------------------------------------------
+describe("Activity log helpers", () => {
+  it("lists only changed fields for an update, every field for a create", () => {
+    expect(auditDiff('{"a":1,"b":"x"}', '{"a":2,"b":"x"}')).toEqual([{ field: "a", before: "1", after: "2", changed: true }]);
+    expect(auditDiff(null, '{"name":"Moms","rate":25}').map((r) => [r.field, r.before, r.after])).toEqual([
+      ["name", "", "Moms"],
+      ["rate", "", "25"],
+    ]);
+    expect(auditDiff('{"x":null}', '{"x":{"y":1}}')[0]).toMatchObject({ before: "—", after: '{"y":1}' });
+    expect(auditDiff("not json", null)).toEqual([{ field: "value", before: "not json", after: "", changed: true }]);
+    expect(auditDiff(null, null)).toEqual([]);
+  });
+
+  it("ends an access day at Danish midnight, in winter and summer", () => {
+    expect(danishDayEndIso("2030-01-15")).toBe("2030-01-15T23:00:00.000Z");
+    expect(danishDayEndIso("2030-06-30")).toBe("2030-06-30T22:00:00.000Z");
+    // Clocks go forward on 31 March 2030: the day before ends in winter time, that day in summer time.
+    expect(danishDayEndIso("2030-03-30")).toBe("2030-03-30T23:00:00.000Z");
+    expect(danishDayEndIso("2030-03-31")).toBe("2030-03-31T22:00:00.000Z");
+    // Clocks go back on 27 October 2030: that day ends in winter time.
+    expect(danishDayEndIso("2030-10-27")).toBe("2030-10-27T23:00:00.000Z");
+    expect(danishDayEndIso("")).toBeNull();
+  });
+
+  it("describes the last login in plain words", () => {
+    const now = Date.parse("2026-12-08T12:00:00Z");
+    expect(timeAgo(null, en, now)).toBe("Never");
+    expect(timeAgo("2026-12-08T11:59:40Z", en, now)).toBe("Just now");
+    expect(timeAgo("2026-12-08T11:15:00Z", en, now)).toBe("45 min ago");
+    expect(timeAgo("2026-12-08T07:00:00Z", en, now)).toBe("5 h ago");
+    expect(timeAgo("2026-12-07T10:00:00Z", en, now)).toBe("Yesterday");
+    expect(timeAgo("2026-12-01T12:00:00Z", en, now)).toBe("7 days ago");
+  });
+});
+
+describe("Activity log page (item 28)", () => {
+  it("shows who, the area in words, and before → after", async () => {
+    render(<ActivityLogPage />);
+    const row = (await screen.findByText("Mette Leder", { selector: "span" })).closest("tr")!;
+    expect(within(row).getByText("VAT rates")).toBeInTheDocument();
+    expect(within(row).getByText("Changed")).toBeInTheDocument();
+    expect(within(row).getByText("isDefault")).toBeInTheDocument();
+    expect(within(row).getByText("false")).toHaveClass("line-through");
+    expect(within(row).getByText("true")).toBeInTheDocument();
+    expect(within(row).queryByText("isActive")).not.toBeInTheDocument(); // unchanged fields are hidden
+    expect(m.compliance.auditLogs).toHaveBeenCalledWith({ page: 1, limit: 50 });
+  });
+
+  it("filters by area, person and Danish dates, waits for typing to stop, and exports CSV with the filters", async () => {
+    render(<ActivityLogPage />);
+    await screen.findByRole("option", { name: "Products" });
+    fireEvent.change(screen.getByLabelText("Area"), { target: { value: "product" } });
+    await waitFor(() => expect(m.compliance.auditLogs).toHaveBeenLastCalledWith({ entityType: "product", page: 1, limit: 50 }));
+    fireEvent.change(screen.getByLabelText("Changed by"), { target: { value: "abcDEF123notAUuid" } });
+    fireEvent.change(screen.getByLabelText("From"), { target: { value: "2026-12-01" } });
+    fireEvent.change(screen.getByLabelText("To"), { target: { value: "2026-12-08" } });
+    const calls = m.compliance.auditLogs.mock.calls.length;
+    fireEvent.change(screen.getByLabelText("Search"), { target: { value: "m" } });
+    fireEvent.change(screen.getByLabelText("Search"), { target: { value: "mo" } });
+    fireEvent.change(screen.getByLabelText("Search"), { target: { value: "moms" } });
+    const expected = { entityType: "product", actorUserId: "abcDEF123notAUuid", from: "2026-12-01", to: "2026-12-08", search: "moms" };
+    await waitFor(() => expect(m.compliance.auditLogs).toHaveBeenLastCalledWith({ ...expected, page: 1, limit: 50 }));
+    // One request for the finished word, not one per key press.
+    expect(m.compliance.auditLogs.mock.calls.slice(calls).filter((c) => c[0].search).length).toBe(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "Download CSV" }));
+    await waitFor(() => expect(m.compliance.downloadAuditLogsCsv).toHaveBeenCalledWith(expected));
+  });
+
+  it("refuses an end date before the start date without calling the server", async () => {
+    render(<ActivityLogPage />);
+    await screen.findByRole("cell", { name: /VAT rates/ });
+    const before = m.compliance.auditLogs.mock.calls.length;
+    fireEvent.change(screen.getByLabelText("From"), { target: { value: "2026-12-08" } });
+    fireEvent.change(screen.getByLabelText("To"), { target: { value: "2026-12-01" } });
+    expect(await screen.findByRole("alert")).toHaveTextContent("The start date must be on or before the end date.");
+    expect(m.compliance.auditLogs.mock.calls.length).toBe(before + 1); // only the "From" change
+    expect(screen.getByRole("button", { name: "Download CSV" })).toBeDisabled();
+  });
+
+  it("labels changes without a person and pages through results", async () => {
+    m.compliance.auditLogs.mockReturnValue(ok(Array.from({ length: 50 }, (_, i) => logRow({ id: i + 1, actorUserId: null, actorName: null }))));
+    render(<ActivityLogPage />);
+    expect((await screen.findAllByText("System or till")).length).toBe(50);
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    await waitFor(() => expect(m.compliance.auditLogs).toHaveBeenLastCalledWith({ page: 2, limit: 50 }));
+  });
+});
+
+// ---------------------------------------------------------------------------
+describe("Staff access limits and new rights (items 18-19)", () => {
+  it("saves expiry, allowed days and hours with a new staff account", async () => {
+    m.staff.create.mockReturnValue(ok({ id: "s9" }));
+    render(<StaffPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "+ Add Staff Account" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText("Username *"), { target: { value: "ida" } });
+    fireEvent.change(within(dialog).getByLabelText(/PIN/), { target: { value: "4711" } });
+    fireEvent.change(within(dialog).getByLabelText("Account works until"), { target: { value: "2027-03-31" } });
+    const days = within(dialog).getByRole("group", { name: "Allowed days" });
+    fireEvent.click(within(days).getByRole("button", { name: "Sat" }));
+    fireEvent.click(within(days).getByRole("button", { name: "Sun" }));
+    expect(within(days).getByRole("button", { name: "Sat" })).toHaveAttribute("aria-pressed", "false");
+    fireEvent.change(within(dialog).getByLabelText("Log in from"), { target: { value: "08:00" } });
+    fireEvent.change(within(dialog).getByLabelText("Log in until"), { target: { value: "17:00" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save Staff" }));
+    await waitFor(() =>
+      expect(m.staff.create).toHaveBeenCalledWith(
+        expect.objectContaining({ username: "ida", password: "4711", expiresAt: "2027-03-31", loginDays: 0b0011111, loginFrom: "08:00", loginTo: "17:00" })
+      )
+    );
+  });
+
+  it("needs both times or neither", async () => {
+    render(<StaffPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "+ Add Staff Account" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText("Username *"), { target: { value: "ida" } });
+    fireEvent.change(within(dialog).getByLabelText(/PIN/), { target: { value: "4711" } });
+    fireEvent.change(within(dialog).getByLabelText("Log in from"), { target: { value: "08:00" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save Staff" }));
+    expect(await screen.findByText("Give both a from and a to time, or neither.")).toBeInTheDocument();
+    expect(m.staff.create).not.toHaveBeenCalled();
+  });
+
+  it("shows the limits and an expired badge in the list", async () => {
+    m.staff.list.mockReturnValue(ok([
+      { id: "s1", merchantId: "u", username: "anna", roleId: "r1", active: true, lockedUntil: null, expiresAt: "2020-01-01T23:00:00Z", loginDays: null, loginFrom: null, loginTo: null, createdAt: "", updatedAt: "" },
+      { id: "s2", merchantId: "u", username: "bo", roleId: "r1", active: true, lockedUntil: null, expiresAt: null, loginDays: 31, loginFrom: "08:00", loginTo: "17:00", createdAt: "", updatedAt: "" },
+    ]));
+    render(<StaffPage />);
+    const anna = (await screen.findByText("anna")).closest("tr")!;
+    expect(within(anna).getByText("Expired")).toBeInTheDocument();
+    const bo = screen.getByText("bo").closest("tr")!;
+    expect(within(bo).getByText(/08:00/)).toBeInTheDocument();
+  });
+
+  it("full control ticks every right and locks the other boxes", async () => {
+    m.staff.createRole.mockReturnValue(ok({ id: "r2" }));
+    render(<StaffPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "+ New Role" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText("Role Name *"), { target: { value: "chef" } });
+    const cash = within(dialog).getByRole("checkbox", { name: /cash in/i });
+    expect(cash).not.toBeDisabled();
+    fireEvent.click(within(dialog).getByRole("checkbox", { name: /full control/i }));
+    expect(cash).toBeDisabled();
+    expect(cash).toBeChecked();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save Role" }));
+    await waitFor(() => expect(m.staff.createRole).toHaveBeenCalled());
+    const blob = JSON.parse(m.staff.createRole.mock.calls[0][0].permissionsBlob);
+    expect(blob.fullControl).toBe(true);
+  });
+});
+
+// ---------------------------------------------------------------------------
+describe("Taxes & Accounts are create-only (item 20)", () => {
+  beforeEach(() => {
+    m.taxes.list.mockReturnValue(ok([
+      { id: "t1", name: "Moms 25", code: "S", rate: 25, isDefault: true, isActive: true },
+      { id: "t2", name: "Momsfri", code: "Z", rate: 0, isDefault: false, isActive: true },
+    ]));
+    m.revenueAccounts.list.mockReturnValue(ok([{ id: "a1", code: "1010", name: "Salg", isDefault: true, isActive: true }]));
+    m.taxes.update.mockReturnValue(ok({}));
+  });
+
+  it("has no edit or delete, only set default and active", async () => {
+    render(<AccountingPage />);
+    await screen.findByText("Momsfri");
+    expect(screen.queryByRole("button", { name: /^edit/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /delete/i })).not.toBeInTheDocument();
+    expect(screen.getByRole("switch", { name: "Moms 25 is active" })).toBeDisabled(); // the default cannot be switched off
+  });
+
+  it("sets a new default and deactivates a rate", async () => {
+    render(<AccountingPage />);
+    await screen.findByText("Momsfri");
+    fireEvent.click(screen.getByRole("button", { name: "Set as default" }));
+    await waitFor(() => expect(m.taxes.update).toHaveBeenCalledWith("t2", { isDefault: true }));
+    fireEvent.click(await screen.findByRole("switch", { name: "Momsfri is active" }));
+    await waitFor(() => expect(m.taxes.update).toHaveBeenCalledWith("t2", { isActive: false }));
+  });
+});

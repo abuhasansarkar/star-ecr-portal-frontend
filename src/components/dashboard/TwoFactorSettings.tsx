@@ -1,9 +1,10 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useMemo } from "react";
 import { api } from "@/lib/api";
 import { useAuth } from "@/hooks";
 import { getErrorMessage } from "@/utils/format";
+import { encodeQR, renderQRSVG } from "@/utils/qr";
 
 import { useT } from "@/i18n";
 type Mode = "idle" | "enable-password" | "setup" | "disable" | "regenerate" | "codes";
@@ -31,6 +32,17 @@ export default function TwoFactorSettings() {
   const [totpUri, setTotpUri] = useState("");
   const [backupCodes, setBackupCodes] = useState<string[]>([]);
   const [code, setCode] = useState("");
+
+  // QR code for the setup phase
+  const qrSvg = useMemo(() => {
+    if (!totpUri) return null;
+    try {
+      const matrix = encodeQR(totpUri);
+      return renderQRSVG(matrix, { size: 160, darkColor: "#1a1a1a", lightColor: "#fff" });
+    } catch {
+      return null;
+    }
+  }, [totpUri]);
 
   const reset = (next: Mode = "idle") => {
     setMode(next);
@@ -193,17 +205,28 @@ export default function TwoFactorSettings() {
         <form onSubmit={confirmSetup} className="space-y-4 rounded-xl border border-border bg-background-subtle p-4 text-xs">
           <ol className="list-decimal space-y-1 pl-4 text-foreground-muted">
             <li>{t("Open your authenticator app and add a new account.")}</li>
-            <li>{t("Enter the setup key below (time-based), or open the link on your phone.")}</li>
+            <li>{t("Scan the QR code below, or enter the setup key manually (time-based).")}</li>
             <li>{t("Type the 6-digit code the app shows to finish.")}</li>
           </ol>
-          <div>
-            <p className="font-semibold text-foreground">{t("Setup key")}</p>
-            <p className="font-mono text-sm tracking-wider text-foreground break-all" data-testid="totp-secret">
-              {groupKey(secretFromUri(totpUri))}
-            </p>
-            <a href={totpUri} className="font-semibold text-accent hover:underline">
-              {t("Open in authenticator app")}
-            </a>
+          <div className="space-y-3">
+            <div className="flex flex-col items-center gap-2">
+              {qrSvg ? (
+                <div className="rounded-lg border border-border bg-white p-3" role="img" aria-label={t("QR code for authenticator app")}>
+                  <div dangerouslySetInnerHTML={{ __html: qrSvg }} />
+                </div>
+              ) : (
+                <p className="text-xs text-foreground-muted">{t("Generating QR code…")}</p>
+              )}
+              <div>
+                <p className="font-semibold text-foreground">{t("Setup key")}</p>
+                <p className="font-mono text-sm tracking-wider text-foreground break-all" data-testid="totp-secret">
+                  {groupKey(secretFromUri(totpUri))}
+                </p>
+                <a href={totpUri} className="font-semibold text-accent hover:underline">
+                  {t("Open in authenticator app")}
+                </a>
+              </div>
+            </div>
           </div>
           {codesList}
           <div>

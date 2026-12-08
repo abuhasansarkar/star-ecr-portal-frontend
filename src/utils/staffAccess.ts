@@ -33,3 +33,33 @@ export function describeHours(st: Pick<PosStaffAccount, "loginDays" | "loginFrom
   const hours = st.loginFrom && st.loginTo ? `${st.loginFrom}–${st.loginTo}` : "";
   return [days, hours].filter(Boolean).join(" ");
 }
+
+/**
+ * "2027-01-31" → the ISO instant that day ends in Danish time (00:00 the next day, Europe/Copenhagen),
+ * so "access until 31.01.2027" includes the whole of that day. Empty input gives null.
+ */
+export function danishDayEndIso(day: string): string | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
+  const [y, m, d] = day.split("-").map(Number);
+  const next = Date.UTC(y, m - 1, d + 1);
+  // Copenhagen is UTC+1 or UTC+2: take the candidate whose local time is exactly 00:00.
+  for (const offsetHours of [1, 2]) {
+    const instant = new Date(next - offsetHours * 3_600_000);
+    const hour = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Copenhagen", hour: "2-digit", hourCycle: "h23" }).format(instant);
+    if (Number(hour) === 0) return instant.toISOString();
+  }
+  return new Date(next - 3_600_000).toISOString();
+}
+
+/** "3 hours ago" style text for a last-login time (Danish via t). */
+export function timeAgo(value: string | null | undefined, t: (s: string, v?: Record<string, string | number>) => string, now = Date.now()): string {
+  if (!value) return t("Never");
+  const minutes = Math.round((now - new Date(value).getTime()) / 60_000);
+  if (minutes < 1) return t("Just now");
+  if (minutes < 60) return t("{count} min ago", { count: minutes });
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return t("{count} h ago", { count: hours });
+  const days = Math.round(hours / 24);
+  if (days < 30) return days === 1 ? t("Yesterday") : t("{count} days ago", { count: days });
+  return new Date(value).toLocaleDateString("da-DK", { day: "2-digit", month: "2-digit", year: "numeric" });
+}

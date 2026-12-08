@@ -40,6 +40,8 @@ import {
   ElectronicJournalEvent,
   SaftExportRecord,
   ConfigAuditLog,
+  AuditLogFilters,
+  AuditLogFacets,
   OutboundSyncItem,
   JournalVerifyResult,
   CashRegisterReport,
@@ -1021,14 +1023,19 @@ export const api = {
   // 15e. Team accounts (owner invites managers and accountants)
   team: {
     list: () => request<ApiResponse<TeamOverview>>("/api/v1/team"),
-    invite: (data: { email: string; role: TeamRole }) =>
+    invite: (data: { email: string; name: string; role: TeamRole; accessExpiresAt?: string | null }) =>
       request<ApiResponse<CreatedInvitation>>("/api/v1/team/invitations", { method: "POST", body: JSON.stringify(data) }),
     revokeInvitation: (id: string) =>
       request<ApiResponse<{ revoked: boolean }>>(`/api/v1/team/invitations/${id}/revoke`, { method: "POST" }),
     updateMember: (id: string, role: TeamRole) =>
-      request<ApiResponse<{ id: string; role: TeamRole }>>(`/api/v1/team/members/${id}`, {
+      request<ApiResponse<{ id: string; role: TeamRole }>>(`/api/v1/team/members/${id}/role`, {
         method: "PATCH",
         body: JSON.stringify({ role }),
+      }),
+    updateMemberFull: (id: string, data: { role?: TeamRole; accessExpiresAt?: string | null; suspended?: boolean }) =>
+      request<ApiResponse<{ id: string; role: TeamRole; accessExpiresAt: string | null; suspendedAt: string | null }>>(`/api/v1/team/members/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify(data),
       }),
     removeMember: (id: string) =>
       request<ApiResponse<{ removed: boolean }>>(`/api/v1/team/members/${id}/remove`, { method: "POST" }),
@@ -1037,7 +1044,7 @@ export const api = {
       request<ApiResponse<InvitationLookup>>(`/api/v1/team/invitations/lookup?token=${encodeURIComponent(token)}`),
     /** Public: invitee creates their login. */
     acceptInvitation: (data: { token: string; name: string; password: string }) =>
-      request<ApiResponse<{ email: string; role: TeamRole }>>("/api/v1/team/invitations/accept", {
+      request<ApiResponse<{ email: string; role: TeamRole; accessExpiresAt?: string }>>("/api/v1/team/invitations/accept", {
         method: "POST",
         body: JSON.stringify(data),
       }),
@@ -1092,9 +1099,17 @@ export const api = {
       downloadFileFromApi(`/api/v1/compliance/saft-exports/${id}/download`, `saft-export-${id}.xml`),
     verifyJournal: () =>
       request<ApiResponse<JournalVerifyResult>>("/api/v1/compliance/journal/verify", { timeoutMs: 120_000 }),
-    auditLogs: (params: { page?: number; limit?: number } = {}) =>
+    auditLogs: (params: AuditLogFilters & { page?: number; limit?: number } = {}) =>
       request<ApiResponse<ConfigAuditLog[]>>(
         `/api/v1/compliance/audit-logs${buildQueryString(params as Record<string, string | number | boolean | undefined | null>)}`
+      ),
+    /** Areas and people that appear in the log, for the filter dropdowns. */
+    auditLogFacets: () => request<ApiResponse<AuditLogFacets>>("/api/v1/compliance/audit-logs/facets"),
+    /** CSV of every matching entry (max 10 000), for Excel. */
+    downloadAuditLogsCsv: (params: AuditLogFilters = {}) =>
+      downloadFileFromApi(
+        `/api/v1/compliance/audit-logs${buildQueryString({ ...params, format: "csv" } as Record<string, string | number | boolean | undefined | null>)}`,
+        "aktivitetslog.csv"
       ),
     outboundSync: (params: { status?: "pending" | "sent" | "failed"; limit?: number } = {}) =>
       request<ApiResponse<OutboundSyncItem[]>>(

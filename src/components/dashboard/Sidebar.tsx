@@ -160,6 +160,15 @@ const navGroups: NavGroup[] = [
         ),
       },
       {
+        label: "Activity log",
+        href: "/dashboard/compliance/activity",
+        icon: (
+          <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.75}>
+            <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+        ),
+      },
+      {
         label: "Team & Access",
         href: "/dashboard/team",
         ownerOnly: true,
@@ -231,6 +240,9 @@ const navGroups: NavGroup[] = [
     ],
   },
 ];
+
+/** Every link, so a parent item ("SAF-T & Sync") is not highlighted on a child page that has its own link. */
+const allHrefs = navGroups.flatMap((g) => g.items.map((i) => i.href));
 
 export default function Sidebar({
   isOpen = false,
@@ -359,7 +371,7 @@ export default function Sidebar({
                 const isActive =
                   item.href === "/dashboard"
                     ? pathname === "/dashboard"
-                    : pathname.startsWith(item.href);
+                    : pathname === item.href || (pathname.startsWith(`${item.href}/`) && !allHrefs.some((h) => h !== item.href && h.startsWith(`${item.href}/`) && pathname.startsWith(h)));
 
                 return (
                   <Link

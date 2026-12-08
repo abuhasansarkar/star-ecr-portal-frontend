@@ -16,6 +16,7 @@ import { CardSkeleton } from "@/components/ui/primitives";
  */
 function MetaRow({
   title,
+  name,
   code,
   detail,
   isDefault,
@@ -25,6 +26,8 @@ function MetaRow({
   onToggleActive,
 }: {
   title: React.ReactNode;
+  /** Plain-text name for the switch's label, e.g. "Moms 25" or "1010 Salg". */
+  name: string;
   code?: string | null;
   detail: React.ReactNode;
   isDefault: boolean;
@@ -34,7 +37,6 @@ function MetaRow({
   onToggleActive: () => void;
 }) {
   const { t } = useT();
-  const label = typeof title === "string" ? title : code || "";
   return (
     <div className={`flex items-center justify-between gap-3 px-5 py-3.5 text-xs ${isActive ? "" : "opacity-60"}`}>
       <div className="min-w-0">
@@ -58,7 +60,7 @@ function MetaRow({
           type="button"
           role="switch"
           aria-checked={isActive}
-          aria-label={t("{name} is active", { name: label })}
+          aria-label={t("{name} is active", { name })}
           title={isDefault ? t("Set another one as default before deactivating this one.") : undefined}
           disabled={busy || isDefault}
           onClick={onToggleActive}
@@ -223,6 +225,7 @@ export default function AccountingPage() {
                 <MetaRow
                   key={tax.id}
                   title={<span className="font-bold text-foreground">{tax.name}</span>}
+                  name={tax.name}
                   code={tax.code}
                   detail={
                     <span className="font-mono">
@@ -280,6 +283,7 @@ export default function AccountingPage() {
                       <span className="font-mono font-extrabold text-foreground">{a.code}</span> <span className="font-semibold text-foreground">{a.name}</span>
                     </span>
                   }
+                  name={`${a.code} ${a.name}`}
                   code={null}
                   detail={a.isActive ? t("Active ledger account") : t("Inactive")}
                   isDefault={a.isDefault}

@@ -14,6 +14,7 @@ const GROUPS: { key: NotificationGroup; label: string; hint: string }[] = [
   { key: "cash", label: "Cash differences", hint: "A shift closed with a cash difference." },
   { key: "registers", label: "Registers offline", hint: "A register stopped syncing." },
   { key: "billing", label: "Subscription and invoices", hint: "Trial ending, new invoice, overdue invoice." },
+  { key: "margin", label: "Low margin alerts", hint: "Products with margin below the set threshold." },
 ];
 
 type Status = { tone: "success" | "error" | "info"; text: string } | null;
@@ -135,10 +136,7 @@ export default function NotificationSettings() {
                 </li>
               ))}
             </ul>
-            {emails.length === 0 ? <p className="text-[11px] text-foreground-muted">{t("No addresses: alerts go to your login email.")}</p> : null}
-            {settings.usesOwnerEmail && emails.length > 0 ? (
-              <p className="text-[11px] text-foreground-muted">{t("Your login email is used until you change the list.")}</p>
-            ) : null}
+            {emails.length === 0 ? <p className="text-[11px] text-foreground-muted">{t("No addresses: no alert emails will be sent.")}</p> : null}
             {emails.length < MAX_NOTIFICATION_EMAILS ? (
               <form
                 noValidate

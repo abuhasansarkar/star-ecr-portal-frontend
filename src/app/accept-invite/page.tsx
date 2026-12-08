@@ -11,7 +11,7 @@ import type { InvitationLookup } from "@/types/api";
 
 import { useT } from "@/i18n";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
-const ROLE_LABEL = { manager: "manager", accountant: "accountant" } as const;
+const ROLE_LABEL = { administrator: "administrator", manager: "manager", supervisor: "supervisor", accountant: "accountant" } as const;
 
 function AcceptInvite() {
   const { t } = useT();
@@ -31,7 +31,13 @@ function AcceptInvite() {
     let active = true;
     api.team
       .lookupInvitation(token)
-      .then((res) => active && setInvite(res.data))
+      .then((res) => {
+        if (active) {
+          setInvite(res.data);
+          // The owner typed the name when inviting; the person can still correct it.
+          setName((current) => current || res.data.name || "");
+        }
+      })
       .catch((err: unknown) => active && setLookupError(getErrorMessage(err, t("This invitation link is not valid."))));
     return () => {
       active = false;

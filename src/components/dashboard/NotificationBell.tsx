@@ -32,6 +32,10 @@ export function notificationText(n: AppNotification, t: Translate): string {
       return t("Invoice {invoiceNumber} issued: {amount}", { invoiceNumber: s("invoiceNumber"), amount: formatDkk(Number(d.amount ?? 0)) });
     case "invoice_overdue":
       return t("Invoice {invoiceNumber} is overdue", { invoiceNumber: s("invoiceNumber") });
+    case "low_margin":
+      return t("Low margin on {name}: {margin} %", { name: s("name"), margin: Number(d.margin ?? 0).toFixed(1).replace(".", ",") });
+    case "team_access_expired":
+      return t("Access ended for {name}", { name: s("name") });
     default:
       return n.title;
   }

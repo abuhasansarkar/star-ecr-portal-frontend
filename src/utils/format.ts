@@ -158,3 +158,20 @@ export function downloadCsv(filename: string, headers: string[], rows: (string |
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 0);
 }
+
+/** Pretty-prints a JSON string or value; falls back to the raw text. */
+export function prettyJson(raw: string | object | null | undefined): string {
+  if (raw === null || raw === undefined) return "";
+  if (typeof raw === "object") {
+    try {
+      return JSON.stringify(raw, null, 2);
+    } catch {
+      return String(raw);
+    }
+  }
+  try {
+    return JSON.stringify(JSON.parse(raw), null, 2);
+  } catch {
+    return raw;
+  }
+}

@@ -37,7 +37,7 @@ const invItem = (id: string, name: string, over: Partial<InventoryItem> = {}): I
 });
 const settings = (over: Partial<MerchantSettings> = {}): MerchantSettings => ({
   lowMarginPct: 60, notificationEmails: ["owner@example.dk"], usesOwnerEmail: true,
-  emailGroups: { stock: true, cash: true, registers: true, billing: true }, updatedAt: null, ...over,
+  emailGroups: { stock: true, cash: true, registers: true, billing: true, margin: true }, updatedAt: null, ...over,
 });
 const paymentReport: SalesAnalyticsReport = {
   groupBy: "payment",
@@ -89,7 +89,7 @@ describe("Inventory select all (item 10)", () => {
 describe("Notification settings (item 9)", () => {
   it("adds a recipient, switches off a group and saves both", async () => {
     m.settings.update.mockImplementation((body: Partial<MerchantSettings>) =>
-      ok(settings({ notificationEmails: body.notificationEmails, usesOwnerEmail: false, emailGroups: { stock: true, cash: false, registers: true, billing: true } }))
+      ok(settings({ notificationEmails: body.notificationEmails, usesOwnerEmail: false, emailGroups: { stock: true, cash: false, registers: true, billing: true, margin: true } }))
     );
     render(<NotificationSettings />);
     const list = await screen.findByRole("list", { name: "Email recipients" });
@@ -106,7 +106,7 @@ describe("Notification settings (item 9)", () => {
     await waitFor(() =>
       expect(m.settings.update).toHaveBeenCalledWith({
         notificationEmails: ["owner@example.dk", "shop@example.dk"],
-        emailGroups: { stock: true, cash: false, registers: true, billing: true },
+        emailGroups: { stock: true, cash: false, registers: true, billing: true, margin: true },
       })
     );
     expect(await screen.findByText("Notification settings saved.")).toBeInTheDocument();
