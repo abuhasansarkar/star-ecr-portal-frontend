@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { api } from "@/lib/api";
-import { formatDateTime, formatDkk, getErrorMessage } from "@/utils/format";
+import { downloadJson, formatDateTime, formatDkk, getErrorMessage } from "@/utils/format";
 import ModalDrawer from "@/components/ui/ModalDrawer";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import { Badge, Button, Field, Input, Skeleton } from "@/components/ui/primitives";
@@ -111,6 +111,21 @@ export default function CustomerDrawer({ customerId, loyalty, onClose, onSaved, 
       return;
     }
     void changePoints("adjust", points, pointsReason.trim());
+  };
+
+  const [exporting, setExporting] = useState(false);
+  const exportData = async () => {
+    if (!customerId) return;
+    setExporting(true);
+    try {
+      const res = await api.customers.exportData(customerId);
+      downloadJson(`customer-data-${customerId.slice(0, 8)}.json`, res.data);
+      notify({ type: "success", message: t("The customer's data was downloaded.") });
+    } catch (err: unknown) {
+      notify({ type: "error", message: getErrorMessage(err, t("Could not download the customer's data.")) });
+    } finally {
+      setExporting(false);
+    }
   };
 
   const erase = async () => {
@@ -262,6 +277,16 @@ export default function CustomerDrawer({ customerId, loyalty, onClose, onSaved, 
                 ) : (
                   <p className="text-foreground-muted">{t("No receipts yet.")}</p>
                 )}
+              </section>
+
+              <section className="space-y-2 rounded-xl border border-border p-4">
+                <h3 className="font-bold text-foreground">{t("Customer's data (GDPR)")}</h3>
+                <p className="text-[11px] text-foreground-muted">
+                  {t("When a customer asks what you store about them, download everything here (profile, consent, points and purchases) and send it to them.")}
+                </p>
+                <Button variant="secondary" onClick={() => void exportData()} busy={exporting} busyLabel={t("Downloading...")}>
+                  {t("Download customer data")}
+                </Button>
               </section>
 
               <section className="space-y-2 rounded-xl border border-error/30 p-4">

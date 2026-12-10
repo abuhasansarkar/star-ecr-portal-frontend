@@ -1,3 +1,4 @@
+import { translateServerMessageDa } from "@/i18n/da/server";
 import {
   ApiResponse,
   HealthCheckResponse,
@@ -133,6 +134,24 @@ export function getApiBaseUrl(): string {
 
 export const API_BASE_URL = CONFIGURED_API_URL;
 
+/** The portal's language is Danish (set by LanguageProvider on <html lang>). */
+const portalIsDanish = () => typeof document !== "undefined" && document.documentElement.lang === "da";
+
+/** Shows the API's common English error messages in Danish when the portal is in Danish. */
+function localizeServerMessage(message: string): string {
+  return portalIsDanish() ? translateServerMessageDa(message) : message;
+}
+
+/** Validation details look like "body.password: <message>": translate the message part. */
+function localizeServerErrors(errors: unknown[] | undefined): unknown[] | undefined {
+  if (!errors || !portalIsDanish()) return errors;
+  return errors.map((e) => {
+    if (typeof e !== "string") return e;
+    const i = e.indexOf(": ");
+    return i > 0 ? `${e.slice(0, i)}: ${translateServerMessageDa(e.slice(i + 2))}` : translateServerMessageDa(e);
+  });
+}
+
 export class ApiError extends Error {
   statusCode: number;
   errors?: unknown[];
@@ -234,7 +253,7 @@ async function request<T>(
     if (response.status === 401 && typeof window !== "undefined" && !isAuthProbe(endpoint)) {
       window.dispatchEvent(new CustomEvent(SESSION_EXPIRED_EVENT));
     }
-    throw new ApiError(response.status, errorMessage, parsed?.errors);
+    throw new ApiError(response.status, localizeServerMessage(errorMessage), localizeServerErrors(parsed?.errors));
   }
 
   return data as T;
@@ -331,6 +350,7 @@ export const api = {
       addressNumber?: string;
       postCode?: string;
       city?: string;
+      acceptedTerms: true;
     }) =>
       request<ApiResponse<{ user: User }>>("/api/v1/auth/complete-google-onboarding", {
         method: "POST",
@@ -965,6 +985,8 @@ export const api = {
       request<ApiResponse<Customer>>("/api/v1/customers", { method: "POST", body: JSON.stringify(data) }),
     update: (id: string, data: { name?: string; email?: string | null; phone?: string | null; notes?: string; marketingConsent?: boolean }) =>
       request<ApiResponse<Customer>>(`/api/v1/customers/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
+    /** GDPR access request: profile, consent, points history and purchases with their lines. */
+    exportData: (id: string) => request<ApiResponse<Record<string, unknown>>>(`/api/v1/customers/${id}/export`),
     /** GDPR erasure: removes personal data; receipts keep an anonymous link. */
     erase: (id: string) => request<ApiResponse<Customer>>(`/api/v1/customers/${id}`, { method: "DELETE" }),
     changePoints: (id: string, data: { kind: "redeem" | "adjust"; points: number; reason?: string }) =>
@@ -989,7 +1011,11 @@ export const api = {
 
   settings: {
     get: () => request<ApiResponse<MerchantSettings>>("/api/v1/settings/merchant"),
-    update: (data: Partial<Pick<MerchantSettings, "lowMarginPct" | "notificationEmails">> & { emailGroups?: Partial<MerchantSettings["emailGroups"]> }) =>
+    update: (
+      data: Partial<Pick<MerchantSettings, "lowMarginPct" | "notificationEmails" | "requireTeam2fa" | "blockOtherBranchLogin">> & {
+        emailGroups?: Partial<MerchantSettings["emailGroups"]>;
+      }
+    ) =>
       request<ApiResponse<MerchantSettings>>("/api/v1/settings/merchant", { method: "PATCH", body: JSON.stringify(data) }),
     testEmail: () =>
       request<ApiResponse<{ delivered: boolean; recipients: string[]; message?: string }>>("/api/v1/settings/merchant/test-email", { method: "POST" }),

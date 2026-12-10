@@ -36,6 +36,8 @@ export function notificationText(n: AppNotification, t: Translate): string {
       return t("Low margin on {name}: {margin} %", { name: s("name"), margin: Number(d.margin ?? 0).toFixed(1).replace(".", ",") });
     case "team_access_expired":
       return t("Access ended for {name}", { name: s("name") });
+    case "device_inactive":
+      return t("The device on {name} has not been used for 30 days", { name: s("name") });
     default:
       return n.title;
   }

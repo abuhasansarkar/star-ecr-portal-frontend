@@ -1,27 +1,21 @@
 "use client";
 
-import React, { useState } from "react";
+import React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/hooks";
 import ThemeToggle from "@/components/ThemeToggle";
 import TwoFactorSettings from "@/components/dashboard/TwoFactorSettings";
 import NotificationSettings from "@/components/dashboard/NotificationSettings";
-import { API_BASE_URL } from "@/lib/api";
-
+import SecurityRules from "@/components/dashboard/SecurityRules";
 import { LanguageToggle, useT } from "@/i18n";
+
 export default function SettingsPage() {
   const { t } = useT();
   const router = useRouter();
-  const { session, signOut } = useAuth();
-  const [copied, setCopied] = useState(false);
-
-  const copyEndpoint = () => {
-    navigator.clipboard.writeText(API_BASE_URL).catch(() => {});
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
-
+  const { session, signOut, user } = useAuth();
+  // Supervisors and accountants cannot change company settings.
+  const canEditCompanySettings = user?.role !== "team" || user?.teamRole === "administrator" || user?.teamRole === "manager";
   const handleTerminateSession = async () => {
     try {
       await signOut();
@@ -74,58 +68,7 @@ export default function SettingsPage() {
         </div>
       </div>
 
-      {/* Developer & API Diagnostics (Collapsible) */}
-      <details className="rounded-2xl border border-border bg-card p-6 shadow-xs group">
-        <summary className="cursor-pointer list-none flex items-center justify-between gap-4">
-          <div>
-            <h2 className="text-base font-bold text-foreground">Developer &amp; API Diagnostics</h2>
-            <p className="text-xs text-foreground-muted mt-0.5">
-              {t("Gateway connection parameters for POS integrations and verification callbacks.")}
-            </p>
-          </div>
-          <span className="rounded-lg border border-border bg-background-subtle px-2.5 py-1 text-xs font-semibold text-foreground-muted group-open:text-foreground">
-            {t("Toggle Details")}
-          </span>
-        </summary>
-
-        <div className="space-y-4 pt-4 mt-4 border-t border-border">
-          <div>
-            <label
-              htmlFor="settings-api-base-url"
-              className="block text-xs font-bold uppercase tracking-wider text-foreground-muted mb-1.5"
-            >
-              {t("Backend API Base URL")}
-            </label>
-            <div className="flex items-center gap-2">
-              <input
-                id="settings-api-base-url"
-                type="text"
-                readOnly
-                value={API_BASE_URL}
-                className="flex-1 font-mono text-xs px-3.5 py-2.5 rounded-xl border border-border bg-background text-foreground"
-              />
-              <button
-                type="button"
-                onClick={copyEndpoint}
-                className="rounded-xl bg-accent px-4 py-2.5 text-xs font-semibold text-white hover:bg-accent/90 transition-colors shrink-0 shadow-xs"
-              >
-                {copied ? t("Copied! ✓") : t("Copy")}
-              </button>
-            </div>
-          </div>
-
-          <div className="grid sm:grid-cols-2 gap-3 pt-2">
-            <div className="rounded-xl border border-border bg-background-subtle p-3.5 space-y-1">
-              <span className="text-[11px] font-bold uppercase text-foreground-muted">{t("CVR Lookup Service")}</span>
-              <div className="text-xs font-mono text-foreground font-medium">{t("/api/v1/cvr/lookup")}</div>
-            </div>
-            <div className="rounded-xl border border-border bg-background-subtle p-3.5 space-y-1">
-              <span className="text-[11px] font-bold uppercase text-foreground-muted">{t("Auth Social Endpoint")}</span>
-              <div className="text-xs font-mono text-foreground font-medium">{t("/api/auth/sign-in/social")}</div>
-            </div>
-          </div>
-        </div>
-      </details>
+      {canEditCompanySettings ? <SecurityRules /> : null}
 
       <NotificationSettings />
 

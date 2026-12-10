@@ -225,3 +225,17 @@ export function useAuth() {
   }
   return context;
 }
+
+/** Like useAuth, but returns null outside an AuthProvider (for shared components and tests). */
+export function useOptionalAuth() {
+  return useContext(AuthContext) ?? null;
+}
+
+/**
+ * Supervisors record stock movements but may not change stock settings or a product's purchase
+ * price (the API refuses those). Owners and other roles can.
+ */
+export function useCanEditStockSettings() {
+  const user = useOptionalAuth()?.user;
+  return !(user?.role === "team" && user?.teamRole === "supervisor");
+}

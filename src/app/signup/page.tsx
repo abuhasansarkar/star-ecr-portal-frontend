@@ -63,7 +63,7 @@ export default function SignupPage() {
   const [cvrData, setCvrData] = useState<CvrLookupResult | null>(null);
   const [cvrAlreadyRegistered, setCvrAlreadyRegistered] = useState(false);
   const [autoPopulatedFromCvr, setAutoPopulatedFromCvr] = useState(false);
-  const [acceptedTerms, setAcceptedTerms] = useState(true);
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
 
   const [whitelistStatus, setWhitelistStatus] = useState<"idle" | "checking" | "approved" | "denied">("idle");
   const [errors, setErrors] = useState<Partial<Record<keyof FormData | "terms", string>>>({});
@@ -289,6 +289,7 @@ export default function SignupPage() {
         addressNumber: formData.addressNumber.trim() || undefined,
         postCode: formData.postCode.trim() || undefined,
         city: formData.city.trim() || undefined,
+        acceptedTerms: true,
       };
       await signUp(payload);
       startResendTimer();

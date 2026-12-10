@@ -37,7 +37,7 @@ const invItem = (id: string, name: string, over: Partial<InventoryItem> = {}): I
 });
 const settings = (over: Partial<MerchantSettings> = {}): MerchantSettings => ({
   lowMarginPct: 60, notificationEmails: ["owner@example.dk"], usesOwnerEmail: true,
-  emailGroups: { stock: true, cash: true, registers: true, billing: true, margin: true }, updatedAt: null, ...over,
+  emailGroups: { stock: true, cash: true, registers: true, billing: true, margin: true }, requireTeam2fa: false, blockOtherBranchLogin: false, updatedAt: null, ...over,
 });
 const paymentReport: SalesAnalyticsReport = {
   groupBy: "payment",

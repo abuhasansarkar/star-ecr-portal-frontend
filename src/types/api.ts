@@ -71,6 +71,8 @@ export interface MerchantSignupRequest {
   city?: string;
   mobileNo?: string;
   countryCode?: string;
+  /** The terms box was ticked; the server stores when and which version. */
+  acceptedTerms: true;
 }
 
 export type OtpType = 'sign-in' | 'email-verification' | 'forget-password' | 'change-email';
@@ -114,6 +116,8 @@ export interface User {
   twoFactorEnabled?: boolean | null;
   /** Team logins only: their role inside the merchant's account, and the merchant (owner) id. */
   teamRole?: TeamRole | null;
+  /** Team logins only: the company requires two-factor sign-in and it is not set up yet. */
+  twoFactorSetupRequired?: boolean;
   merchantId?: string | null;
   createdAt?: string;
   updatedAt?: string;
@@ -239,6 +243,10 @@ export interface MerchantSettings {
   notificationEmails: string[];
   usesOwnerEmail: boolean;
   emailGroups: Record<NotificationGroup, boolean>;
+  /** Team members must set up two-factor sign-in (owner and administrators change it). */
+  requireTeam2fa: boolean;
+  /** Refuse a cashier's PIN login on a register in another branch. */
+  blockOtherBranchLogin: boolean;
   updatedAt: string | null;
 }
 
@@ -471,6 +479,7 @@ export type StaffLoginRefusal =
   | "STAFF_INACTIVE"
   | "STAFF_EXPIRED"
   | "STAFF_OUTSIDE_HOURS"
+  | "STAFF_OTHER_BRANCH"
   | "REGISTER_NOT_FOUND";
 
 /** Things that will stop the cashier at the till even though the login worked. */
@@ -993,7 +1002,8 @@ export type NotificationType =
   | "invoice_issued"
   | "invoice_overdue"
   | "low_margin"
-  | "team_access_expired";
+  | "team_access_expired"
+  | "device_inactive";
 
 export interface AppNotification {
   id: string;

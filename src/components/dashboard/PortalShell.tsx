@@ -4,6 +4,7 @@ import React, { useState, useSyncExternalStore } from "react";
 import Sidebar from "@/components/dashboard/Sidebar";
 import Topbar from "@/components/dashboard/Topbar";
 import { RefreshProvider, useRefreshControl } from "@/components/dashboard/RefreshContext";
+import TeamTwoFactorGate from "@/components/dashboard/TeamTwoFactorGate";
 
 const emptySubscribe = () => () => {};
 
@@ -50,7 +51,7 @@ function RefreshableMain({ children }: { children: React.ReactNode }) {
   const remountKey = useRefreshControl()?.remountKey ?? 0;
   return (
     <main key={remountKey} className="flex-1 overflow-y-auto">
-      {children}
+      <TeamTwoFactorGate>{children}</TeamTwoFactorGate>
     </main>
   );
 }

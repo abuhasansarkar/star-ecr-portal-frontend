@@ -9,6 +9,7 @@ import { Badge, Button, CardSkeleton, EmptyState, Input, Section, Select, StatCa
 import StockDrawer, { formatQty } from "@/components/inventory/StockDrawer";
 import { useRefreshKey } from "@/components/dashboard/RefreshContext";
 import { useT } from "@/i18n";
+import { useCanEditStockSettings } from "@/context/AuthContext";
 import type { InventoryItem, InventoryListResponse, StockStatus } from "@/types/api";
 
 type Filter = "all" | "tracked" | "untracked" | "low" | "out";
@@ -22,6 +23,7 @@ const STATUS: Record<StockStatus, { tone: "neutral" | "success" | "warning" | "e
 
 export default function InventoryPage() {
   const { t } = useT();
+  const canEditSettings = useCanEditStockSettings();
   const refreshKey = useRefreshKey();
   const isMobile = useIsMobile();
   const [data, setData] = useState<InventoryListResponse | null>(null);
@@ -157,7 +159,7 @@ export default function InventoryPage() {
           </>
         }
       >
-        {checked.size > 0 ? (
+        {canEditSettings && checked.size > 0 ? (
           <div role="region" aria-label={t("Bulk stock actions")} className="flex flex-wrap items-center gap-2 border-t border-border bg-accent/5 px-4 py-2.5 text-xs">
             <span className="font-semibold text-foreground">{t("{count} selected", { count: checked.size })}</span>
             <Button size="sm" variant="secondary" disabled={bulkBusy} onClick={() => void applyBulk({ trackStock: true })}>
@@ -223,7 +225,7 @@ export default function InventoryPage() {
                           if (el) el.indeterminate = someChecked;
                         }}
                         onChange={toggleAll}
-                        disabled={items.length === 0}
+                        disabled={items.length === 0 || !canEditSettings}
                         className="h-4 w-4 accent-accent"
                       />
                     </th>
@@ -251,6 +253,7 @@ export default function InventoryPage() {
                             aria-label={t("Select {name}", { name: i.name })}
                             checked={checked.has(i.productId)}
                             onChange={() => toggleOne(i.productId)}
+                            disabled={!canEditSettings}
                             className="h-4 w-4 accent-accent"
                           />
                         </td>

@@ -1,0 +1,71 @@
+/**
+ * Danish text for the API's most common error messages. The server answers in English; the portal
+ * shows these instead when Danish is chosen. Messages not listed here are shown as the server sent them.
+ */
+export const serverMessagesDa: Record<string, string> = {
+  // Sign-in and access
+  "Unauthorized. Please sign in to access this resource.": "Du er ikke logget ind. Log ind for at fortsætte.",
+  "Invalid or expired session": "Din session er udløbet. Log ind igen.",
+  "Your access to this company has been removed. Ask the account owner.": "Din adgang til virksomheden er fjernet. Kontakt kontoens ejer.",
+  "Your access has been temporarily disabled. Contact the account owner.": "Din adgang er midlertidigt slået fra. Kontakt kontoens ejer.",
+  "Your access to this company has expired. Contact the account owner.": "Din adgang til virksomheden er udløbet. Kontakt kontoens ejer.",
+  "Your company requires two-factor sign-in. Set it up under Settings before you continue.":
+    "Din virksomhed kræver totrinslogin. Slå det til under Indstillinger, før du fortsætter.",
+  "Only the owner or an administrator can change the two-factor rule for the team.": "Kun ejeren eller en administrator kan ændre reglen om totrinslogin for teamet.",
+  "Invalid or expired verification code. Please check your email or request a new code.": "Koden er forkert eller udløbet. Tjek din e-mail, eller bed om en ny kode.",
+  "Too many wrong attempts. Request a new code.": "For mange forkerte forsøg. Bed om en ny kode.",
+  "Validation failed": "Nogle felter er ikke udfyldt korrekt",
+  "Failed to deliver verification email. Please try again shortly.": "Bekræftelsesmailen kunne ikke sendes. Prøv igen om lidt.",
+  "Failed to deliver the email. Please try again shortly.": "E-mailen kunne ikke sendes. Prøv igen om lidt.",
+  "CVR registry service is currently unreachable.": "CVR-registret kan ikke nås lige nu. Prøv igen senere.",
+  "This email already has a StarPay account.": "Denne e-mail har allerede en StarPay-konto.",
+  "This email already has a StarPay account. Invite a different email address.": "Denne e-mail har allerede en StarPay-konto. Inviter en anden e-mailadresse.",
+
+  // Team invitations
+  "This invitation link is not valid.": "Invitationslinket er ikke gyldigt.",
+  "This invitation has expired. Ask for a new one.": "Invitationen er udløbet. Bed om en ny.",
+  "This invitation was withdrawn. Ask for a new one.": "Invitationen er trukket tilbage. Bed om en ny.",
+  "This invitation has already been used.": "Invitationen er allerede brugt.",
+  "This invitation has already been used. Sign in instead.": "Invitationen er allerede brugt. Log ind i stedet.",
+  "Choose a valid role.": "Vælg en gyldig rolle.",
+
+  // Catalog, stock and settings
+  "Product not found.": "Varen blev ikke fundet.",
+  "Category not found.": "Kategorien blev ikke fundet.",
+  "Branch not found.": "Afdelingen blev ikke fundet.",
+  "POS register not found.": "Kassen blev ikke fundet.",
+  "Staff account not found.": "Medarbejderen blev ikke fundet.",
+  "Turn on stock tracking for this product first.": "Slå lagerstyring til for varen først.",
+  "VAT rates cannot be deleted. Deactivate it instead.": "Momssatser kan ikke slettes. Deaktiver den i stedet.",
+  "Revenue accounts cannot be deleted. Deactivate it instead.": "Omsætningskonti kan ikke slettes. Deaktiver den i stedet.",
+  "A correction cannot be zero.": "En rettelse kan ikke være nul.",
+
+  // Customers
+  "A customer with this email already exists.": "Der findes allerede en kunde med denne e-mail.",
+  "A customer with this phone number already exists.": "Der findes allerede en kunde med dette telefonnummer.",
+  "This customer was erased and can no longer be edited.": "Kunden er slettet og kan ikke længere redigeres.",
+  "Set a reward threshold in the loyalty settings first.": "Angiv en pointgrænse for belønning i loyalitetsindstillingerne først.",
+
+  // Sales, shifts and payments
+  "Transaction has already been refunded.": "Salget er allerede refunderet.",
+  "Shift is already closed.": "Vagten er allerede lukket.",
+  "This POS register already has an open shift. Close it before opening a new one.": "Kassen har allerede en åben vagt. Luk den, før du åbner en ny.",
+  "Pay the overdue invoice before changing plan.": "Betal den forfaldne faktura, før du skifter abonnement.",
+};
+
+/** Messages with a name, date or number in them. */
+export const serverPatternsDa: [RegExp, (...groups: string[]) => string][] = [
+  [/^Your role \((\w+)\) does not allow this\. Ask the account owner\.$/, (role) => `Din rolle (${role}) giver ikke adgang til dette. Spørg kontoens ejer.`],
+  [/^This staff account expired on (.+)\.$/, (date) => `Medarbejderkontoen udløb den ${date}.`],
+  [/^This PIN is too easy to guess/, () => "Denne PIN-kode er for let at gætte (f.eks. 0000 eller 1234). Vælg en anden."],
+];
+
+export function translateServerMessageDa(message: string): string {
+  const exact = serverMessagesDa[message];
+  if (exact) return exact;
+  for (const [re, build] of serverPatternsDa) {
+    const m = message.match(re);
+    if (m) return build(...m.slice(1));
+  }
+  return message;
+}

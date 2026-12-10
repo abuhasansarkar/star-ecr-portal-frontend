@@ -270,6 +270,11 @@ export default function StaffPage() {
           detail: t("The PIN is right, but {username} may only log in {when} (Danish time). Edit the account to change the times.", { username, when }),
         };
       }
+      case "STAFF_OTHER_BRANCH":
+        return {
+          title: t("Register in another branch"),
+          detail: t("The PIN is right, but {username} belongs to another branch, and Settings only lets cashiers log in on their own branch.", { username }),
+        };
       case "REGISTER_NOT_FOUND":
         return { title: t("Register not found"), detail: t("The chosen register no longer exists. Reload the page and choose another one.") };
       default:

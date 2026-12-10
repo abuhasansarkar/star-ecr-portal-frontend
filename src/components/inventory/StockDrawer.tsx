@@ -7,6 +7,7 @@ import ModalDrawer from "@/components/ui/ModalDrawer";
 import { Badge, Button, Field, Input, MoneyInput, Select, Skeleton } from "@/components/ui/primitives";
 import type { ToastMessage } from "@/components/ui/ToastBanner";
 import { useT } from "@/i18n";
+import { useCanEditStockSettings } from "@/context/AuthContext";
 import type { InventoryItem, StockMovement, StockMovementKind } from "@/types/api";
 
 type ManualKind = "receive" | "count" | "waste" | "adjust";
@@ -34,6 +35,7 @@ interface StockDrawerProps {
 /** Stock for one product: tracking settings, a stock entry form, and the movement history. */
 export default function StockDrawer({ item, onClose, onChanged, notify }: StockDrawerProps) {
   const { t } = useT();
+  const canEditSettings = useCanEditStockSettings();
   const [current, setCurrent] = useState(item);
   const [threshold, setThreshold] = useState(item.lowStockThreshold === null ? "" : String(item.lowStockThreshold).replace(".", ","));
   const [opening, setOpening] = useState("");
@@ -113,7 +115,7 @@ export default function StockDrawer({ item, onClose, onChanged, notify }: StockD
         kind,
         quantity: q,
         reason: reason.trim() || undefined,
-        ...(cost !== undefined ? { unitCost: cost, costTaxInclusive, updatePurchasePrice } : {}),
+        ...(cost !== undefined ? { unitCost: cost, costTaxInclusive, updatePurchasePrice: canEditSettings && updatePurchasePrice } : {}),
       });
       setQuantity("");
       setReason("");
@@ -159,6 +161,7 @@ export default function StockDrawer({ item, onClose, onChanged, notify }: StockD
           </div>
         </dl>
 
+        {canEditSettings ? (
         <section className="space-y-3 rounded-xl border border-border p-4">
           <h3 className="font-bold text-foreground">{t("Tracking")}</h3>
           <div className="grid gap-3 sm:grid-cols-2">
@@ -188,6 +191,9 @@ export default function StockDrawer({ item, onClose, onChanged, notify }: StockD
             )}
           </div>
         </section>
+        ) : !current.trackStock ? (
+          <p className="rounded-xl border border-border p-4 text-sm text-foreground-muted">{t("Stock is not tracked for this product. A manager can turn tracking on.")}</p>
+        ) : null}
 
         {current.trackStock ? (
           <form onSubmit={submitMovement} className="space-y-3 rounded-xl border border-border p-4">
@@ -223,10 +229,14 @@ export default function StockDrawer({ item, onClose, onChanged, notify }: StockD
                     </div>
                   </fieldset>
                 </div>
-                <label className="flex cursor-pointer items-center gap-2 font-semibold text-foreground">
-                  <input type="checkbox" checked={updatePurchasePrice} onChange={(e) => setUpdatePurchasePrice(e.target.checked)} className="accent-accent" />
-                  {t("Update the product's purchase price")}
-                </label>
+                {canEditSettings ? (
+                  <label className="flex cursor-pointer items-center gap-2 font-semibold text-foreground">
+                    <input type="checkbox" checked={updatePurchasePrice} onChange={(e) => setUpdatePurchasePrice(e.target.checked)} className="accent-accent" />
+                    {t("Update the product's purchase price")}
+                  </label>
+                ) : (
+                  <p className="text-xs text-foreground-muted">{t("The buy price is saved on the movement. A manager can change the product's purchase price.")}</p>
+                )}
               </div>
             ) : null}
             <Field label={t("Reason (optional)")}>

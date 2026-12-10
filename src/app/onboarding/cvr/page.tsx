@@ -43,6 +43,8 @@ export default function GoogleCvrOnboardingPage() {
   const [errors, setErrors] = useState<Partial<Record<keyof FormData, string>>>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const [termsError, setTermsError] = useState<string | null>(null);
 
   useEffect(() => {
     if (authLoading) return;
@@ -147,9 +149,11 @@ export default function GoogleCvrOnboardingPage() {
     } else if (!formData.companyName.trim()) {
       newErrors.companyName = t("Merchant / company name is required");
     }
+    const termsOk = acceptedTerms;
+    setTermsError(termsOk ? null : t("Please accept the Terms of Service and Privacy Policy."));
 
     setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
+    return Object.keys(newErrors).length === 0 && termsOk;
   };
 
   const handleSubmit = async () => {
@@ -166,6 +170,7 @@ export default function GoogleCvrOnboardingPage() {
         addressNumber: formData.addressNumber.trim() || undefined,
         postCode: formData.postCode.trim() || undefined,
         city: formData.city.trim() || undefined,
+        acceptedTerms: true,
       });
 
       await refreshUser();
@@ -399,6 +404,22 @@ export default function GoogleCvrOnboardingPage() {
                       </div>
                     </>
                   )}
+                </div>
+
+                <div>
+                  <label className="flex items-start gap-2.5 text-xs text-foreground-muted cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={acceptedTerms}
+                      onChange={(e) => setAcceptedTerms(e.target.checked)}
+                      className="mt-0.5 h-4 w-4 rounded accent-accent shrink-0"
+                    />
+                    <span>
+                      {t("I agree to StarPay")} <strong className="text-foreground">{t("Terms of Service")}</strong> {t("and")}{" "}
+                      <strong className="text-foreground">{t("Privacy Policy")}</strong> {t("under Danish GDPR compliance.")}
+                    </span>
+                  </label>
+                  {termsError && <p className="mt-1 text-xs text-error font-medium">{termsError}</p>}
                 </div>
 
                 <button
