@@ -3,6 +3,7 @@
 import React from "react";
 
 import { useT } from "@/i18n";
+import { usePresence } from "./presence";
 export interface ToastMessage {
   type: "success" | "error" | "info";
   message: string;
@@ -11,14 +12,17 @@ export interface ToastMessage {
 }
 
 export default function ToastBanner({
-  toast,
+  toast: current,
   onDismiss,
 }: {
   toast: ToastMessage | null;
   onDismiss: () => void;
 }) {
   const { t } = useT();
-  if (!toast) return null;
+  // The last message stays visible while it slides away after being dismissed.
+  const presence = usePresence(current, current !== null);
+  const toast = presence.value;
+  if (!presence.mounted || !toast) return null;
 
   const tone =
     toast.type === "error"
@@ -29,9 +33,13 @@ export default function ToastBanner({
 
   return (
     <div
+      // A new message replays the entrance animation.
+      key={`${toast.type}:${toast.message}`}
+      data-state={presence.closing ? "closed" : "open"}
+      inert={presence.closing || undefined}
       role={toast.type === "error" ? "alert" : "status"}
       aria-live={toast.type === "error" ? "assertive" : "polite"}
-      className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs font-semibold shadow-xs ${tone}`}
+      className={`sp-toast flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs font-semibold shadow-xs ${tone}`}
     >
       <div className="flex items-center gap-2 min-w-0">
         <span className="truncate">{toast.message}</span>

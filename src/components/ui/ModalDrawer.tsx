@@ -2,6 +2,7 @@
 
 import React, { useEffect, useId, useRef } from "react";
 import { useT } from "@/i18n";
+import { usePresence } from "./presence";
 
 interface ModalDrawerProps {
   open: boolean;
@@ -24,8 +25,14 @@ const dialogStack: symbol[] = [];
  * Accessible dialog: labelled by its title, moves focus inside on open, keeps Tab inside, closes on
  * Escape, returns focus to the element that opened it, and stops the page behind from scrolling.
  */
-export default function ModalDrawer({ open, onClose, title, subtitle, variant = "drawer", size = "lg", children, footer }: ModalDrawerProps) {
+export default function ModalDrawer({ open, onClose, ...props }: ModalDrawerProps) {
   const { t } = useT();
+  // While it slides out, the dialog keeps showing what it showed while open (the page may already
+  // have cleared the selected record).
+  const presence = usePresence([props.title, props.subtitle, props.children, props.footer] as const, open);
+  const [title, subtitle, children, footer] = presence.value;
+  const { variant = "drawer", size = "lg" } = props;
+  const state = presence.closing ? "closed" : "open";
   const titleId = useId();
   const subtitleId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
@@ -83,7 +90,7 @@ export default function ModalDrawer({ open, onClose, title, subtitle, variant = 
     };
   }, [open]);
 
-  if (!open) return null;
+  if (!presence.mounted) return null;
 
   const sizeClass = size === "md" ? "max-w-md" : size === "xl" ? "max-w-3xl" : "max-w-xl";
   const isDrawer = variant === "drawer";
@@ -124,8 +131,11 @@ export default function ModalDrawer({ open, onClose, title, subtitle, variant = 
   );
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center sm:justify-end">
-      <div className="fixed inset-0 bg-black/50 backdrop-blur-xs transition-opacity" onClick={onClose} aria-hidden="true" />
+    <div
+      className={`fixed inset-0 z-50 flex items-center justify-center sm:justify-end ${presence.closing ? "pointer-events-none" : ""}`}
+      inert={presence.closing || undefined}
+    >
+      <div data-state={state} className="sp-overlay fixed inset-0 bg-black/50 backdrop-blur-xs" onClick={onClose} aria-hidden="true" />
       {isDrawer ? (
         <div
           ref={panelRef}
@@ -134,7 +144,8 @@ export default function ModalDrawer({ open, onClose, title, subtitle, variant = 
           aria-labelledby={titleId}
           aria-describedby={subtitle ? subtitleId : undefined}
           tabIndex={-1}
-          className={`relative z-10 flex h-full w-full ${sizeClass} flex-col border-l border-border bg-card shadow-2xl outline-none`}
+          data-state={state}
+          className={`sp-drawer relative z-10 flex h-full w-full ${sizeClass} flex-col border-l border-border bg-card shadow-2xl outline-none`}
         >
           {content}
         </div>
@@ -147,7 +158,8 @@ export default function ModalDrawer({ open, onClose, title, subtitle, variant = 
             aria-labelledby={titleId}
             aria-describedby={subtitle ? subtitleId : undefined}
             tabIndex={-1}
-            className={`pointer-events-auto flex max-h-[90vh] w-full ${sizeClass} flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-2xl outline-none`}
+            data-state={state}
+            className={`sp-modal pointer-events-auto flex max-h-[90vh] w-full ${sizeClass} flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-2xl outline-none`}
           >
             {content}
           </div>

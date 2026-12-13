@@ -6,6 +6,7 @@ import { api } from "@/lib/api";
 import { formatDateTime, formatDkk } from "@/utils/format";
 import { useT } from "@/i18n";
 import type { AppNotification } from "@/types/api";
+import { usePresence } from "@/components/ui/presence";
 
 const POLL_MS = 60_000;
 
@@ -60,6 +61,7 @@ export default function NotificationBell() {
   const [open, setOpen] = useState(false);
   const [available, setAvailable] = useState(true);
   const wrapRef = useRef<HTMLDivElement>(null);
+  const menu = usePresence(null, open);
   const buttonRef = useRef<HTMLButtonElement>(null);
 
   const load = useCallback(async () => {
@@ -148,8 +150,13 @@ export default function NotificationBell() {
         ) : null}
       </button>
 
-      {open ? (
-        <div role="region" aria-label={t("Notifications")} className="absolute right-0 z-50 mt-2 w-80 max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-border bg-card shadow-lg">
+      {menu.mounted ? (
+        <div
+          role="region"
+          aria-label={t("Notifications")}
+          data-state={menu.closing ? "closed" : "open"}
+          inert={menu.closing || undefined}
+          className="sp-popover origin-top-right absolute right-0 z-50 mt-2 w-80 max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-border bg-card shadow-lg">
           <div className="flex items-center justify-between border-b border-border px-4 py-2.5">
             <span className="text-xs font-bold text-foreground">{t("Notifications")}</span>
             {unread > 0 ? (

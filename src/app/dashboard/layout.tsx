@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/hooks";
 import PortalShell from "@/components/dashboard/PortalShell";
 
@@ -13,6 +13,7 @@ export default function DashboardLayout({
 }) {
   const { t } = useT();
   const router = useRouter();
+  const pathname = usePathname();
   const { user, isLoading } = useAuth();
 
   // Enforce authentication and CVR onboarding for all dashboard routes
@@ -43,7 +44,10 @@ export default function DashboardLayout({
 
   return (
     <PortalShell>
-      {children}
+      {/* Keyed by route so every page fades in when you navigate. */}
+      <div key={pathname} className="sp-page">
+        {children}
+      </div>
     </PortalShell>
   );
 }

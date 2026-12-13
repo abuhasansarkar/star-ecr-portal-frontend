@@ -7,6 +7,7 @@ import { useAuth } from "@/hooks";
 import ThemeToggle from "@/components/ThemeToggle";
 
 import { useT } from "@/i18n";
+import { usePresence } from "@/components/ui/presence";
 interface SidebarProps {
   isOpen?: boolean;
   onClose?: () => void;
@@ -257,6 +258,7 @@ export default function Sidebar({
   const pathname = usePathname();
   const router = useRouter();
   const { user, signOut } = useAuth();
+  const backdrop = usePresence(null, isOpen);
 
   const handleSignOut = async () => {
     try {
@@ -273,17 +275,18 @@ export default function Sidebar({
   return (
     <>
       {/* Mobile Backdrop Overlay */}
-      {isOpen && (
+      {backdrop.mounted && (
         <div
           onClick={onClose}
-          className="fixed inset-0 z-40 bg-black/50 backdrop-blur-xs lg:hidden transition-opacity"
+          data-state={backdrop.closing ? "closed" : "open"}
+          className={`sp-overlay fixed inset-0 z-40 bg-black/50 backdrop-blur-xs lg:hidden ${backdrop.closing ? "pointer-events-none" : ""}`}
           aria-hidden="true"
         />
       )}
 
       {/* Main Sidebar Container */}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 flex flex-col border-r border-border bg-card transition-all duration-200 ease-in-out ${
+        className={`fixed inset-y-0 left-0 z-50 flex flex-col border-r border-border bg-card transition-[translate,width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
           isOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
         } ${isCollapsed ? "w-64 lg:w-20" : "w-64"}`}
       >

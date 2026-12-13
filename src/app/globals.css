@@ -124,3 +124,65 @@ body {
 .scroll-quiet:focus-within::-webkit-scrollbar {
   width: 6px;
 }
+
+/* ------------------------------------------------------------------------------------------------
+ * Motion. Elements that close stay mounted for ~220 ms (components/ui/presence.ts) with
+ * data-state="closed", which plays the exit animation. Nothing moves for users who ask for reduced
+ * motion; the presence hook then also removes elements at once.
+ * ---------------------------------------------------------------------------------------------- */
+@keyframes sp-fade-in { from { opacity: 0; } }
+@keyframes sp-fade-out { to { opacity: 0; } }
+@keyframes sp-slide-in-right { from { transform: translateX(100%); } }
+@keyframes sp-slide-out-right { to { transform: translateX(100%); } }
+@keyframes sp-pop-in { from { opacity: 0; transform: translateY(10px) scale(0.96); } }
+@keyframes sp-pop-out { to { opacity: 0; transform: translateY(6px) scale(0.97); } }
+@keyframes sp-drop-in { from { opacity: 0; transform: translateY(-10px); } }
+@keyframes sp-drop-out { to { opacity: 0; transform: translateY(-8px); } }
+@keyframes sp-rise-in { from { opacity: 0; transform: translateY(6px); } }
+@keyframes sp-popover-in { from { opacity: 0; transform: translateY(-6px) scale(0.95); } }
+@keyframes sp-popover-out { to { opacity: 0; transform: translateY(-4px) scale(0.97); } }
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Dim backdrop behind dialogs, drawers and the mobile menu. */
+  .sp-overlay { animation: sp-fade-in 220ms ease-out both; }
+  .sp-overlay[data-state="closed"] { animation: sp-fade-out 200ms ease-in both; }
+
+  /* Side drawers slide in from the right edge and back out. Entrances fill "backwards" so no
+     transform stays behind: a dialog opened from inside a drawer must still cover the window. */
+  .sp-drawer { animation: sp-slide-in-right 320ms cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+  .sp-drawer[data-state="closed"] { animation: sp-slide-out-right 210ms cubic-bezier(0.4, 0, 1, 1) both; }
+
+  /* Centered dialogs pop up softly. */
+  .sp-modal { animation: sp-pop-in 260ms cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+  .sp-modal[data-state="closed"] { animation: sp-pop-out 180ms ease-in both; }
+
+  /* Messages drop in from above and slide away when dismissed. */
+  .sp-toast { animation: sp-drop-in 280ms cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+  .sp-toast[data-state="closed"] { animation: sp-drop-out 200ms ease-in both; }
+
+  /* Menus such as notifications grow from their button. */
+  .sp-popover { animation: sp-popover-in 200ms cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+  .sp-popover[data-state="closed"] { animation: sp-popover-out 160ms ease-in both; }
+
+  /* Each dashboard page fades up when you navigate. "backwards" leaves no transform behind, so
+     fixed drawers inside the page still position against the window. */
+  .sp-page { animation: sp-rise-in 300ms cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+}
+
+@layer base {
+  @media (prefers-reduced-motion: no-preference) {
+    /* Smooth hover colours and a light press on every button and link (utilities still override). */
+    button, a, [role="switch"], [role="tab"] {
+      transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease,
+        opacity 150ms ease, box-shadow 150ms ease, scale 120ms ease;
+    }
+    button:not(:disabled):active, [role="button"]:active { scale: 0.97; }
+
+    input, select, textarea {
+      transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
+    }
+
+    /* Inline errors, confirmations and switched tab panels ease in instead of popping. */
+    [role="alert"], [role="status"], [role="tabpanel"] { animation: sp-rise-in 220ms ease-out backwards; }
+  }
+}
