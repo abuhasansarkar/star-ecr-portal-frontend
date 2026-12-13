@@ -6,7 +6,8 @@ import { formatDkk, getErrorMessage } from "@/utils/format";
 import ModalDrawer from "@/components/ui/ModalDrawer";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import ToastBanner, { type ToastMessage } from "@/components/ui/ToastBanner";
-import type { ProductCategory } from "@/types/api";
+import ProductFormDrawer, { MAX_BARCODE_LENGTH, MAX_PRICE_DKK } from "@/components/catalog/ProductFormDrawer";
+import type { Branch, Product, ProductCategory, RevenueAccount, TaxRate } from "@/types/api";
 
 import { useT } from "@/i18n";
 import { CardSkeleton } from "@/components/ui/primitives";
@@ -34,6 +35,13 @@ export default function CategoriesPage() {
   const [catSeq, setCatSeq] = useState("1");
   const [catActive, setCatActive] = useState(true);
   const [savingCat, setSavingCat] = useState(false);
+  // Errors from the category dialog are shown inside it, not behind it on the page.
+  const [catError, setCatError] = useState<string | null>(null);
+  const [batchError, setBatchError] = useState<string | null>(null);
+
+  // Clicking a product opens the same editor as the product catalog.
+  const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [productMeta, setProductMeta] = useState<{ taxes: TaxRate[]; revenueAccounts: RevenueAccount[]; branches: Branch[] } | null>(null);
 
   // Batch Multi-Product Add Modal
   const [batchCategory, setBatchCategory] = useState<ProductCategory | null>(null);
@@ -76,8 +84,22 @@ export default function CategoriesPage() {
     };
   }, [includeInactive, t]);
 
+  const openProduct = async (product: Product) => {
+    if (!productMeta) {
+      try {
+        const [taxRes, acctRes, branchRes] = await Promise.all([api.taxes.list(), api.revenueAccounts.list(), api.branches.list()]);
+        setProductMeta({ taxes: taxRes.data || [], revenueAccounts: acctRes.data || [], branches: branchRes.data || [] });
+      } catch (err: unknown) {
+        setToast({ type: "error", message: getErrorMessage(err, t("Could not open the product.")) });
+        return;
+      }
+    }
+    setEditingProduct(product);
+  };
+
   const openCreateCategory = () => {
     setEditingCategory(null);
+    setCatError(null);
     setCatName("");
     setCatCode("");
     setCatSeq(String(categories.length + 1));
@@ -87,6 +109,7 @@ export default function CategoriesPage() {
 
   const openEditCategory = (cat: ProductCategory) => {
     setEditingCategory(cat);
+    setCatError(null);
     setCatName(cat.name);
     setCatCode(cat.categoryCode || "");
     setCatSeq(String(cat.sequence ?? 0));
@@ -96,6 +119,7 @@ export default function CategoriesPage() {
 
   const handleSaveCategory = async (e: React.FormEvent) => {
     e.preventDefault();
+    setCatError(null);
     setSavingCat(true);
     try {
       if (editingCategory) {
@@ -118,7 +142,7 @@ export default function CategoriesPage() {
       setCatModalOpen(false);
       await loadCategories();
     } catch (err: unknown) {
-      setToast({ type: "error", message: getErrorMessage(err, t("Failed to save category.")) });
+      setCatError(getErrorMessage(err, t("Failed to save category.")));
     } finally {
       setSavingCat(false);
     }
@@ -127,9 +151,15 @@ export default function CategoriesPage() {
   const handleBatchSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!batchCategory) return;
+    setBatchError(null);
     const valid = batchRows.filter((r) => r.barcode.trim() && r.name.trim());
     if (valid.length === 0) {
-      setToast({ type: "error", message: t("Enter at least one product with barcode and name.") });
+      setBatchError(t("Enter at least one product with barcode and name."));
+      return;
+    }
+    const tooDear = valid.find((r) => Number(String(r.salePrice).replace(",", ".")) > MAX_PRICE_DKK || Number(String(r.purchasePrice).replace(",", ".")) > MAX_PRICE_DKK);
+    if (tooDear) {
+      setBatchError(t("Prices can be at most 9999.99 DKK (e.g. 1234.00)."));
       return;
     }
 
@@ -154,7 +184,7 @@ export default function CategoriesPage() {
       setBatchCategory(null);
       await loadCategories();
     } catch (err: unknown) {
-      setToast({ type: "error", message: getErrorMessage(err, t("Batch product creation failed.")) });
+      setBatchError(getErrorMessage(err, t("Batch product creation failed.")));
     } finally {
       setSavingBatch(false);
     }
@@ -271,6 +301,7 @@ export default function CategoriesPage() {
                   <button
                     type="button"
                     onClick={() => {
+                      setBatchError(null);
                       setBatchCategory(cat);
                       setBatchRows([
                         { barcode: "", name: "", salePrice: "25.00", purchasePrice: "8.00", isStarred: false },
@@ -314,7 +345,13 @@ export default function CategoriesPage() {
                   </div>
                 ) : (
                   cat.products.map((prod) => (
-                    <div key={prod.id} className="flex items-center justify-between gap-3 px-5 py-3 text-xs">
+                    <button
+                      type="button"
+                      key={prod.id}
+                      onClick={() => void openProduct(prod)}
+                      title={t("Edit product")}
+                      className="flex w-full items-center justify-between gap-3 px-5 py-3 text-left text-xs hover:bg-card-hover focus:bg-card-hover focus:outline-none"
+                    >
                       <div className="min-w-0">
                         <div className="font-semibold text-foreground truncate">
                           {prod.isStarred && <span className="text-warning mr-1">★</span>}
@@ -330,7 +367,7 @@ export default function CategoriesPage() {
                           {t("Cost")} {formatDkk(prod.purchasePrice)}
                         </div>
                       </div>
-                    </div>
+                    </button>
                   ))
                 )}
               </div>
@@ -383,6 +420,11 @@ export default function CategoriesPage() {
         }
       >
         <form id="category-form" onSubmit={handleSaveCategory} className="space-y-4 text-xs">
+          {catError ? (
+            <div role="alert" className="rounded-xl border border-error/40 bg-error-subtle px-3.5 py-2.5 font-medium text-error-foreground">
+              {catError}
+            </div>
+          ) : null}
           <div>
             <label htmlFor="categories-category-name" className="block font-semibold text-foreground mb-1">{t("Category Name *")}</label>
             <input id="categories-category-name"
@@ -448,7 +490,7 @@ export default function CategoriesPage() {
               }
               className="rounded-xl border border-border bg-card px-3.5 py-2 text-xs font-semibold text-foreground hover:bg-card-hover"
             >
-              {t("+ Add Another Row")}
+              {t("+ Add another product")}
             </button>
             <div className="flex gap-2">
               <button
@@ -471,11 +513,26 @@ export default function CategoriesPage() {
         }
       >
         <form id="batch-products-form" onSubmit={handleBatchSubmit} className="space-y-3 text-xs">
+          {batchError ? (
+            <div role="alert" className="rounded-xl border border-error/40 bg-error-subtle px-3.5 py-2.5 font-medium text-error-foreground">
+              {batchError}
+            </div>
+          ) : null}
+          <div aria-hidden className="hidden sm:grid grid-cols-12 gap-2 px-2.5 text-[10px] font-bold uppercase tracking-wide text-foreground-muted">
+            <span className="col-span-2">{t("Barcode *")}</span>
+            <span className="col-span-4">{t("Product name *")}</span>
+            <span className="col-span-2">{t("Sale price (incl. VAT)")}</span>
+            <span className="col-span-2">{t("Purchase price")}</span>
+            <span className="col-span-1 text-center">{t("FAV")}</span>
+            <span className="col-span-1" />
+          </div>
           {batchRows.map((row, idx) => (
             <div key={idx} className="grid grid-cols-2 sm:grid-cols-12 gap-2 items-center rounded-xl border border-border bg-background-subtle p-2.5">
               <input
                 type="text"
+                aria-label={t("Barcode *")}
                 placeholder={t("Barcode *")}
+                maxLength={MAX_BARCODE_LENGTH}
                 value={row.barcode}
                 onChange={(e) =>
                   setBatchRows((prev) =>
@@ -486,6 +543,7 @@ export default function CategoriesPage() {
               />
               <input
                 type="text"
+                aria-label={t("Product name *")}
                 placeholder={t("Product Name *")}
                 value={row.name}
                 onChange={(e) =>
@@ -498,7 +556,9 @@ export default function CategoriesPage() {
               <input
                 type="number"
                 min={0}
+                max={MAX_PRICE_DKK}
                 step="0.01"
+                aria-label={t("Sale price (incl. VAT)")}
                 placeholder={t("Sale (25.00)")}
                 value={row.salePrice}
                 onChange={(e) =>
@@ -511,7 +571,9 @@ export default function CategoriesPage() {
               <input
                 type="number"
                 min={0}
+                max={MAX_PRICE_DKK}
                 step="0.01"
+                aria-label={t("Purchase price")}
                 placeholder={t("Cost (8.00)")}
                 value={row.purchasePrice}
                 onChange={(e) =>
@@ -521,7 +583,7 @@ export default function CategoriesPage() {
                 }
                 className="col-span-1 sm:col-span-2 rounded-lg border border-border bg-background px-2.5 py-1.5 font-mono"
               />
-              <label className="col-span-1 sm:col-span-1 flex items-center justify-center gap-1 cursor-pointer" title={t("Starred")}>
+              <label className="col-span-1 sm:col-span-1 flex items-center justify-center gap-1 cursor-pointer" title={t("FAV (favourite key on the POS)")}>
                 <input
                   type="checkbox"
                   checked={row.isStarred}
@@ -557,6 +619,20 @@ export default function CategoriesPage() {
         confirmLabel={t("Delete Category")}
         destructive
         isBusy={deleting}
+      />
+
+      <ProductFormDrawer
+        open={Boolean(editingProduct && productMeta)}
+        onClose={() => setEditingProduct(null)}
+        product={editingProduct}
+        categories={categories}
+        taxes={productMeta?.taxes ?? []}
+        revenueAccounts={productMeta?.revenueAccounts ?? []}
+        branches={productMeta?.branches ?? []}
+        onSaved={(saved) => {
+          setToast({ type: "success", message: t("Updated \"{name}\" ({price})", { name: saved.name, price: formatDkk(saved.salePrice) }) });
+          void loadCategories();
+        }}
       />
     </div>
   );

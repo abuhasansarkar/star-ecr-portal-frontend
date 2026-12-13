@@ -18,6 +18,8 @@ export function notificationText(n: AppNotification, t: Translate): string {
   switch (n.type) {
     case "low_stock":
       return t("{name} is running low: {quantity} {unit} left", { name: s("name"), quantity: s("quantity").replace(".", ","), unit: s("unit") });
+    case "critical_stock":
+      return t("{name} is at the critical stock level: {quantity} {unit} left", { name: s("name"), quantity: s("quantity").replace(".", ","), unit: s("unit") });
     case "out_of_stock":
       return t("{name} is out of stock", { name: s("name") });
     case "shift_difference":

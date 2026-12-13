@@ -6,6 +6,7 @@ import { useAuth } from "@/hooks";
 import { api } from "@/lib/api";
 import { getErrorMessage } from "@/utils/format";
 import ToastBanner, { type ToastMessage } from "@/components/ui/ToastBanner";
+import CompanyOwnershipCard from "@/components/dashboard/CompanyOwnershipCard";
 
 import { useT } from "@/i18n";
 function InfoRow({ label, value, mono = false }: { label: string; value: string; mono?: boolean }) {
@@ -92,6 +93,8 @@ export default function CompanyPage() {
           </Link>
         </div>
       )}
+
+      <CompanyOwnershipCard />
 
       {/* Company Registry Details */}
       <div className="rounded-2xl border border-border bg-card p-6 shadow-xs space-y-4">

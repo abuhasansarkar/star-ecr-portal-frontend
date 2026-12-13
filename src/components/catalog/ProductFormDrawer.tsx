@@ -1,10 +1,11 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import LinkedProductsPicker from "@/components/catalog/LinkedProductsPicker";
 import ModalDrawer from "@/components/ui/ModalDrawer";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 import {
   computeProductPreviewMetrics,
   formatDateTime,
@@ -25,10 +26,62 @@ import type {
 
 import { useT } from "@/i18n";
 
-/** Till display limits, same as the API: 8-digit prices, 4-digit sequence, 8-character unit. */
-export const MAX_PRICE_DKK = 999999.99;
+/** Till display limits, same as the API: prices up to 9999.99, 4-digit sequence, 8-character unit, 20-character barcode. */
+export const MAX_PRICE_DKK = 9999.99;
 export const MAX_SEQUENCE = 9999;
 export const MAX_UNIT_LENGTH = 8;
+export const MAX_BARCODE_LENGTH = 20;
+
+/** Sent by the API (409) when a sold product's VAT would change before a Z-report closes the period. */
+export interface TaxChangeBlock {
+  code: "TAX_CHANGE_NEEDS_Z_REPORT";
+  currentTax: string;
+  productIds: string[];
+  registers: { scopeKey: string; deviceId: string | null; name: string }[];
+}
+
+export function taxChangeBlockOf(err: unknown): TaxChangeBlock | null {
+  if (!(err instanceof ApiError) || err.statusCode !== 409) return null;
+  const info = (err.errors ?? [])[0] as Partial<TaxChangeBlock> | undefined;
+  return info?.code === "TAX_CHANGE_NEEDS_Z_REPORT" ? (info as TaxChangeBlock) : null;
+}
+
+/** "Run a Z-report before changing the tax rate" (shown by the product editor and the bulk tax action). */
+export function TaxChangeDialog({ block, onClose }: { block: TaxChangeBlock | null; onClose: () => void }) {
+  const { t } = useT();
+  const router = useRouter();
+  const only = block && block.registers.length === 1 ? block.registers[0] : null;
+  return (
+    <ConfirmDialog
+      open={Boolean(block)}
+      onClose={onClose}
+      onConfirm={() => {
+        onClose();
+        router.push(only ? `/dashboard/reports?scope=${encodeURIComponent(only.scopeKey)}` : "/dashboard/reports");
+      }}
+      title={t("Run a Z-report before changing the tax rate")}
+      description={t(
+        "This product has already been sold during your current open shift ({tax}). To keep your daily VAT totals consistent, you must close the current shift first.",
+        { tax: block?.currentTax ?? "" }
+      )}
+      confirmLabel={t("Go to Z-Report")}
+    >
+      <div className="space-y-2 text-xs text-foreground" data-testid="tax-change-dialog">
+        <p className="font-semibold">{t("How to proceed:")}</p>
+        <ol className="list-decimal space-y-1 pl-5 text-foreground-muted">
+          <li>{t("Run a Z-report to close your current shift.")}</li>
+          <li>{t("Return to this product and update the tax code.")}</li>
+          <li>{t("Need to sell it at a different tax rate right away? Create a new product instead.")}</li>
+        </ol>
+        {block && block.registers.length > 0 ? (
+          <p className="text-foreground-muted">
+            {t("Open on: {registers}", { registers: block.registers.map((r) => (r.scopeKey === "web" ? t("Portal web terminal") : r.name)).join(", ") })}
+          </p>
+        ) : null}
+      </div>
+    </ConfirmDialog>
+  );
+}
 
 interface ProductFormDrawerProps {
   open: boolean;
@@ -41,7 +94,6 @@ interface ProductFormDrawerProps {
   defaultCategoryId?: string;
   lowMarginPct?: number;
   onSaved: (saved: Product, isNew: boolean) => void;
-  onDeleted: (deletedId: string, hard: boolean) => void;
 }
 
 function ProductFormBody({
@@ -54,7 +106,6 @@ function ProductFormBody({
   defaultCategoryId,
   lowMarginPct,
   onSaved,
-  onDeleted,
 }: Omit<ProductFormDrawerProps, "open">) {
   const { t } = useT();
   const isEdit = Boolean(product);
@@ -68,7 +119,9 @@ function ProductFormBody({
 
   const [barcode, setBarcode] = useState(product?.barcode ?? "");
   const [name, setName] = useState(product?.name ?? "");
-  const [sequence, setSequence] = useState(String(product?.sequence ?? 1));
+  const [sequence, setSequence] = useState(product ? String(product.sequence) : "");
+  // New products: the sequence follows the chosen category (next free number) until typed by hand.
+  const [sequenceTouched, setSequenceTouched] = useState(Boolean(product));
   const [productCode, setProductCode] = useState(product?.productCode ?? "");
   const [unit, setUnit] = useState(product?.unit ?? "pcs");
   const [description, setDescription] = useState(product?.description ?? "");
@@ -118,9 +171,26 @@ function ProductFormBody({
     };
   }, [product]);
 
-  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
-  const [hardDelete, setHardDelete] = useState(false);
-  const [deleting, setDeleting] = useState(false);
+  const [taxBlock, setTaxBlock] = useState<TaxChangeBlock | null>(null);
+
+  // Sequence numbers are unique per category: suggest the next free one for new products.
+  useEffect(() => {
+    if (sequenceTouched || !categoryId) return;
+    let active = true;
+    api.products
+      .list({ categoryId, includeInactive: true, sortBy: "sequence", sortDir: "desc", limit: 1 })
+      .then((res) => {
+        if (!active) return;
+        const top = res.data.items[0]?.sequence ?? 0;
+        setSequence(String(Math.min(top + 1, MAX_SEQUENCE)));
+      })
+      .catch(() => {
+        if (active) setSequence("");
+      });
+    return () => {
+      active = false;
+    };
+  }, [categoryId, sequenceTouched]);
 
   const openHistoryTab = async () => {
     setTab("history");
@@ -155,7 +225,7 @@ function ProductFormBody({
       return;
     }
     const seqNum = Number(sequence);
-    if (!Number.isInteger(seqNum) || seqNum < 0 || seqNum > MAX_SEQUENCE) {
+    if (sequence.trim() === "" || !Number.isInteger(seqNum) || seqNum < 0 || seqNum > MAX_SEQUENCE) {
       setError(t("Sequence must be a whole number from 0 to 9999 (4 digits)."));
       return;
     }
@@ -175,7 +245,11 @@ function ProductFormBody({
       return;
     }
     if (parsedSalePrice > MAX_PRICE_DKK || parsedPurchasePrice > MAX_PRICE_DKK) {
-      setError(t("Prices can have at most 8 digits (max 999.999,99 DKK)."));
+      setError(t("Prices can be at most 9999.99 DKK (e.g. 1234.00)."));
+      return;
+    }
+    if (barcode.trim().length > MAX_BARCODE_LENGTH) {
+      setError(t("Barcode can have at most 20 characters."));
       return;
     }
 
@@ -220,25 +294,11 @@ function ProductFormBody({
       onSaved(saved, !isEdit);
       onClose();
     } catch (err: unknown) {
-      setError(getErrorMessage(err, t("Failed to save product.")));
+      const block = taxChangeBlockOf(err);
+      if (block) setTaxBlock(block);
+      else setError(getErrorMessage(err, t("Failed to save product.")));
     } finally {
       setSaving(false);
-    }
-  };
-
-  const handleConfirmDelete = async () => {
-    if (!product) return;
-    setDeleting(true);
-    try {
-      await api.products.remove(product.id, hardDelete);
-      setConfirmDeleteOpen(false);
-      onDeleted(product.id, hardDelete);
-      onClose();
-    } catch (err: unknown) {
-      setError(getErrorMessage(err, t("Failed to delete product.")));
-      setConfirmDeleteOpen(false);
-    } finally {
-      setDeleting(false);
     }
   };
 
@@ -257,18 +317,7 @@ function ProductFormBody({
         size="lg"
         footer={
           tab === "details" ? (
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                {isEdit && (
-                  <button
-                    type="button"
-                    onClick={() => setConfirmDeleteOpen(true)}
-                    className="rounded-xl border border-error/40 bg-error-subtle px-4 py-2 text-xs font-semibold text-error hover:bg-error/20 transition-colors"
-                  >
-                    {t("Delete")}
-                  </button>
-                )}
-              </div>
+            <div className="flex items-center justify-end gap-3">
               <div className="flex items-center gap-2.5">
                 <button
                   type="button"
@@ -386,7 +435,7 @@ function ProductFormBody({
                 <input id="productformdrawer-barcode"
                   type="text"
                   required
-                  maxLength={64}
+                  maxLength={MAX_BARCODE_LENGTH}
                   value={barcode}
                   onChange={(e) => setBarcode(e.target.value)}
                   placeholder="5740700000000"
@@ -402,10 +451,17 @@ function ProductFormBody({
                   max={MAX_SEQUENCE}
                   step={1}
                   value={sequence}
-                  onChange={(e) => setSequence(e.target.value.slice(0, 4))}
-                  placeholder="0001"
+                  onChange={(e) => {
+                    setSequenceTouched(true);
+                    setSequence(e.target.value.slice(0, 4));
+                  }}
+                  placeholder="1"
+                  aria-describedby="productformdrawer-sequence-hint"
                   className="w-full rounded-xl border border-border bg-background px-3.5 py-2 text-sm font-mono text-foreground focus:border-accent focus:outline-none"
                 />
+                <p id="productformdrawer-sequence-hint" className="mt-1 text-[10px] text-foreground-subtle">
+                  {t("Unique within the category")}
+                </p>
               </div>
 
               <div>
@@ -460,7 +516,7 @@ function ProductFormBody({
                   required
                   value={salePrice}
                   onChange={(e) => setSalePrice(e.target.value)}
-                  placeholder="10.00"
+                  placeholder="1234.00"
                   className="w-full rounded-xl border border-border bg-background px-3.5 py-2 text-sm font-mono text-foreground focus:border-accent focus:outline-none"
                 />
               </div>
@@ -595,7 +651,7 @@ function ProductFormBody({
                   onChange={(e) => setIsStarred(e.target.checked)}
                   className="h-4 w-4 rounded accent-accent"
                 />
-                {t("Is starred")}
+                {t("FAV (favourite key on the POS)")}
               </label>
 
               <label className="flex items-center gap-2 rounded-xl border border-border bg-background-subtle px-3 py-2.5 text-xs font-semibold text-foreground cursor-pointer">
@@ -608,30 +664,14 @@ function ProductFormBody({
                 {t("Is active")}
               </label>
             </div>
+            <p className="text-[11px] text-foreground-subtle">
+              {t("Products can't be deleted, because sales and SAF-T refer to them. Turn off \"Is active\" to take a product off the POS.")}
+            </p>
           </form>
         )}
       </ModalDrawer>
 
-      <ConfirmDialog
-        open={confirmDeleteOpen}
-        onClose={() => setConfirmDeleteOpen(false)}
-        onConfirm={handleConfirmDelete}
-        title={t("Delete Product")}
-        description={t("Soft-deleting \"{name}\" keeps audit history and can be reverted with Undo. Enable permanent deletion only if this SKU was entered by mistake.", { name: product?.name })}
-        confirmLabel={hardDelete ? t("Permanently Delete") : t("Soft Delete Product")}
-        destructive
-        isBusy={deleting}
-      >
-        <label className="flex items-center gap-2 text-xs font-medium text-foreground cursor-pointer">
-          <input
-            type="checkbox"
-            checked={hardDelete}
-            onChange={(e) => setHardDelete(e.target.checked)}
-            className="h-4 w-4 rounded accent-error"
-          />
-          Delete permanently (cannot be undone; the product is removed from all registers, while past receipts keep their history)
-        </label>
-      </ConfirmDialog>
+      <TaxChangeDialog block={taxBlock} onClose={() => setTaxBlock(null)} />
     </>
   );
 }

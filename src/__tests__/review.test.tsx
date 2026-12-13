@@ -10,8 +10,8 @@ vi.mock("@/lib/api", async (importOriginal) => {
   return {
     ...actual,
     api: {
-      products: { list: vi.fn(), get: vi.fn(), create: vi.fn(), update: vi.fn(), setLinks: vi.fn(), priceHistory: vi.fn(), remove: vi.fn() },
-      categories: { list: vi.fn(), update: vi.fn(), create: vi.fn(), remove: vi.fn() },
+      products: { list: vi.fn(), get: vi.fn(), create: vi.fn(), update: vi.fn(), setLinks: vi.fn(), priceHistory: vi.fn() },
+      categories: { list: vi.fn(), update: vi.fn(), create: vi.fn(), remove: vi.fn(), batchCreateProducts: vi.fn() },
       taxes: { list: vi.fn() },
       revenueAccounts: { list: vi.fn() },
       branches: { list: vi.fn() },
@@ -20,13 +20,14 @@ vi.mock("@/lib/api", async (importOriginal) => {
     },
   };
 });
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => "/dashboard" }));
+const routerPush = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: routerPush }), usePathname: () => "/dashboard" }));
 vi.mock("@/components/ThemeToggle", () => ({ default: () => null }));
 vi.mock("@/hooks", () => ({
   useAuth: () => ({ user: { id: "u", name: "Ejer", email: "owner@example.dk", role: "merchant", cvr: "12345678" }, signOut: vi.fn() }),
 }));
 
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 import Sidebar from "@/components/dashboard/Sidebar";
 import ProductsPage from "@/app/dashboard/products/page";
 import CategoriesPage from "@/app/dashboard/categories/page";
@@ -91,7 +92,7 @@ describe("Products page (items 2 and 5)", () => {
 describe("Product form (items 3, 4 and 6)", () => {
   const renderDrawer = (p: Product | null = product()) =>
     render(
-      <ProductFormDrawer open onClose={vi.fn()} product={p} categories={[category()]} taxes={[]} revenueAccounts={[]} branches={[]} onSaved={vi.fn()} onDeleted={vi.fn()} />
+      <ProductFormDrawer open onClose={vi.fn()} product={p} categories={[category()]} taxes={[]} revenueAccounts={[]} branches={[]} onSaved={vi.fn()} />
     );
 
   it("puts the product name first, then barcode, sequence and unit", () => {
@@ -102,11 +103,11 @@ describe("Product form (items 3, 4 and 6)", () => {
     expect(screen.getByLabelText("Sequence")).toHaveAttribute("max", "9999");
   });
 
-  it("refuses a price with more than 8 digits before calling the API", async () => {
+  it("refuses a price above 9999.99 before calling the API", async () => {
     renderDrawer();
-    fireEvent.change(screen.getByLabelText(/Sale price/), { target: { value: "1000000" } });
+    fireEvent.change(screen.getByLabelText(/Sale price/), { target: { value: "10000" } });
     fireEvent.submit(document.getElementById("product-editor-form")!);
-    expect(await screen.findByText("Prices can have at most 8 digits (max 999.999,99 DKK).")).toBeInTheDocument();
+    expect(await screen.findByText("Prices can be at most 9999.99 DKK (e.g. 1234.00).")).toBeInTheDocument();
     expect(m.products.update).not.toHaveBeenCalled();
   });
 
@@ -140,5 +141,66 @@ describe("Categories page (item 7)", () => {
     await waitFor(() => expect(m.categories.update).toHaveBeenCalledWith("c1", { isActive: false }));
     fireEvent.click(screen.getByRole("button", { name: "Edit" }));
     expect(await screen.findByRole("button", { name: "Delete category" })).toBeInTheDocument();
+  });
+
+  it("shows a duplicate category name error inside the New Product Category box", async () => {
+    m.categories.create.mockRejectedValue(new ApiError(409, "A category with this name already exists."));
+    render(<CategoriesPage />);
+    fireEvent.click((await screen.findAllByRole("button", { name: "+ New Category" }))[0]);
+    const dialog = await screen.findByRole("dialog", { name: "New Product Category" });
+    fireEvent.change(within(dialog).getByLabelText("Category Name *"), { target: { value: "Drikke" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save Category" }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("A category with this name already exists.");
+  });
+
+  it("labels the batch columns, limits barcodes to 20 characters and says how to add a row", async () => {
+    render(<CategoriesPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "+ Batch Products" }));
+    const dialog = await screen.findByRole("dialog");
+    for (const h of ["Barcode *", "Product name *", "Sale price (incl. VAT)", "Purchase price", "FAV"]) {
+      expect(within(dialog).getAllByText(h).length).toBeGreaterThan(0);
+    }
+    expect(within(dialog).getAllByLabelText("Barcode *")[0]).toHaveAttribute("maxLength", "20");
+    expect(within(dialog).getByRole("button", { name: "+ Add another product" })).toBeInTheDocument();
+  });
+
+  it("opens the product editor when a product in a category is clicked", async () => {
+    m.categories.list.mockReturnValue(ok([category({ products: [product()] } as Partial<ProductCategory>)]));
+    render(<CategoriesPage />);
+    fireEvent.click(await screen.findByRole("button", { name: /Cola 0,5 l/ }));
+    await waitFor(() => expect(m.products.get).toHaveBeenCalledWith("p1"));
+    expect(await screen.findByDisplayValue("Cola 0,5 l")).toBeInTheDocument();
+  });
+});
+
+describe("Linked products and the VAT change rule (items 7 and 8)", () => {
+  it("shows a green dot for products with linked products and a grey one otherwise", async () => {
+    m.products.list.mockReturnValue(ok({
+      items: [product({ links: [{ id: "p9", name: "Pant A", barcode: "9", salePrice: 1, isActive: true }] }), product({ id: "p2", name: "Fanta", links: [] })],
+      pagination: { page: 1, limit: 50, total: 2, totalPages: 1 },
+      summary: { totalActiveItems: 2, avgGrossMargin: 60, starredCount: 0, quickKeyLimit: 20, lowMarginPct: 45 }, categoryCounts: [],
+    }));
+    render(<ProductsPage />);
+    expect(await screen.findByRole("img", { name: "Linked: Pant A" })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "No linked products" })).toBeInTheDocument();
+    expect(screen.getAllByRole("columnheader").map((h) => h.textContent)).toEqual(expect.arrayContaining(["FAV ★", "Linked"]));
+  });
+
+  it("asks for a Z-report when the tax of a product sold in the open shift is changed", async () => {
+    m.products.update.mockRejectedValue(new ApiError(409, "Run a Z-report first.", [
+      { code: "TAX_CHANGE_NEEDS_Z_REPORT", currentTax: "MOMS25", productIds: ["p1"], registers: [{ scopeKey: "reg1", deviceId: "reg1", name: "Kasse 1" }] },
+    ]));
+    render(
+      <ProductFormDrawer open onClose={vi.fn()} product={product({ taxId: "t1" } as Partial<Product>)} categories={[category()]}
+        taxes={[{ id: "t1", name: "Moms", rate: 25, isDefault: true, isActive: true }, { id: "t0", name: "Momsfri", rate: 0, isDefault: false, isActive: true }] as never}
+        revenueAccounts={[]} branches={[]} onSaved={vi.fn()} />
+    );
+    expect(screen.queryByRole("button", { name: /delete/i })).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Tax"), { target: { value: "t0" } });
+    fireEvent.submit(document.getElementById("product-editor-form")!);
+    expect(await screen.findByText("Run a Z-report before changing the tax rate")).toBeInTheDocument();
+    expect(screen.getByText(/current open shift \(MOMS25\)/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Go to Z-Report" }));
+    expect(routerPush).toHaveBeenCalledWith("/dashboard/reports?scope=reg1");
   });
 });

@@ -5,9 +5,9 @@ import { api } from "@/lib/api";
 import { formatDateTime, getErrorMessage } from "@/utils/format";
 import ToastBanner, { type ToastMessage } from "@/components/ui/ToastBanner";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
-import type { Branch, PairedDevice, PairingCode } from "@/types/api";
+import type { Branch, PairedDevice, PairingCode, PendingPairingCode } from "@/types/api";
 
-import { useT } from "@/i18n";
+import { useT, type Translate } from "@/i18n";
 import { TableSkeleton } from "@/components/ui/primitives";
 function useSecondsLeft(expiresAt: string | null): number {
   const [now, setNow] = useState(() => Date.now());
@@ -19,9 +19,19 @@ function useSecondsLeft(expiresAt: string | null): number {
   return expiresAt ? Math.max(0, Math.round((new Date(expiresAt).getTime() - now) / 1000)) : 0;
 }
 
+/** "23 h 59 min" for long waits, "4:05" in the last hour. */
+function formatTimeLeft(seconds: number, t: Translate): string {
+  if (seconds >= 3600) {
+    return t("{hours} h {minutes} min", { hours: Math.floor(seconds / 3600), minutes: Math.floor((seconds % 3600) / 60) });
+  }
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
 export default function DevicesPage() {
   const { t } = useT();
   const [devices, setDevices] = useState<PairedDevice[]>([]);
+  const [pendingCodes, setPendingCodes] = useState<PendingPairingCode[]>([]);
+  const [cancellingId, setCancellingId] = useState<string | null>(null);
   const [branches, setBranches] = useState<Branch[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -44,11 +54,12 @@ export default function DevicesPage() {
 
   useEffect(() => {
     let active = true;
-    Promise.all([api.devices.list(), api.branches.list()])
-      .then(([devRes, brRes]) => {
+    Promise.all([api.devices.list(), api.branches.list(), api.devices.listPairingCodes()])
+      .then(([devRes, brRes, codeRes]) => {
         if (!active) return;
         setDevices(devRes.data);
         setBranches(brRes.data);
+        setPendingCodes(codeRes.data);
         setLoadError(null);
       })
       .catch((err: unknown) => {
@@ -73,10 +84,25 @@ export default function DevicesPage() {
       const res = await api.devices.createPairingCode({ name: name.trim(), branchId: branchId || null });
       setPairing(res.data);
       setName("");
+      reload();
     } catch (err: unknown) {
       setToast({ type: "error", message: getErrorMessage(err, t("Could not create a pairing code.")) });
     } finally {
       setCreating(false);
+    }
+  };
+
+  const handleCancelCode = async (code: PendingPairingCode) => {
+    setCancellingId(code.id);
+    try {
+      await api.devices.cancelPairingCode(code.id);
+      if (pairing?.id === code.id) setPairing(null);
+      setToast({ type: "success", message: t("The pairing code for {name} was cancelled.", { name: code.name }) });
+      reload();
+    } catch (err: unknown) {
+      setToast({ type: "error", message: getErrorMessage(err, t("Could not cancel the pairing code.")) });
+    } finally {
+      setCancellingId(null);
     }
   };
 
@@ -154,7 +180,7 @@ export default function DevicesPage() {
                 {pairing.code}
               </p>
               <p className="text-foreground-muted">
-                {t("Expires in")} {Math.floor(secondsLeft / 60)}:{String(secondsLeft % 60).padStart(2, "0")} {t("· works once")}
+                {t("Expires in")} {formatTimeLeft(secondsLeft, t)} {t("· works once")}
               </p>
               <p className="text-foreground-muted max-w-sm">
                 {t("On the register, open")} <strong>{t("Settings → Pair with StarPay")}</strong> {t("and enter this code. Then refresh the list below.")}
@@ -172,7 +198,7 @@ export default function DevicesPage() {
             </div>
           ) : (
             <p className="text-foreground-muted max-w-sm">
-              {t("A pairing code appears here. Codes expire after 10 minutes and can be used once. Re-pairing a register replaces its old key.")}
+              {t("A pairing code appears here. Codes are valid for 24 hours and can be used once. Re-pairing a register replaces its old key.")}
             </p>
           )}
         </div>
@@ -183,6 +209,38 @@ export default function DevicesPage() {
           {loadError}{" "}
           <button type="button" onClick={reload} className="font-semibold underline">{t("Try again")}</button>
         </div>
+      ) : null}
+
+      {pendingCodes.length > 0 ? (
+        <section className="rounded-2xl border border-border bg-card shadow-xs overflow-hidden" aria-labelledby="pending-codes-title">
+          <div className="p-5 pb-3">
+            <h2 id="pending-codes-title" className="text-base font-bold text-foreground">{t("Pending pairing codes")}</h2>
+            <p className="text-xs text-foreground-muted">
+              {t("Codes that have not been used on a register yet. For security the code itself is only shown once; cancel a code you no longer need.")}
+            </p>
+          </div>
+          <ul className="divide-y divide-border border-t border-border text-xs" data-testid="pending-codes">
+            {pendingCodes.map((c) => (
+              <li key={c.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
+                <div>
+                  <span className="font-semibold text-foreground">{c.name}</span>
+                  <span className="ml-2 text-foreground-muted">{c.branchName ?? t("No branch")}</span>
+                </div>
+                <div className="flex items-center gap-3">
+                  <span className="text-foreground-muted">{t("Valid until {date}", { date: formatDateTime(c.expiresAt) })}</span>
+                  <button
+                    type="button"
+                    disabled={cancellingId === c.id}
+                    onClick={() => void handleCancelCode(c)}
+                    className="rounded-lg border border-error/30 px-3 py-1 font-semibold text-error hover:bg-error-subtle disabled:opacity-50"
+                  >
+                    {t("Cancel code")}
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
       ) : null}
 
       <section className="rounded-2xl border border-border bg-card shadow-xs overflow-hidden" aria-labelledby="devices-title">

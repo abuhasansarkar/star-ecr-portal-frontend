@@ -783,6 +783,16 @@ export interface UnverifiedMerchant {
 // Phase 3: POS device pairing
 // ---------------------------------------------------------------------------
 
+/** An unused pairing code (the code itself is never shown again). */
+export interface PendingPairingCode {
+  id: string;
+  name: string;
+  branchId: string | null;
+  branchName: string | null;
+  expiresAt: string;
+  createdAt: string;
+}
+
 export interface PairingCode {
   id: string;
   /** Shown once, format XXXX-XXXX. */
@@ -949,7 +959,7 @@ export interface InvitationLookup {
 
 /* ===================== Phase 5: inventory, notifications, customers, billing ===================== */
 
-export type StockStatus = "untracked" | "ok" | "low" | "out";
+export type StockStatus = "untracked" | "ok" | "low" | "critical" | "out";
 export type StockMovementKind = "sale" | "refund" | "receive" | "adjust" | "count" | "waste";
 
 export interface InventoryItem {
@@ -963,6 +973,10 @@ export interface InventoryItem {
   trackStock: boolean;
   stockQuantity: number;
   lowStockThreshold: number | null;
+  /** Second, lower level (red); below the low-stock level (yellow). */
+  criticalStockThreshold?: number | null;
+  /** Last stock movement or stock-settings change. */
+  stockUpdatedAt?: string | null;
   purchasePrice: number;
   salePrice: number;
   stockValue: number;
@@ -972,7 +986,7 @@ export interface InventoryItem {
 export interface InventoryListResponse {
   items: InventoryItem[];
   pagination: { page: number; limit: number; total: number; totalPages: number };
-  summary: { trackedCount: number; lowCount: number; outCount: number; stockValue: number };
+  summary: { trackedCount: number; criticalCount?: number; lowCount: number; outCount: number; stockValue: number };
 }
 
 export interface StockMovement {
@@ -997,6 +1011,7 @@ export interface StockMovementListResponse {
 
 export type NotificationType =
   | "low_stock"
+  | "critical_stock"
   | "out_of_stock"
   | "shift_difference"
   | "register_offline"

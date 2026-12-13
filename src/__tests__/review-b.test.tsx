@@ -13,6 +13,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
       inventory: { list: vi.fn(), bulkSettings: vi.fn(), movements: vi.fn(), adjust: vi.fn(), updateSettings: vi.fn() },
       settings: { get: vi.fn(), update: vi.fn(), testEmail: vi.fn() },
       reports: { sales: vi.fn(), vat: vi.fn(), downloadSalesCsv: vi.fn(), downloadVatCsv: vi.fn() },
+      paymentMethods: { list: vi.fn() },
       customers: { list: vi.fn(), get: vi.fn() },
       loyalty: { get: vi.fn(), update: vi.fn() },
     },
@@ -58,6 +59,11 @@ beforeEach(() => {
   }));
   m.settings.get.mockReturnValue(ok(settings()));
   m.reports.sales.mockReturnValue(ok(paymentReport));
+  m.paymentMethods.list.mockReturnValue(ok([
+    { id: "pm1", merchantId: "u", code: "CASH", description: "Kontant", isDigital: false, isActive: true, createdAt: "", updatedAt: "" },
+    { id: "pm2", merchantId: "u", code: "CARD", description: "Kort", isDigital: true, isActive: true, createdAt: "", updatedAt: "" },
+    { id: "pm3", merchantId: "u", code: "MOBILEPAY", description: "MobilePay", isDigital: true, isActive: true, createdAt: "", updatedAt: "" },
+  ]));
   m.reports.vat.mockReturnValue(ok({ period: paymentReport.period, rates: [], totals: { netAmount: 0, vatAmount: 0, grossAmount: 0, zeroRatedNet: 0 } }));
 });
 
@@ -81,7 +87,7 @@ describe("Inventory select all (item 10)", () => {
     await screen.findByText("Fanta");
     fireEvent.click(screen.getByLabelText("Select Fanta"));
     fireEvent.change(screen.getByLabelText("Low-stock level for selected"), { target: { value: "2,5" } });
-    fireEvent.click(screen.getByRole("button", { name: "Set level" }));
+    fireEvent.click(screen.getByRole("button", { name: "Set levels" }));
     await waitFor(() => expect(m.inventory.bulkSettings).toHaveBeenCalledWith({ productIds: ["2"], lowStockThreshold: 2.5 }));
   });
 });
@@ -137,7 +143,8 @@ describe("Notification settings (item 9)", () => {
 describe("Sale and refund per payment method (items 11 and 16)", () => {
   it("shows sales, refunds and net per method with a total row", async () => {
     render(<PaymentMethodSplit />);
-    const row = (await screen.findByText("Kontant (CASH)")).closest("tr")!;
+    const table = await screen.findByRole("table");
+    const row = (await within(table).findByText("Kontant (CASH)")).closest("tr")!;
     expect(within(row).getByText("150,00 DKK")).toBeInTheDocument();
     expect(within(row).getByText("-40,00 DKK")).toBeInTheDocument();
     expect(within(row).getByText("110,00 DKK")).toBeInTheDocument();
@@ -145,6 +152,18 @@ describe("Sale and refund per payment method (items 11 and 16)", () => {
     expect(within(total).getByText("230,00 DKK")).toBeInTheDocument();
     expect(within(total).getByText("190,00 DKK")).toBeInTheDocument();
     expect(m.reports.sales).toHaveBeenCalledWith(expect.objectContaining({ groupBy: "payment" }));
+  });
+
+  it("lists every configured method, also without sales, with an overview of all of them", async () => {
+    render(<PaymentMethodSplit />);
+    const table = await screen.findByRole("table");
+    const zero = (await within(table).findByText("MobilePay (MOBILEPAY)")).closest("tr")!;
+    expect(within(zero).getAllByText("0,00 DKK").length).toBeGreaterThan(0);
+    const overview = screen.getByTestId("payment-method-overview");
+    expect(within(overview).getByText("MobilePay (MOBILEPAY)")).toBeInTheDocument();
+    const all = within(overview).getByText("All payment methods").parentElement!;
+    expect(within(all).getByText("190,00 DKK")).toBeInTheDocument();
+    expect(within(all).getByText("3 sales · 1 refunds")).toBeInTheDocument();
   });
 
   it("splits the payment grouping on the Sales & VAT page", async () => {

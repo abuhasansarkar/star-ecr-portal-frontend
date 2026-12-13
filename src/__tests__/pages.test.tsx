@@ -22,7 +22,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
         x: vi.fn(), xHtml: vi.fn(), createZ: vi.fn(), listZ: vi.fn(), getZ: vi.fn(), zHtml: vi.fn(), verify: vi.fn(),
         sales: vi.fn(), vat: vi.fn(), downloadSalesCsv: vi.fn(), downloadVatCsv: vi.fn(),
       },
-      devices: { list: vi.fn(), createPairingCode: vi.fn(), revoke: vi.fn() },
+      devices: { list: vi.fn(), createPairingCode: vi.fn(), revoke: vi.fn(), listPairingCodes: vi.fn(), cancelPairingCode: vi.fn() },
       payments: { config: vi.fn(), createIntent: vi.fn(), getIntent: vi.fn(), cancelIntent: vi.fn(), listIntents: vi.fn() },
       customers: { list: vi.fn(), get: vi.fn() },
       cvrOwnership: { sendCode: vi.fn(), verifyCode: vi.fn(), adminListUnverified: vi.fn(), adminVerify: vi.fn() },
@@ -51,7 +51,8 @@ vi.mock("@/utils/print", () => ({ printHtml: vi.fn(() => Promise.resolve()) }));
 import { api, ApiError } from "@/lib/api";
 import { printHtml } from "@/utils/print";
 import ReportsPage from "@/app/dashboard/reports/page";
-import CvrVerificationBanner from "@/components/dashboard/CvrVerificationBanner";
+import CompanyOwnershipCard from "@/components/dashboard/CompanyOwnershipCard";
+import CvrOwnershipStep from "@/components/auth/CvrOwnershipStep";
 import DevicesPage from "@/app/dashboard/devices/page";
 import AnalyticsPage from "@/app/dashboard/analytics/page";
 import PaymentsPage from "@/app/dashboard/payments/page";
@@ -351,18 +352,40 @@ describe("Reports page", () => {
   });
 });
 
-describe("CVR verification banner", () => {
-  it("is hidden once ownership is verified", () => {
-    const { container } = render(<CvrVerificationBanner />);
-    expect(container).toBeEmptyDOMElement();
+describe("CVR ownership (Virk code)", () => {
+  it("shows Verified on the company page once ownership is verified", () => {
+    render(<CompanyOwnershipCard />);
+    expect(screen.getByText("Verified")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /verify now/i })).not.toBeInTheDocument();
+  });
+
+  it("lets the owner skip the signup step (training mode only)", () => {
+    const onSkip = vi.fn();
+    render(<CvrOwnershipStep onVerified={vi.fn()} onSkip={onSkip} />);
+    expect(screen.getByText(/training mode only/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /skip for now/i }));
+    expect(onSkip).toHaveBeenCalled();
+  });
+
+  it("calls onVerified after the code is accepted", async () => {
+    const onVerified = vi.fn();
+    m.cvrOwnership.sendCode.mockReturnValue(ok({ sentTo: "i***@kaffe.dk", delivered: true, expiresInMinutes: 30 }));
+    m.cvrOwnership.verifyCode.mockReturnValue(ok({ verified: true }));
+    render(<CvrOwnershipStep onVerified={onVerified} />);
+    fireEvent.click(screen.getByRole("button", { name: /send code/i }));
+    fireEvent.change(await screen.findByLabelText(/verification code/i), { target: { value: "654321" } });
+    fireEvent.click(screen.getByRole("button", { name: /^verify$/i }));
+    await waitFor(() => expect(onVerified).toHaveBeenCalled());
+    expect(m.cvrOwnership.verifyCode).toHaveBeenCalledWith("654321");
   });
 
   it("sends a code to the masked CVR email and verifies it", async () => {
     authState.user.cvrVerifiedAt = null;
     m.cvrOwnership.sendCode.mockReturnValue(ok({ sentTo: "i***@kaffe.dk", delivered: false, expiresInMinutes: 30, devCode: "123456" }));
     m.cvrOwnership.verifyCode.mockReturnValue(ok({ verified: true }));
-    render(<CvrVerificationBanner />);
-    fireEvent.click(screen.getByRole("button", { name: /verify company/i }));
+    render(<CompanyOwnershipCard />);
+    expect(screen.getByText("Not verified")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /verify now/i }));
     fireEvent.click(await screen.findByRole("button", { name: /send code/i }));
     expect(await screen.findByText("i***@kaffe.dk")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText(/verification code/i), { target: { value: "12a3456" } });
@@ -374,9 +397,8 @@ describe("CVR verification banner", () => {
   it("explains manual verification when Virk has no email", async () => {
     authState.user.cvrVerifiedAt = null;
     m.cvrOwnership.sendCode.mockRejectedValue(new ApiError(422, "The CVR register has no email address for this company."));
-    render(<CvrVerificationBanner />);
-    fireEvent.click(screen.getByRole("button", { name: /verify company/i }));
-    fireEvent.click(await screen.findByRole("button", { name: /send code/i }));
+    render(<CvrOwnershipStep onVerified={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: /send code/i }));
     expect(await screen.findByText(/no email address/i)).toBeInTheDocument();
     expect(screen.getByText(/verify your company manually/i)).toBeInTheDocument();
   });
@@ -436,10 +458,11 @@ describe("POS devices page", () => {
     m.devices.list.mockReturnValue(ok([
       { id: "d1", registerId: "reg1", tokenPrefix: "spd_AbCdEfGh", lastUsedAt: "2026-12-05T10:00:00Z", lastUsedIp: "10.0.0.5", revokedAt: null, createdAt: "2026-12-01T10:00:00Z", registerName: "Kasse 1", terminalId: "T-1", branchId: "b1", registerStatus: "online", active: true },
     ]));
+    m.devices.listPairingCodes.mockReturnValue(ok([]));
   });
 
-  it("creates a pairing code and shows it with a countdown", async () => {
-    m.devices.createPairingCode.mockReturnValue(ok({ id: "pc1", code: "ABCD-2345", expiresAt: new Date(Date.now() + 600_000).toISOString(), expiresInMinutes: 10, name: "Kasse 2", branchId: "b1" }));
+  it("creates a pairing code that is valid for 24 hours", async () => {
+    m.devices.createPairingCode.mockReturnValue(ok({ id: "pc1", code: "ABCD-2345", expiresAt: new Date(Date.now() + 24 * 3600_000).toISOString(), expiresInMinutes: 1440, name: "Kasse 2", branchId: "b1" }));
     render(<DevicesPage />);
     expect(await screen.findByText("Kasse 1")).toBeInTheDocument();
     expect(screen.getByRole("cell", { name: "Nørrebro" })).toBeInTheDocument();
@@ -448,7 +471,21 @@ describe("POS devices page", () => {
     fireEvent.click(screen.getByRole("button", { name: /create pairing code/i }));
     expect(await screen.findByTestId("pairing-code")).toHaveTextContent("ABCD-2345");
     expect(m.devices.createPairingCode).toHaveBeenCalledWith({ name: "Kasse 2", branchId: "b1" });
-    expect(screen.getByText(/expires in (9|10):\d\d/i)).toBeInTheDocument();
+    expect(screen.getByText(/expires in (23 h 59|24 h 0) min/i)).toBeInTheDocument();
+    expect(m.devices.listPairingCodes).toHaveBeenCalledTimes(2);
+  });
+
+  it("lists pending pairing codes and cancels one", async () => {
+    m.devices.listPairingCodes.mockReturnValue(ok([
+      { id: "pc9", name: "Kasse 3", branchId: "b1", branchName: "Nørrebro", expiresAt: new Date(Date.now() + 20 * 3600_000).toISOString(), createdAt: new Date().toISOString() },
+    ]));
+    m.devices.cancelPairingCode.mockReturnValue(ok({ id: "pc9", cancelled: true }));
+    render(<DevicesPage />);
+    const list = await screen.findByTestId("pending-codes");
+    expect(within(list).getByText("Kasse 3")).toBeInTheDocument();
+    fireEvent.click(within(list).getByRole("button", { name: /cancel code/i }));
+    await waitFor(() => expect(m.devices.cancelPairingCode).toHaveBeenCalledWith("pc9"));
+    expect(await screen.findByText(/pairing code for Kasse 3 was cancelled/i)).toBeInTheDocument();
   });
 
   it("revokes a device only after confirmation", async () => {

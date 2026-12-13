@@ -6,7 +6,7 @@ import { DEMO_TOOLS_ENABLED } from "@/lib/features";
 import { formatDkk, getErrorMessage, parseMoneyInput } from "@/utils/format";
 import ToastBanner, { type ToastMessage } from "@/components/ui/ToastBanner";
 import ModalDrawer from "@/components/ui/ModalDrawer";
-import ProductFormDrawer from "@/components/catalog/ProductFormDrawer";
+import ProductFormDrawer, { MAX_PRICE_DKK, TaxChangeDialog, taxChangeBlockOf, type TaxChangeBlock } from "@/components/catalog/ProductFormDrawer";
 import ProductImportModal from "@/components/catalog/ProductImportModal";
 import LowMarginSetting from "@/components/catalog/LowMarginSetting";
 import type {
@@ -203,6 +203,18 @@ export default function ProductsCatalogPage() {
     }
   };
 
+  const [taxBlock, setTaxBlock] = useState<TaxChangeBlock | null>(null);
+
+  const resetInlineDraft = (product: Product) =>
+    setInlineDrafts((prev) => ({
+      ...prev,
+      [product.id]: {
+        salePrice: product.salePrice.toFixed(2),
+        purchasePrice: product.purchasePrice.toFixed(2),
+        sequence: String(product.sequence),
+      },
+    }));
+
   const handleInlinePatch = async (product: Product, patch: Partial<ProductPayload>) => {
     setSavingId(product.id);
     try {
@@ -219,6 +231,8 @@ export default function ProductsCatalogPage() {
       await Promise.all([loadProducts(), loadMeta()]);
     } catch (err: unknown) {
       const statusCode = err instanceof ApiError ? err.statusCode : undefined;
+      // e.g. a sequence already used in the category: show the reason and put the old value back.
+      resetInlineDraft(product);
       setToast({
         type: "error",
         message: getErrorMessage(err, t("Update failed.")),
@@ -351,7 +365,9 @@ export default function ProductsCatalogPage() {
       });
       await Promise.all([loadProducts(), loadMeta()]);
     } catch (err: unknown) {
-      setToast({ type: "error", message: getErrorMessage(err, t("Bulk update failed.")) });
+      const block = taxChangeBlockOf(err);
+      if (block) setTaxBlock(block);
+      else setToast({ type: "error", message: getErrorMessage(err, t("Bulk update failed.")) });
     } finally {
       setBulkBusy(false);
     }
@@ -812,17 +828,18 @@ export default function ProductsCatalogPage() {
                 <th className="p-3">{t("Sale Price")}</th>
                 <th className="p-3">{t("Purchase")}</th>
                 <th className="p-3">{t("Margin")}</th>
-                <th className="p-3 text-center">{t("POS ★")}</th>
+                <th className="p-3 text-center">{t("FAV ★")}</th>
+                <th className="p-3 text-center">{t("Linked")}</th>
                 <th className="p-3 text-center">{t("Active")}</th>
                 <th className="p-3 text-right">{t("Actions")}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
               {loading ? (
-                <TableSkeleton rows={8} cols={11} />
+                <TableSkeleton rows={8} cols={12} />
               ) : items.length === 0 ? (
                 <tr>
-                  <td colSpan={11} className="p-10 text-center space-y-2">
+                  <td colSpan={12} className="p-10 text-center space-y-2">
                     <div className="text-sm font-bold text-foreground">{t("No products match this view")}</div>
                     <div className="text-xs text-foreground-muted">
                       Click &quot;+ New Product&quot; or import a spreadsheet to populate your POS catalog.
@@ -926,6 +943,7 @@ export default function ProductsCatalogPage() {
                         <input
                           type="number"
                           min={0}
+                          max={MAX_PRICE_DKK}
                           step="0.01"
                           value={draft.salePrice}
                           disabled={busy}
@@ -939,7 +957,7 @@ export default function ProductsCatalogPage() {
                           onKeyDown={(e) => {
                             if (e.key === "Enter") (e.target as HTMLInputElement).blur();
                           }}
-                          className="w-24 rounded-lg border border-border bg-background px-2.5 py-1 font-mono font-semibold text-foreground focus:border-accent focus:outline-none"
+                          className="w-28 rounded-lg border border-border bg-background px-2.5 py-1 font-mono font-semibold text-foreground focus:border-accent focus:outline-none"
                         />
                       </td>
 
@@ -947,6 +965,7 @@ export default function ProductsCatalogPage() {
                         <input
                           type="number"
                           min={0}
+                          max={MAX_PRICE_DKK}
                           step="0.01"
                           value={draft.purchasePrice}
                           disabled={busy}
@@ -960,7 +979,7 @@ export default function ProductsCatalogPage() {
                           onKeyDown={(e) => {
                             if (e.key === "Enter") (e.target as HTMLInputElement).blur();
                           }}
-                          className="w-24 rounded-lg border border-border bg-background px-2.5 py-1 font-mono text-foreground focus:border-accent focus:outline-none"
+                          className="w-28 rounded-lg border border-border bg-background px-2.5 py-1 font-mono text-foreground focus:border-accent focus:outline-none"
                         />
                       </td>
 
@@ -981,12 +1000,31 @@ export default function ProductsCatalogPage() {
                           type="button"
                           disabled={busy}
                           onClick={() => handleInlinePatch(p, { isStarred: !p.isStarred })}
-                          title={t("Toggle POS quick-key star")}
+                          title={t("Toggle FAV (favourite key on the POS)")}
                           className={`text-base transition-transform hover:scale-110 ${p.isStarred ? "text-warning" : "text-foreground-subtle"
                             }`}
                         >
                           {p.isStarred ? "★" : "☆"}
                         </button>
+                      </td>
+
+                      <td className="p-3 text-center">
+                        {/* Green dot: products added automatically with this one (e.g. bottle deposit). */}
+                        <span
+                          data-testid="linked-indicator"
+                          role="img"
+                          aria-label={
+                            p.links && p.links.length
+                              ? t("Linked: {names}", { names: p.links.map((l) => l.name).join(", ") })
+                              : t("No linked products")
+                          }
+                          title={
+                            p.links && p.links.length
+                              ? t("Linked: {names}", { names: p.links.map((l) => l.name).join(", ") })
+                              : t("No linked products")
+                          }
+                          className={`inline-block h-2.5 w-2.5 rounded-full ${p.links && p.links.length ? "bg-success" : "bg-foreground-subtle/40"}`}
+                        />
                       </td>
 
                       <td className="p-3 text-center">
@@ -1072,17 +1110,8 @@ export default function ProductsCatalogPage() {
           loadProducts();
           loadMeta();
         }}
-        onDeleted={(_id, hard) => {
-          setToast({
-            type: "info",
-            message: hard ? t("Product permanently deleted.") : t("Product soft-deleted."),
-            actionLabel: hard ? undefined : t("Undo"),
-            onAction: hard ? undefined : handleUndo,
-          });
-          loadProducts();
-          loadMeta();
-        }}
       />
+      <TaxChangeDialog block={taxBlock} onClose={() => setTaxBlock(null)} />
 
       {/* Import CSV / Excel Modal */}
       <ProductImportModal

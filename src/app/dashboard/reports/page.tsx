@@ -153,6 +153,13 @@ export default function ReportsPage() {
 
   const [reloadKey, setReloadKey] = useState(0);
 
+  // "Go to Z-Report" from the product tax dialog links here with ?scope=<register id or "web">.
+  useEffect(() => {
+    const wanted = new URLSearchParams(window.location.search).get("scope");
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time read of the URL after hydration
+    if (wanted) setScope(wanted);
+  }, []);
+
   /** Re-fetches the X-report and Z history for the current scope. */
   const reload = useCallback(() => {
     setLoading(true);

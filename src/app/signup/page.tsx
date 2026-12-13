@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import AuthShowcaseRail from "@/components/signup/AuthShowcaseRail";
 import OtpInput from "@/components/signup/OtpInput";
+import CvrOwnershipStep from "@/components/auth/CvrOwnershipStep";
 import SocialLoginButtons from "@/components/signup/SocialLoginButtons";
 import PasswordInput from "@/components/ui/PasswordInput";
 import ThemeToggle from "@/components/ThemeToggle";
@@ -58,7 +59,7 @@ export default function SignupPage() {
     clearError: clearOtpError,
   } = useOtp();
 
-  const [step, setStep] = useState<"form" | "verify">("form");
+  const [step, setStep] = useState<"form" | "verify" | "company">("form");
   const [formData, setFormData] = useState<FormData>(initialFormData);
   const [cvrData, setCvrData] = useState<CvrLookupResult | null>(null);
   const [cvrAlreadyRegistered, setCvrAlreadyRegistered] = useState(false);
@@ -311,7 +312,10 @@ export default function SignupPage() {
       } catch {
         await refreshUser();
       }
-      router.push("/dashboard");
+      // Last step: prove ownership of the CVR with a code sent to the company's Virk email.
+      // Approved international merchants (CVR 00000000) have no Virk record and go straight in.
+      if (isCrypto) router.push("/dashboard");
+      else setStep("company");
     } catch (err: unknown) {
       setSubmitError(getErrorMessage(err, t("Verification failed. Please check the code and try again.")));
     }
@@ -357,7 +361,27 @@ export default function SignupPage() {
         {/* Main Card */}
         <div className="mx-auto w-full max-w-xl my-auto">
           <div className="rounded-2xl border border-border bg-card p-6 sm:p-8 shadow-sm">
-            {step === "verify" ? (
+            {step === "company" ? (
+              <div className="space-y-6">
+                <div className="text-center">
+                  <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-accent-subtle text-accent">
+                    <svg className="h-7 w-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+                    </svg>
+                  </div>
+                  <h1 className="text-xl sm:text-2xl font-extrabold text-foreground">
+                    {t("Verify your company with Virk")}
+                  </h1>
+                  <p className="mt-1.5 text-xs sm:text-sm text-foreground-muted">
+                    {t("Your email is confirmed. Last step: confirm that you own CVR {cvr}.", { cvr: formData.cvr })}
+                  </p>
+                </div>
+                <CvrOwnershipStep
+                  onVerified={() => router.push("/dashboard")}
+                  onSkip={() => router.push("/dashboard")}
+                />
+              </div>
+            ) : step === "verify" ? (
               <div className="space-y-6">
                 <div className="text-center">
                   <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-accent-subtle text-accent">

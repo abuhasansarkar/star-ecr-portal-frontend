@@ -4,7 +4,6 @@ import React, { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/hooks";
 import PortalShell from "@/components/dashboard/PortalShell";
-import CvrVerificationBanner from "@/components/dashboard/CvrVerificationBanner";
 
 import { useT } from "@/i18n";
 export default function DashboardLayout({
@@ -44,7 +43,6 @@ export default function DashboardLayout({
 
   return (
     <PortalShell>
-      <CvrVerificationBanner />
       {children}
     </PortalShell>
   );

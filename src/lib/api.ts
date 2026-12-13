@@ -54,6 +54,7 @@ import {
   CvrCodeVerifyResult,
   UnverifiedMerchant,
   PairingCode,
+  PendingPairingCode,
   PairedDevice,
   PaymentConfig,
   PaymentIntent,
@@ -500,11 +501,7 @@ export const api = {
         "/api/v1/products/undo",
         { method: "POST", body: JSON.stringify({}) }
       ),
-    remove: (id: string, hard = false) =>
-      request<ApiResponse<{ deleted: boolean; hard: boolean; id: string }>>(
-        `/api/v1/products/${id}?hard=${hard ? "true" : "false"}`,
-        { method: "DELETE" }
-      ),
+    // No remove(): products are never deleted, only deactivated (isActive: false).
     syncDelta: (sinceVersion = 0, limit = 200) =>
       request<ApiResponse<ProductSyncDeltaResponse>>(
         `/api/v1/products/sync${buildQueryString({ sinceVersion, limit })}`
@@ -950,15 +947,21 @@ export const api = {
       }),
     revoke: (id: string) =>
       request<ApiResponse<{ revoked: boolean; id: string }>>(`/api/v1/devices/${id}/revoke`, { method: "POST" }),
+    listPairingCodes: () => request<ApiResponse<PendingPairingCode[]>>("/api/v1/devices/pairing-codes"),
+    cancelPairingCode: (id: string) =>
+      request<ApiResponse<{ id: string; cancelled: boolean }>>(`/api/v1/devices/pairing-codes/${id}`, { method: "DELETE" }),
   },
 
   // 15d2. Card payments (provider-neutral; simulated terminal until a PSP is connected)
   inventory: {
-    list: (params: { search?: string; filter?: "all" | "tracked" | "untracked" | "low" | "out"; page?: number; limit?: number } = {}) =>
+    list: (params: { search?: string; filter?: "all" | "tracked" | "untracked" | "low" | "critical" | "out"; page?: number; limit?: number } = {}) =>
       request<ApiResponse<InventoryListResponse>>(`/api/v1/inventory${buildQueryString(params)}`),
     movements: (params: { productId?: string; page?: number; limit?: number } = {}) =>
       request<ApiResponse<StockMovementListResponse>>(`/api/v1/inventory/movements${buildQueryString(params)}`),
-    updateSettings: (productId: string, data: { trackStock?: boolean; lowStockThreshold?: number | string | null; initialQuantity?: number | string | null }) =>
+    updateSettings: (
+      productId: string,
+      data: { trackStock?: boolean; lowStockThreshold?: number | string | null; criticalStockThreshold?: number | string | null; initialQuantity?: number | string | null }
+    ) =>
       request<ApiResponse<InventoryItem>>(`/api/v1/inventory/${productId}`, { method: "PATCH", body: JSON.stringify(data) }),
     adjust: (
       productId: string,
@@ -977,7 +980,7 @@ export const api = {
         body: JSON.stringify(data),
       }),
     /** Same stock settings for many products ("select all"). */
-    bulkSettings: (data: { productIds: string[]; trackStock?: boolean; lowStockThreshold?: number | null }) =>
+    bulkSettings: (data: { productIds: string[]; trackStock?: boolean; lowStockThreshold?: number | null; criticalStockThreshold?: number | null }) =>
       request<ApiResponse<{ selected: number; updated: number }>>("/api/v1/inventory/bulk", { method: "PATCH", body: JSON.stringify(data) }),
   },
 

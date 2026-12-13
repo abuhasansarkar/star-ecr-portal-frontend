@@ -108,10 +108,26 @@ describe("Inventory", () => {
     render(<InventoryPage />);
     fireEvent.click(await screen.findByRole("button", { name: /manage stock for kaffe/i }));
     const dialog = await screen.findByRole("dialog", { name: "Kaffe" });
-    fireEvent.change(within(dialog).getByLabelText(/warn when stock/i), { target: { value: "5" } });
+    fireEvent.change(within(dialog).getByLabelText(/low level \(yellow\)/i), { target: { value: "5" } });
+    fireEvent.change(within(dialog).getByLabelText(/critical level \(red\)/i), { target: { value: "2" } });
     fireEvent.change(within(dialog).getByLabelText(/opening count/i), { target: { value: "24" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: /start tracking stock/i }));
-    await waitFor(() => expect(m.inventory.updateSettings).toHaveBeenCalledWith("p2", { trackStock: true, lowStockThreshold: 5, initialQuantity: 24 }));
+    const toggle = within(dialog).getByRole("switch", { name: /track stock/i });
+    expect(toggle).toHaveAttribute("aria-checked", "false");
+    fireEvent.click(toggle);
+    await waitFor(() => expect(m.inventory.updateSettings).toHaveBeenCalledWith("p2", { trackStock: true, lowStockThreshold: 5, criticalStockThreshold: 2, initialQuantity: 24 }));
+    // The confirmation shows inside the drawer, not behind it.
+    expect(await within(dialog).findByTestId("stock-drawer-message")).toHaveTextContent(/stock tracking is on for kaffe/i);
+  });
+
+  it("refuses a critical level that is not below the low level", async () => {
+    render(<InventoryPage />);
+    fireEvent.click(await screen.findByRole("button", { name: /manage stock for kaffe/i }));
+    const dialog = await screen.findByRole("dialog", { name: "Kaffe" });
+    fireEvent.change(within(dialog).getByLabelText(/low level \(yellow\)/i), { target: { value: "2" } });
+    fireEvent.change(within(dialog).getByLabelText(/critical level \(red\)/i), { target: { value: "3" } });
+    fireEvent.click(within(dialog).getByRole("switch", { name: /track stock/i }));
+    expect(await within(dialog).findByTestId("stock-drawer-message")).toHaveTextContent(/must be below the low-stock level/i);
+    expect(m.inventory.updateSettings).not.toHaveBeenCalled();
   });
 });
 

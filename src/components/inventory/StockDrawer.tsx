@@ -5,7 +5,6 @@ import { api } from "@/lib/api";
 import { formatDateTime, formatDkk, getErrorMessage, parseMoneyInput } from "@/utils/format";
 import ModalDrawer from "@/components/ui/ModalDrawer";
 import { Badge, Button, Field, Input, MoneyInput, Select, Skeleton } from "@/components/ui/primitives";
-import type { ToastMessage } from "@/components/ui/ToastBanner";
 import { useT } from "@/i18n";
 import { useCanEditStockSettings } from "@/context/AuthContext";
 import type { InventoryItem, StockMovement, StockMovementKind } from "@/types/api";
@@ -29,17 +28,25 @@ interface StockDrawerProps {
   onClose: () => void;
   /** Called with the fresh item after any change, so the list can update. */
   onChanged: (item: InventoryItem) => void;
-  notify: (toast: ToastMessage) => void;
 }
 
+type DrawerMessage = { type: "success" | "error"; text: string };
+
+const levelText = (v: string) => (v.trim() === "" ? null : parseMoneyInput(v));
+const levelInput = (v: number | null) => (v === null || v === undefined ? "" : String(v).replace(".", ","));
+
 /** Stock for one product: tracking settings, a stock entry form, and the movement history. */
-export default function StockDrawer({ item, onClose, onChanged, notify }: StockDrawerProps) {
+export default function StockDrawer({ item, onClose, onChanged }: StockDrawerProps) {
   const { t } = useT();
   const canEditSettings = useCanEditStockSettings();
   const [current, setCurrent] = useState(item);
-  const [threshold, setThreshold] = useState(item.lowStockThreshold === null ? "" : String(item.lowStockThreshold).replace(".", ","));
+  const [threshold, setThreshold] = useState(levelInput(item.lowStockThreshold));
+  const [critical, setCritical] = useState(levelInput(item.criticalStockThreshold ?? null));
   const [opening, setOpening] = useState("");
   const [savingSettings, setSavingSettings] = useState(false);
+  // Confirmations and errors stay inside the drawer, where the user is looking.
+  const [message, setMessage] = useState<DrawerMessage | null>(null);
+  const notify = (type: DrawerMessage["type"], text: string) => setMessage({ type, text });
 
   const [kind, setKind] = useState<ManualKind>("receive");
   const [quantity, setQuantity] = useState("");
@@ -70,24 +77,46 @@ export default function StockDrawer({ item, onClose, onChanged, notify }: StockD
   };
 
   const saveSettings = async (trackStock: boolean) => {
-    const thresholdValue = threshold.trim() === "" ? null : parseMoneyInput(threshold);
-    if (threshold.trim() !== "" && (thresholdValue === null || thresholdValue < 0)) {
-      notify({ type: "error", message: t("Enter the low-stock level as a number, e.g. 5.") });
+    setMessage(null);
+    const lowValue = levelText(threshold);
+    const criticalValue = levelText(critical);
+    if (threshold.trim() !== "" && (lowValue === null || lowValue < 0)) {
+      notify("error", t("Enter the low-stock level as a number, e.g. 5."));
+      return;
+    }
+    if (critical.trim() !== "" && (criticalValue === null || criticalValue < 0)) {
+      notify("error", t("Enter the critical level as a number, e.g. 2."));
+      return;
+    }
+    if (lowValue !== null && criticalValue !== null && criticalValue >= lowValue) {
+      notify("error", t("The critical level must be below the low-stock level."));
       return;
     }
     const openingValue = opening.trim() === "" ? undefined : parseMoneyInput(opening);
     if (openingValue === null || (openingValue !== undefined && openingValue < 0)) {
-      notify({ type: "error", message: t("Enter the counted quantity as a number, e.g. 24.") });
+      notify("error", t("Enter the counted quantity as a number, e.g. 24."));
       return;
     }
     setSavingSettings(true);
     try {
-      const res = await api.inventory.updateSettings(item.productId, { trackStock, lowStockThreshold: thresholdValue, ...(trackStock && openingValue !== undefined ? { initialQuantity: openingValue } : {}) });
+      const res = await api.inventory.updateSettings(item.productId, {
+        trackStock,
+        lowStockThreshold: lowValue,
+        criticalStockThreshold: criticalValue,
+        ...(trackStock && openingValue !== undefined ? { initialQuantity: openingValue } : {}),
+      });
       setOpening("");
       changed(res.data);
-      notify({ type: "success", message: trackStock ? t("Stock settings saved for {name}.", { name: item.name }) : t("Stopped tracking stock for {name}.", { name: item.name }) });
+      notify(
+        "success",
+        trackStock
+          ? current.trackStock
+            ? t("Stock settings saved for {name}.", { name: item.name })
+            : t("Stock tracking is on for {name}.", { name: item.name })
+          : t("Stopped tracking stock for {name}.", { name: item.name })
+      );
     } catch (err: unknown) {
-      notify({ type: "error", message: getErrorMessage(err, t("Could not save the stock settings.")) });
+      notify("error", getErrorMessage(err, t("Could not save the stock settings.")));
     } finally {
       setSavingSettings(false);
     }
@@ -95,16 +124,17 @@ export default function StockDrawer({ item, onClose, onChanged, notify }: StockD
 
   const submitMovement = async (e: React.FormEvent) => {
     e.preventDefault();
+    setMessage(null);
     const q = parseMoneyInput(quantity);
     if (q === null) {
-      notify({ type: "error", message: t("Enter a quantity, e.g. 12 or 2,5.") });
+      notify("error", t("Enter a quantity, e.g. 12 or 2,5."));
       return;
     }
     let cost: number | undefined;
     if (kind === "receive" && unitCost.trim() !== "") {
       const parsed = parseMoneyInput(unitCost);
-      if (parsed === null || parsed < 0 || parsed > 999999.99) {
-        notify({ type: "error", message: t("Enter the buy price per unit as an amount, e.g. 12,50.") });
+      if (parsed === null || parsed < 0 || parsed > 9999.99) {
+        notify("error", t("Enter the buy price per unit as an amount, e.g. 12,50."));
         return;
       }
       cost = parsed;
@@ -121,14 +151,14 @@ export default function StockDrawer({ item, onClose, onChanged, notify }: StockD
       setReason("");
       setUnitCost("");
       changed(res.data.item);
-      notify({
-        type: "success",
-        message: res.data.purchasePriceUpdated
+      notify(
+        "success",
+        res.data.purchasePriceUpdated
           ? t("{name}: {quantity} {unit} in stock. Purchase price is now {price} excl. VAT.", { name: item.name, quantity: formatQty(res.data.item.stockQuantity), unit: item.unit, price: formatDkk(res.data.item.purchasePrice) })
-          : t("{name}: {quantity} {unit} in stock.", { name: item.name, quantity: formatQty(res.data.item.stockQuantity), unit: item.unit }),
-      });
+          : t("{name}: {quantity} {unit} in stock.", { name: item.name, quantity: formatQty(res.data.item.stockQuantity), unit: item.unit })
+      );
     } catch (err: unknown) {
-      notify({ type: "error", message: getErrorMessage(err, t("Could not update the stock.")) });
+      notify("error", getErrorMessage(err, t("Could not update the stock.")));
     } finally {
       setSaving(false);
     }
@@ -141,19 +171,49 @@ export default function StockDrawer({ item, onClose, onChanged, notify }: StockD
     adjust: t("Correction (+ or −)"),
   }[kind];
 
+  const levelTone =
+    current.status === "out" || current.status === "critical"
+      ? "text-error"
+      : current.status === "low"
+        ? "text-warning-foreground"
+        : "text-foreground";
+
   return (
     <ModalDrawer open onClose={onClose} title={item.name} subtitle={`${item.barcode}${item.productCode ? ` · ${item.productCode}` : ""}`} size="lg">
       <div className="space-y-5 text-xs">
-        <dl className="grid grid-cols-3 gap-3 rounded-xl border border-border bg-background-subtle p-4">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            {message ? (
+              <div
+                role={message.type === "error" ? "alert" : "status"}
+                data-testid="stock-drawer-message"
+                className={`rounded-xl border px-3.5 py-2.5 font-medium ${
+                  message.type === "error" ? "border-error/40 bg-error-subtle text-error-foreground" : "border-success/40 bg-success-subtle text-success-foreground"
+                }`}
+              >
+                {message.text}
+              </div>
+            ) : null}
+          </div>
+          <span className="shrink-0 pt-1 text-[11px] text-foreground-muted" data-testid="stock-last-updated">
+            {current.stockUpdatedAt ? t("Last updated {date}", { date: formatDateTime(current.stockUpdatedAt) }) : t("Not changed yet")}
+          </span>
+        </div>
+
+        <dl className="grid grid-cols-2 gap-3 rounded-xl border border-border bg-background-subtle p-4 sm:grid-cols-4">
           <div>
             <dt className="text-[10px] font-bold uppercase text-foreground-muted">{t("In stock")}</dt>
-            <dd data-testid="stock-level" className={`font-mono text-lg font-extrabold ${current.status === "out" ? "text-error" : current.status === "low" ? "text-warning-foreground" : "text-foreground"}`}>
+            <dd data-testid="stock-level" className={`font-mono text-lg font-extrabold ${levelTone}`}>
               {current.trackStock ? `${formatQty(current.stockQuantity)} ${item.unit}` : "—"}
             </dd>
           </div>
           <div>
             <dt className="text-[10px] font-bold uppercase text-foreground-muted">{t("Low-stock level")}</dt>
-            <dd className="font-mono text-lg font-bold text-foreground">{formatQty(current.lowStockThreshold)}</dd>
+            <dd className="font-mono text-lg font-bold text-warning-foreground">{formatQty(current.lowStockThreshold)}</dd>
+          </div>
+          <div>
+            <dt className="text-[10px] font-bold uppercase text-foreground-muted">{t("Critical level")}</dt>
+            <dd className="font-mono text-lg font-bold text-error">{formatQty(current.criticalStockThreshold ?? null)}</dd>
           </div>
           <div>
             <dt className="text-[10px] font-bold uppercase text-foreground-muted">{t("Stock value")}</dt>
@@ -164,32 +224,57 @@ export default function StockDrawer({ item, onClose, onChanged, notify }: StockD
         {canEditSettings ? (
         <section className="space-y-3 rounded-xl border border-border p-4">
           <h3 className="font-bold text-foreground">{t("Tracking")}</h3>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field label={t("Warn when stock is at or below")} hint={t("Leave empty for no low-stock warning.")}>
-              <MoneyInput value={threshold} onChange={(e) => setThreshold(e.target.value)} placeholder="5" />
-            </Field>
-            {!current.trackStock ? (
-              <Field label={t("Opening count (optional)")} hint={t("What is on the shelf right now.")}>
-                <MoneyInput value={opening} onChange={(e) => setOpening(e.target.value)} placeholder="24" />
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="flex items-center gap-2 pb-2">
+              <button
+                type="button"
+                role="switch"
+                aria-checked={current.trackStock}
+                aria-label={t("Track stock")}
+                data-testid="tracking-switch"
+                disabled={savingSettings}
+                onClick={() => saveSettings(!current.trackStock)}
+                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors disabled:opacity-60 ${
+                  current.trackStock ? "bg-success" : "bg-foreground-subtle/40"
+                }`}
+              >
+                <span
+                  aria-hidden
+                  className={`inline-block h-5 w-5 rounded-full bg-white shadow transition-transform ${current.trackStock ? "translate-x-5" : "translate-x-0.5"}`}
+                />
+              </button>
+              <span className={`font-semibold ${current.trackStock ? "text-success-foreground" : "text-foreground-muted"}`}>
+                {current.trackStock ? t("Enabled") : t("Disabled")}
+              </span>
+            </div>
+            <div className="w-32">
+              <Field label={t("Low level (yellow)")}>
+                <MoneyInput value={threshold} onChange={(e) => setThreshold(e.target.value)} placeholder="5" />
               </Field>
+            </div>
+            <div className="w-32">
+              <Field label={t("Critical level (red)")}>
+                <MoneyInput value={critical} onChange={(e) => setCritical(e.target.value)} placeholder="2" />
+              </Field>
+            </div>
+            {!current.trackStock ? (
+              <div className="w-32">
+                <Field label={t("Opening count (optional)")}>
+                  <MoneyInput value={opening} onChange={(e) => setOpening(e.target.value)} placeholder="24" />
+                </Field>
+              </div>
             ) : null}
-          </div>
-          <div className="flex flex-wrap gap-2">
             {current.trackStock ? (
-              <>
+              <div className="pb-0.5">
                 <Button onClick={() => saveSettings(true)} busy={savingSettings}>
                   {t("Save")}
                 </Button>
-                <Button variant="ghost" onClick={() => saveSettings(false)} disabled={savingSettings}>
-                  {t("Stop tracking")}
-                </Button>
-              </>
-            ) : (
-              <Button onClick={() => saveSettings(true)} busy={savingSettings}>
-                {t("Start tracking stock")}
-              </Button>
-            )}
+              </div>
+            ) : null}
           </div>
+          <p className="text-[11px] text-foreground-subtle">
+            {t("Yellow warning at or below the low level, red at or below the critical level. Leave a level empty for no warning.")}
+          </p>
         </section>
         ) : !current.trackStock ? (
           <p className="rounded-xl border border-border p-4 text-sm text-foreground-muted">{t("Stock is not tracked for this product. A manager can turn tracking on.")}</p>
