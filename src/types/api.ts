@@ -142,6 +142,10 @@ export interface HealthCheckResponse {
   database?: string;
   uptime: number;
   timestamp: string;
+  /** Backend version (package.json). */
+  version?: string;
+  environment?: string;
+  startedAt?: string;
 }
 
 // ==========================================

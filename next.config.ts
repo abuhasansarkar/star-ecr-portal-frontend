@@ -1,6 +1,16 @@
 import type { NextConfig } from "next";
+import { readFileSync } from "node:fs";
 
 const isDev = process.env.NODE_ENV !== "production";
+
+/** "version" from a package.json, or "unknown". */
+function packageVersion(file: string): string {
+  try {
+    return String(JSON.parse(readFileSync(file, "utf8")).version ?? "unknown");
+  } catch {
+    return "unknown";
+  }
+}
 
 /** Origin of the Express API, the only cross-origin endpoint the browser may call. */
 function apiOrigin(): string {
@@ -55,6 +65,12 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   poweredByHeader: false,
+  // Shown under Settings → About this portal (useful when reporting a bug).
+  env: {
+    NEXT_PUBLIC_APP_VERSION: packageVersion("./package.json"),
+    NEXT_PUBLIC_NEXT_VERSION: packageVersion("./node_modules/next/package.json"),
+    NEXT_PUBLIC_BUILD_TIME: new Date().toISOString(),
+  },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

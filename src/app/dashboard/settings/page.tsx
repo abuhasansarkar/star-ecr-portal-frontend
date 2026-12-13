@@ -8,6 +8,7 @@ import ThemeToggle from "@/components/ThemeToggle";
 import TwoFactorSettings from "@/components/dashboard/TwoFactorSettings";
 import NotificationSettings from "@/components/dashboard/NotificationSettings";
 import SecurityRules from "@/components/dashboard/SecurityRules";
+import AboutPortal from "@/components/dashboard/AboutPortal";
 import { LanguageToggle, useT } from "@/i18n";
 
 export default function SettingsPage() {
@@ -94,6 +95,8 @@ export default function SettingsPage() {
           <LanguageToggle />
         </div>
       </div>
+
+      <AboutPortal />
     </div>
   );
 }
