@@ -472,7 +472,7 @@ describe("POS devices page", () => {
     expect(await screen.findByTestId("pairing-code")).toHaveTextContent("ABCD-2345");
     expect(m.devices.createPairingCode).toHaveBeenCalledWith({ name: "Kasse 2", branchId: "b1" });
     expect(screen.getByText(/expires in (23 h 59|24 h 0) min/i)).toBeInTheDocument();
-    expect(m.devices.listPairingCodes).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(m.devices.listPairingCodes).toHaveBeenCalledTimes(2));
   });
 
   it("lists pending pairing codes and cancels one", async () => {

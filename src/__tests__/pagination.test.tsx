@@ -29,6 +29,12 @@ describe("Pagination", () => {
     expect(onLimit).toHaveBeenCalledWith(100);
   });
 
+  it("steps back when the current page no longer exists", () => {
+    const onPage = vi.fn();
+    render(<Pagination page={3} totalPages={2} total={60} limit={50} onPageChange={onPage} />);
+    expect(onPage).toHaveBeenCalledWith(2);
+  });
+
   it("shows the count on a single page without page buttons, and nothing when empty", () => {
     const { rerender } = render(<Pagination page={1} totalPages={1} total={12} limit={50} onPageChange={vi.fn()} />);
     expect(screen.getByText("Showing 1–12 of 12")).toBeInTheDocument();

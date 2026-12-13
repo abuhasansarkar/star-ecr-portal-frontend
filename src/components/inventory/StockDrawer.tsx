@@ -78,6 +78,20 @@ export default function StockDrawer({ item, onClose, onChanged }: StockDrawerPro
 
   const saveSettings = async (trackStock: boolean) => {
     setMessage(null);
+    // Switching tracking off saves only that: half-typed levels must not block it.
+    if (!trackStock) {
+      setSavingSettings(true);
+      try {
+        const res = await api.inventory.updateSettings(item.productId, { trackStock: false });
+        changed(res.data);
+        notify("success", t("Stopped tracking stock for {name}.", { name: item.name }));
+      } catch (err: unknown) {
+        notify("error", getErrorMessage(err, t("Could not save the stock settings.")));
+      } finally {
+        setSavingSettings(false);
+      }
+      return;
+    }
     const lowValue = levelText(threshold);
     const criticalValue = levelText(critical);
     if (threshold.trim() !== "" && (lowValue === null || lowValue < 0)) {
@@ -100,20 +114,18 @@ export default function StockDrawer({ item, onClose, onChanged }: StockDrawerPro
     setSavingSettings(true);
     try {
       const res = await api.inventory.updateSettings(item.productId, {
-        trackStock,
+        trackStock: true,
         lowStockThreshold: lowValue,
         criticalStockThreshold: criticalValue,
-        ...(trackStock && openingValue !== undefined ? { initialQuantity: openingValue } : {}),
+        ...(openingValue !== undefined ? { initialQuantity: openingValue } : {}),
       });
       setOpening("");
       changed(res.data);
       notify(
         "success",
-        trackStock
-          ? current.trackStock
-            ? t("Stock settings saved for {name}.", { name: item.name })
-            : t("Stock tracking is on for {name}.", { name: item.name })
-          : t("Stopped tracking stock for {name}.", { name: item.name })
+        current.trackStock
+          ? t("Stock settings saved for {name}.", { name: item.name })
+          : t("Stock tracking is on for {name}.", { name: item.name })
       );
     } catch (err: unknown) {
       notify("error", getErrorMessage(err, t("Could not save the stock settings.")));

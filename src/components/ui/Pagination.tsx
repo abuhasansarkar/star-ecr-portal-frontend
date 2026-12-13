@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useEffect } from "react";
 import { useT } from "@/i18n";
 
 export const PAGE_SIZES = [25, 50, 100] as const;
@@ -37,8 +37,13 @@ const navBtn =
 /** "Showing 51–100 of 230" with first/previous/numbers/next/last and an optional rows-per-page picker. */
 export default function Pagination({ page, totalPages, total, limit, onPageChange, onLimitChange, disabled = false }: PaginationProps) {
   const { t } = useT();
-  if (total <= 0) return null;
   const pages = Math.max(1, totalPages);
+  // Rows removed from the last page (paused, filtered out…) can leave the current page past the
+  // end: step back to the last page that still exists instead of showing an empty list.
+  useEffect(() => {
+    if (total > 0 && page > pages) onPageChange(pages);
+  }, [page, pages, total, onPageChange]);
+  if (total <= 0) return null;
   const current = Math.min(Math.max(1, page), pages);
   const from = (current - 1) * limit + 1;
   const to = Math.min(current * limit, total);
