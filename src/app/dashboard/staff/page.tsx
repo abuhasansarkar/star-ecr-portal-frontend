@@ -74,6 +74,9 @@ export default function StaffPage() {
   const [staffModalOpen, setStaffModalOpen] = useState(false);
   const [editingStaff, setEditingStaff] = useState<PosStaffAccount | null>(null);
   const [stUsername, setStUsername] = useState("");
+  // Real name: the SAF-T export lists every employee by first and last name.
+  const [stFirstName, setStFirstName] = useState("");
+  const [stLastName, setStLastName] = useState("");
   const [stPassword, setStPassword] = useState("");
   const [stBranchId, setStBranchId] = useState("");
   const [stRoleId, setStRoleId] = useState("");
@@ -176,6 +179,8 @@ export default function StaffPage() {
       if (editingStaff) {
         await api.staff.update(editingStaff.id, {
           username: stUsername.trim(),
+          firstName: stFirstName.trim() || null,
+          lastName: stLastName.trim() || null,
           ...(stPassword.trim() ? { password: stPassword } : {}),
           branchId: stBranchId || null,
           roleId: stRoleId || null,
@@ -186,6 +191,8 @@ export default function StaffPage() {
       } else {
         await api.staff.create({
           username: stUsername.trim(),
+          firstName: stFirstName.trim() || null,
+          lastName: stLastName.trim() || null,
           password: stPassword,
           branchId: stBranchId || null,
           roleId: stRoleId || null,
@@ -343,6 +350,8 @@ export default function StaffPage() {
             onClick={() => {
               setEditingStaff(null);
               setStUsername("");
+              setStFirstName("");
+              setStLastName("");
               setStPassword("");
               setStBranchId(branches[0]?.id || "");
               setStRoleId(roles.find((r) => r.name === "cashier")?.id || roles[0]?.id || "");
@@ -387,7 +396,14 @@ export default function StaffPage() {
                   const br = branches.find((b) => b.id === st.branchId);
                   return (
                     <tr key={st.id} className="hover:bg-background-subtle">
-                      <td className="p-3.5 font-mono font-bold text-foreground">{st.username}</td>
+                      <td className="p-3.5">
+                        <div className="font-mono font-bold text-foreground">{st.username}</div>
+                        {st.firstName || st.lastName ? (
+                          <div className="text-foreground-muted">{[st.firstName, st.lastName].filter(Boolean).join(" ")}</div>
+                        ) : (
+                          <div className="text-warning-foreground">{t("Name missing (needed for SAF-T)")}</div>
+                        )}
+                      </td>
                       <td className="p-3.5 text-foreground-muted uppercase">{role?.name || "—"}</td>
                       <td className="p-3.5 text-foreground-muted">{br?.name || "All Branches"}</td>
                       <td className="p-3.5">
@@ -440,6 +456,8 @@ export default function StaffPage() {
                           onClick={() => {
                             setEditingStaff(st);
                             setStUsername(st.username);
+                            setStFirstName(st.firstName || "");
+                            setStLastName(st.lastName || "");
                             setStPassword("");
                             setStBranchId(st.branchId || "");
                             setStRoleId(st.roleId || "");
@@ -727,6 +745,31 @@ export default function StaffPage() {
               className="w-full rounded-xl border border-border bg-background px-3 py-2 font-mono"
             />
           </div>
+          <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label htmlFor="staff-first-name" className="block font-semibold text-foreground mb-1">{t("First name")}</label>
+            <input id="staff-first-name"
+              type="text"
+              value={stFirstName}
+              onChange={(e) => setStFirstName(e.target.value)}
+              maxLength={50}
+              autoComplete="given-name"
+              className="w-full rounded-xl border border-border bg-background px-3 py-2"
+            />
+          </div>
+          <div>
+            <label htmlFor="staff-last-name" className="block font-semibold text-foreground mb-1">{t("Last name")}</label>
+            <input id="staff-last-name"
+              type="text"
+              value={stLastName}
+              onChange={(e) => setStLastName(e.target.value)}
+              maxLength={100}
+              autoComplete="family-name"
+              className="w-full rounded-xl border border-border bg-background px-3 py-2"
+            />
+          </div>
+          </div>
+          <p className="text-foreground-muted">{t("The real name is required in the SAF-T export to SKAT.")}</p>
           <div>
             <label htmlFor="staff-new-pin" className="block font-semibold text-foreground mb-1">
               {editingStaff ? t("New PIN / Password (leave blank to keep)") : t("PIN / Password (min 4 chars) *")}

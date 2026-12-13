@@ -439,6 +439,9 @@ export interface PosStaffAccount {
   branchId?: string | null;
   roleId?: string | null;
   username: string;
+  /** Real name, listed in the SAF-T export. */
+  firstName?: string | null;
+  lastName?: string | null;
   active: boolean;
   /** Set after repeated failed PIN logins; the account is locked until this time. */
   lockedUntil?: string | null;

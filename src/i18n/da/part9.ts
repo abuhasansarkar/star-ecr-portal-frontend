@@ -324,4 +324,8 @@ export const part9: Record<string, string> = {
   "The device on {name} has not been used for 30 days": "Enheden på {name} har ikke været brugt i 30 dage",
   "Please accept the Terms of Service and Privacy Policy.": "Accepter venligst servicevilkårene og privatlivspolitikken.",
   "and": "og",
+  "First name": "Fornavn",
+  "Last name": "Efternavn",
+  "Name missing (needed for SAF-T)": "Navn mangler (kræves til SAF-T)",
+  "The real name is required in the SAF-T export to SKAT.": "Medarbejderens rigtige navn skal med i SAF-T-eksporten til Skattestyrelsen.",
 };

@@ -739,6 +739,8 @@ export const api = {
       branchId?: string | null;
       roleId?: string | null;
       username: string;
+      firstName?: string | null;
+      lastName?: string | null;
       password: string;
       active?: boolean;
     } & StaffAccessLimits) =>
@@ -752,6 +754,8 @@ export const api = {
         branchId: string | null;
         roleId: string | null;
         username: string;
+        firstName: string | null;
+        lastName: string | null;
         password: string;
         active: boolean;
       }> &
