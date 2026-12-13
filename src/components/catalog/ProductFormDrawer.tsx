@@ -120,7 +120,7 @@ function ProductFormBody({
   const [barcode, setBarcode] = useState(product?.barcode ?? "");
   const [name, setName] = useState(product?.name ?? "");
   const [sequence, setSequence] = useState(product ? String(product.sequence) : "");
-  // New products: the sequence follows the chosen category (next free number) until typed by hand.
+  // New products: the next free sequence number is suggested until one is typed by hand.
   const [sequenceTouched, setSequenceTouched] = useState(Boolean(product));
   const [productCode, setProductCode] = useState(product?.productCode ?? "");
   const [unit, setUnit] = useState(product?.unit ?? "pcs");
@@ -173,16 +173,17 @@ function ProductFormBody({
 
   const [taxBlock, setTaxBlock] = useState<TaxChangeBlock | null>(null);
 
-  // Sequence numbers are unique per category: suggest the next free one for new products.
+  // Sequence numbers are unique across all products: suggest the next free one for new products.
+  // Past 9999 the field stays empty and the server picks the lowest free number.
   useEffect(() => {
-    if (sequenceTouched || !categoryId) return;
+    if (sequenceTouched) return;
     let active = true;
     api.products
-      .list({ categoryId, includeInactive: true, sortBy: "sequence", sortDir: "desc", limit: 1 })
+      .list({ includeInactive: true, sortBy: "sequence", sortDir: "desc", limit: 1 })
       .then((res) => {
         if (!active) return;
-        const top = res.data.items[0]?.sequence ?? 0;
-        setSequence(String(Math.min(top + 1, MAX_SEQUENCE)));
+        const next = (res.data.items[0]?.sequence ?? 0) + 1;
+        setSequence(next <= MAX_SEQUENCE ? String(next) : "");
       })
       .catch(() => {
         if (active) setSequence("");
@@ -190,7 +191,7 @@ function ProductFormBody({
     return () => {
       active = false;
     };
-  }, [categoryId, sequenceTouched]);
+  }, [sequenceTouched]);
 
   const openHistoryTab = async () => {
     setTab("history");
@@ -460,7 +461,7 @@ function ProductFormBody({
                   className="w-full rounded-xl border border-border bg-background px-3.5 py-2 text-sm font-mono text-foreground focus:border-accent focus:outline-none"
                 />
                 <p id="productformdrawer-sequence-hint" className="mt-1 text-[10px] text-foreground-subtle">
-                  {t("Unique within the category")}
+                  {t("Unique across all products")}
                 </p>
               </div>
 

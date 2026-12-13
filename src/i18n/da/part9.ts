@@ -370,7 +370,7 @@ export const part9: Record<string, string> = {
   "Need to sell it at a different tax rate right away? Create a new product instead.": "Skal det sælges med en anden momssats med det samme? Opret i stedet et nyt produkt.",
   "Open on: {registers}": "Åben på: {registers}",
   "Barcode can have at most 20 characters.": "Stregkoden kan højst have 20 tegn.",
-  "Unique within the category": "Unik inden for kategorien",
+  "Unique across all products": "Unik på tværs af alle produkter",
   "Products can't be deleted, because sales and SAF-T refer to them. Turn off \"Is active\" to take a product off the POS.": "Produkter kan ikke slettes, fordi salg og SAF-T henviser til dem. Slå \"Aktiv\" fra for at fjerne et produkt fra kassen.",
   "Company ownership": "Ejerskab af virksomheden",
   "Not verified": "Ikke bekræftet",

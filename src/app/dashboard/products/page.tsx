@@ -231,7 +231,7 @@ export default function ProductsCatalogPage() {
       await Promise.all([loadProducts(), loadMeta()]);
     } catch (err: unknown) {
       const statusCode = err instanceof ApiError ? err.statusCode : undefined;
-      // e.g. a sequence already used in the category: show the reason and put the old value back.
+      // e.g. a sequence already used by another product: show the reason and put the old value back.
       resetInlineDraft(product);
       setToast({
         type: "error",
@@ -824,12 +824,12 @@ export default function ProductsCatalogPage() {
                 <th className="p-3 w-16">{t("Seq")}</th>
                 <th className="p-3">{t("Barcode")}</th>
                 <th className="p-3">{t("Product")}</th>
+                <th className="p-3 text-center">{t("Linked")}</th>
                 <th className="p-3">{t("Category")}</th>
-                <th className="p-3">{t("Sale Price")}</th>
-                <th className="p-3">{t("Purchase")}</th>
+                <th className="p-3 w-24">{t("Sale Price")}</th>
+                <th className="p-3 w-24">{t("Purchase")}</th>
                 <th className="p-3">{t("Margin")}</th>
                 <th className="p-3 text-center">{t("FAV ★")}</th>
-                <th className="p-3 text-center">{t("Linked")}</th>
                 <th className="p-3 text-center">{t("Active")}</th>
                 <th className="p-3 text-right">{t("Actions")}</th>
               </tr>
@@ -915,6 +915,25 @@ export default function ProductsCatalogPage() {
                         )}
                       </td>
 
+                      <td className="p-3 text-center">
+                        {/* Green dot: products added automatically with this one (e.g. bottle deposit). */}
+                        <span
+                          data-testid="linked-indicator"
+                          role="img"
+                          aria-label={
+                            p.links && p.links.length
+                              ? t("Linked: {names}", { names: p.links.map((l) => l.name).join(", ") })
+                              : t("No linked products")
+                          }
+                          title={
+                            p.links && p.links.length
+                              ? t("Linked: {names}", { names: p.links.map((l) => l.name).join(", ") })
+                              : t("No linked products")
+                          }
+                          className={`inline-block h-2.5 w-2.5 rounded-full ${p.links && p.links.length ? "bg-success" : "bg-foreground-subtle/40"}`}
+                        />
+                      </td>
+
                       <td className="p-3">
                         <select
                           aria-label={t("Category for {name}", { name: p.name })}
@@ -957,7 +976,7 @@ export default function ProductsCatalogPage() {
                           onKeyDown={(e) => {
                             if (e.key === "Enter") (e.target as HTMLInputElement).blur();
                           }}
-                          className="w-28 rounded-lg border border-border bg-background px-2.5 py-1 font-mono font-semibold text-foreground focus:border-accent focus:outline-none"
+                          className="w-20 rounded-lg border border-border bg-background px-2.5 py-1 font-mono font-semibold text-foreground focus:border-accent focus:outline-none"
                         />
                       </td>
 
@@ -979,7 +998,7 @@ export default function ProductsCatalogPage() {
                           onKeyDown={(e) => {
                             if (e.key === "Enter") (e.target as HTMLInputElement).blur();
                           }}
-                          className="w-28 rounded-lg border border-border bg-background px-2.5 py-1 font-mono text-foreground focus:border-accent focus:outline-none"
+                          className="w-20 rounded-lg border border-border bg-background px-2.5 py-1 font-mono text-foreground focus:border-accent focus:outline-none"
                         />
                       </td>
 
@@ -1006,25 +1025,6 @@ export default function ProductsCatalogPage() {
                         >
                           {p.isStarred ? "★" : "☆"}
                         </button>
-                      </td>
-
-                      <td className="p-3 text-center">
-                        {/* Green dot: products added automatically with this one (e.g. bottle deposit). */}
-                        <span
-                          data-testid="linked-indicator"
-                          role="img"
-                          aria-label={
-                            p.links && p.links.length
-                              ? t("Linked: {names}", { names: p.links.map((l) => l.name).join(", ") })
-                              : t("No linked products")
-                          }
-                          title={
-                            p.links && p.links.length
-                              ? t("Linked: {names}", { names: p.links.map((l) => l.name).join(", ") })
-                              : t("No linked products")
-                          }
-                          className={`inline-block h-2.5 w-2.5 rounded-full ${p.links && p.links.length ? "bg-success" : "bg-foreground-subtle/40"}`}
-                        />
                       </td>
 
                       <td className="p-3 text-center">

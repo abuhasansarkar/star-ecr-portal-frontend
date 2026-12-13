@@ -183,7 +183,9 @@ describe("Linked products and the VAT change rule (items 7 and 8)", () => {
     render(<ProductsPage />);
     expect(await screen.findByRole("img", { name: "Linked: Pant A" })).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "No linked products" })).toBeInTheDocument();
-    expect(screen.getAllByRole("columnheader").map((h) => h.textContent)).toEqual(expect.arrayContaining(["FAV ★", "Linked"]));
+    const headers = screen.getAllByRole("columnheader").map((h) => h.textContent);
+    expect(headers).toEqual(expect.arrayContaining(["FAV ★", "Linked"]));
+    expect(headers.indexOf("Linked")).toBe(headers.indexOf("Product") + 1);
   });
 
   it("asks for a Z-report when the tax of a product sold in the open shift is changed", async () => {
