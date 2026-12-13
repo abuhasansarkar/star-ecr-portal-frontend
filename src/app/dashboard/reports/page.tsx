@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { formatDateTime, formatDkk, getErrorMessage } from "@/utils/format";
 import { printHtml } from "@/utils/print";
+import Pagination from "@/components/ui/Pagination";
 import ToastBanner, { type ToastMessage } from "@/components/ui/ToastBanner";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import ModalDrawer from "@/components/ui/ModalDrawer";
@@ -141,6 +142,9 @@ export default function ReportsPage() {
   const [scope, setScope] = useState<string>(WEB_SCOPE);
   const [xReport, setXReport] = useState<CashRegisterReport | null>(null);
   const [history, setHistory] = useState<CashRegisterReport[]>([]);
+  const [historyPage, setHistoryPage] = useState(1);
+  const [historySize, setHistorySize] = useState(25);
+  const [historyPaging, setHistoryPaging] = useState<{ page: number; total: number; totalPages: number } | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
@@ -175,11 +179,12 @@ export default function ReportsPage() {
 
   useEffect(() => {
     let active = true;
-    Promise.all([api.reports.x(scope), api.reports.listZ({ deviceId: scope, limit: 50 })])
+    Promise.all([api.reports.x(scope), api.reports.listZ({ deviceId: scope, page: historyPage, limit: historySize })])
       .then(([xRes, zRes]) => {
         if (!active) return;
         setXReport(xRes.data);
         setHistory(zRes.data.items);
+        setHistoryPaging(zRes.data.pagination);
         setLoadError(null);
       })
       .catch((err: unknown) => {
@@ -191,7 +196,7 @@ export default function ReportsPage() {
     return () => {
       active = false;
     };
-  }, [scope, reloadKey, refreshKey, t]);
+  }, [scope, historyPage, historySize, reloadKey, refreshKey, t]);
 
   const handleCloseDay = async () => {
     setClosing(true);
@@ -261,6 +266,8 @@ export default function ReportsPage() {
                 setLoading(true);
                 setXReport(null);
                 setHistory([]);
+                setHistoryPage(1);
+                setHistoryPaging(null);
                 setVerifyResult(null);
               }}
               className="rounded-xl border border-border bg-background px-3 py-2"
@@ -414,6 +421,24 @@ export default function ReportsPage() {
             </tbody>
           </table>
         </div>
+        {historyPaging ? (
+          <Pagination
+            page={historyPaging.page}
+            totalPages={historyPaging.totalPages}
+            total={historyPaging.total}
+            limit={historySize}
+            disabled={loading}
+            onPageChange={(p) => {
+              setLoading(true);
+              setHistoryPage(p);
+            }}
+            onLimitChange={(n) => {
+              setLoading(true);
+              setHistorySize(n);
+              setHistoryPage(1);
+            }}
+          />
+        ) : null}
       </section>
 
       <ConfirmDialog

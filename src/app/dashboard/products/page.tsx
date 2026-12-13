@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { ApiError, api } from "@/lib/api";
 import { DEMO_TOOLS_ENABLED } from "@/lib/features";
 import { formatDkk, getErrorMessage, parseMoneyInput } from "@/utils/format";
+import Pagination from "@/components/ui/Pagination";
 import ToastBanner, { type ToastMessage } from "@/components/ui/ToastBanner";
 import ModalDrawer from "@/components/ui/ModalDrawer";
 import ProductFormDrawer, { MAX_PRICE_DKK, TaxChangeDialog, taxChangeBlockOf, type TaxChangeBlock } from "@/components/catalog/ProductFormDrawer";
@@ -40,10 +41,12 @@ export default function ProductsCatalogPage() {
   const [lowMarginOnly, setLowMarginOnly] = useState(false);
   const [lowMarginPct, setLowMarginPct] = useState(60);
   const [reloadKey, setReloadKey] = useState(0);
-  const [includeInactive, setIncludeInactive] = useState(false);
+  // Products are never deleted, only paused, so paused ones are listed too unless filtered out.
+  const [status, setStatus] = useState<"all" | "active" | "paused">("all");
   const [sortBy, setSortBy] = useState<"sequence" | "name" | "barcode" | "salePrice" | "purchasePrice" | "updatedAt">("sequence");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(50);
 
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState<ToastMessage | null>(null);
@@ -98,11 +101,11 @@ export default function ProductsCatalogPage() {
         categoryId: categoryId || undefined,
         starredOnly: starredOnly || undefined,
         lowMarginOnly: lowMarginOnly || undefined,
-        includeInactive: includeInactive || undefined,
+        status,
         sortBy,
         sortDir,
         page,
-        limit: 50,
+        limit: pageSize,
       });
       setData(res.data);
 
@@ -121,7 +124,7 @@ export default function ProductsCatalogPage() {
     } finally {
       setLoading(false);
     }
-  }, [q, categoryId, starredOnly, lowMarginOnly, includeInactive, sortBy, sortDir, page, t]);
+  }, [q, categoryId, starredOnly, lowMarginOnly, status, sortBy, sortDir, page, pageSize, t]);
 
   useEffect(() => {
     let active = true;
@@ -156,11 +159,11 @@ export default function ProductsCatalogPage() {
         categoryId: categoryId || undefined,
         starredOnly: starredOnly || undefined,
         lowMarginOnly: lowMarginOnly || undefined,
-        includeInactive: includeInactive || undefined,
+        status,
         sortBy,
         sortDir,
         page,
-        limit: 50,
+        limit: pageSize,
       })
       .then((res) => {
         if (!active) return;
@@ -188,7 +191,7 @@ export default function ProductsCatalogPage() {
     return () => {
       active = false;
     };
-  }, [q, categoryId, starredOnly, lowMarginOnly, includeInactive, sortBy, sortDir, page, t, reloadKey]);
+  }, [q, categoryId, starredOnly, lowMarginOnly, status, sortBy, sortDir, page, pageSize, t, reloadKey]);
 
   const handleUndo = async () => {
     try {
@@ -303,7 +306,7 @@ export default function ProductsCatalogPage() {
         categoryId: categoryId || undefined,
         starredOnly: starredOnly || undefined,
         lowMarginOnly: lowMarginOnly || undefined,
-        includeInactive: includeInactive || undefined,
+        status,
         sortBy,
         sortDir,
       });
@@ -400,6 +403,7 @@ export default function ProductsCatalogPage() {
           </div>
           <div className="text-xs text-foreground-subtle mt-0.5">
             {data?.pagination.total ?? 0} {t("matching current filter")}
+            {data?.summary.pausedCount ? ` · ${t("{count} paused", { count: data.summary.pausedCount })}` : ""}
           </div>
         </div>
 
@@ -544,18 +548,26 @@ export default function ProductsCatalogPage() {
               {t("Low Margin (<{pct}%)", { pct: lowMarginPct })}
             </label>
 
-            <label className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-background-subtle px-3 py-2 text-xs font-semibold text-foreground cursor-pointer">
-              <input
-                type="checkbox"
-                checked={includeInactive}
-                onChange={(e) => {
-                  setIncludeInactive(e.target.checked);
-                  setPage(1);
-                }}
-                className="accent-accent"
-              />
-              {t("Include Inactive")}
-            </label>
+            <div role="group" aria-label={t("Status")} className="inline-flex rounded-xl border border-border bg-background-subtle p-0.5 text-xs font-semibold">
+              {([
+                ["all", t("All")],
+                ["active", t("Active")],
+                ["paused", t("Paused ({count})", { count: data?.summary.pausedCount ?? 0 })],
+              ] as const).map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={status === value}
+                  onClick={() => {
+                    setStatus(value);
+                    setPage(1);
+                  }}
+                  className={`rounded-lg px-3 py-1.5 ${status === value ? "bg-card text-foreground shadow-xs" : "text-foreground-muted hover:text-foreground"}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
 
             <select
               value={`${sortBy}:${sortDir}`}
@@ -1062,31 +1074,21 @@ export default function ProductsCatalogPage() {
         </div>
 
         {/* Pagination */}
-        {data && data.pagination.totalPages > 1 && (
-          <div className="flex items-center justify-between border-t border-border px-4 py-3 text-xs">
-            <span className="text-foreground-muted">
-              {t("Page")} {data.pagination.page} of {data.pagination.totalPages} ({data.pagination.total} items)
-            </span>
-            <div className="flex gap-2">
-              <button
-                type="button"
-                disabled={page <= 1}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                className="rounded-lg border border-border px-3 py-1 font-semibold disabled:opacity-40"
-              >
-                {t("Previous")}
-              </button>
-              <button
-                type="button"
-                disabled={page >= data.pagination.totalPages}
-                onClick={() => setPage((p) => p + 1)}
-                className="rounded-lg border border-border px-3 py-1 font-semibold disabled:opacity-40"
-              >
-                {t("Next")}
-              </button>
-            </div>
-          </div>
-        )}
+        {data ? (
+          <Pagination
+            page={data.pagination.page}
+            totalPages={data.pagination.totalPages}
+            total={data.pagination.total}
+            limit={pageSize}
+            onPageChange={(p) => {
+              setPage(p);
+            }}
+            onLimitChange={(n) => {
+              setPageSize(n);
+              setPage(1);
+            }}
+          />
+        ) : null}
       </div>
 
       {/* Create / Edit Product Drawer */}

@@ -350,12 +350,17 @@ export default function CategoriesPage() {
                       key={prod.id}
                       onClick={() => void openProduct(prod)}
                       title={t("Edit product")}
-                      className="flex w-full items-center justify-between gap-3 px-5 py-3 text-left text-xs hover:bg-card-hover focus:bg-card-hover focus:outline-none"
+                      className={`flex w-full items-center justify-between gap-3 px-5 py-3 text-left text-xs hover:bg-card-hover focus:bg-card-hover focus:outline-none ${prod.isActive ? "" : "opacity-60"}`}
                     >
                       <div className="min-w-0">
                         <div className="font-semibold text-foreground truncate">
                           {prod.isStarred && <span className="text-warning mr-1">★</span>}
                           {prod.name}
+                          {!prod.isActive ? (
+                            <span className="ml-2 rounded-full bg-background-subtle px-2 py-0.5 text-[10px] font-bold uppercase text-foreground-muted">
+                              {t("Paused")}
+                            </span>
+                          ) : null}
                         </div>
                         <div className="font-mono text-[11px] text-foreground-muted">
                           #{prod.barcode} • {t("Margin")} {prod.grossMarginPct.toFixed(1)}%

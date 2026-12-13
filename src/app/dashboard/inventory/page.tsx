@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { formatDkk, getErrorMessage } from "@/utils/format";
 import { useIsMobile } from "@/hooks/useMediaQuery";
+import Pagination from "@/components/ui/Pagination";
 import ToastBanner, { type ToastMessage } from "@/components/ui/ToastBanner";
 import { Badge, Button, CardSkeleton, EmptyState, Input, Section, Select, StatCard, TableSkeleton } from "@/components/ui/primitives";
 import StockDrawer, { formatQty } from "@/components/inventory/StockDrawer";
@@ -34,6 +35,7 @@ export default function InventoryPage() {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(50);
   const [reloadKey, setReloadKey] = useState(0);
   const [selected, setSelected] = useState<InventoryItem | null>(null);
   const [checked, setChecked] = useState<Set<string>>(new Set());
@@ -53,7 +55,7 @@ export default function InventoryPage() {
   useEffect(() => {
     let active = true;
     api.inventory
-      .list({ search: query, filter, page, limit: 50 })
+      .list({ search: query, filter, page, limit: pageSize })
       .then((res) => {
         if (!active) return;
         setData(res.data);
@@ -66,7 +68,7 @@ export default function InventoryPage() {
     return () => {
       active = false;
     };
-  }, [query, filter, page, reloadKey, refreshKey, t]);
+  }, [query, filter, page, pageSize, reloadKey, refreshKey, t]);
 
   const onChanged = useCallback((item: InventoryItem) => {
     setData((prev) => (prev ? { ...prev, items: prev.items.map((i) => (i.productId === item.productId ? item : i)) } : prev));
@@ -310,18 +312,20 @@ export default function InventoryPage() {
           )}
         </div>
 
-        {data && data.pagination.totalPages > 1 ? (
-          <nav aria-label={t("Pagination")} className="flex items-center justify-between border-t border-border px-4 py-3 text-xs">
-            <span className="text-foreground-muted">{t("Page {page} of {totalPages}", { page: data.pagination.page, totalPages: data.pagination.totalPages })}</span>
-            <div className="flex gap-2">
-              <Button variant="secondary" size="sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
-                {t("Previous")}
-              </Button>
-              <Button variant="secondary" size="sm" disabled={page >= data.pagination.totalPages} onClick={() => setPage((p) => p + 1)}>
-                {t("Next")}
-              </Button>
-            </div>
-          </nav>
+        {data ? (
+          <Pagination
+            page={data.pagination.page}
+            totalPages={data.pagination.totalPages}
+            total={data.pagination.total}
+            limit={pageSize}
+            onPageChange={(p) => {
+              setPage(p);
+            }}
+            onLimitChange={(n) => {
+              setPageSize(n);
+              setPage(1);
+            }}
+          />
         ) : null}
       </Section>
 

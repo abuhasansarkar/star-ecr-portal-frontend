@@ -263,6 +263,8 @@ export interface PaginationMeta {
 
 export interface ProductListSummary {
   totalActiveItems: number;
+  /** Products switched off (isActive = false); they are never deleted. */
+  pausedCount?: number;
   avgGrossMargin: number;
   starredCount: number;
   quickKeyLimit: number;
@@ -292,6 +294,7 @@ export interface ProductListParams {
   lowMarginOnly?: boolean;
   maxMargin?: number;
   includeInactive?: boolean;
+  status?: "all" | "active" | "paused";
   sortBy?: "sequence" | "name" | "barcode" | "salePrice" | "purchasePrice" | "updatedAt";
   sortDir?: "asc" | "desc";
   page?: number;

@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import { downloadCsv, formatDkk, getErrorMessage } from "@/utils/format";
 import { useAuth } from "@/hooks";
 import ModalDrawer from "@/components/ui/ModalDrawer";
+import Pagination from "@/components/ui/Pagination";
 import ToastBanner, { type ToastMessage } from "@/components/ui/ToastBanner";
 import { Badge, Button, Field, Input, Section, Select, StatCard } from "@/components/ui/primitives";
 import LedgerTable from "@/components/payments/LedgerTable";
@@ -48,6 +49,7 @@ export default function PaymentsPage() {
   const [branchFilter, setBranchFilter] = useState("");
   const [trainingFilter, setTrainingFilter] = useState<"" | "true" | "false">("");
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(50);
   const [loading, setLoading] = useState(true);
   const [ledgerKey, setLedgerKey] = useState(0);
   const [metaKey, setMetaKey] = useState(0);
@@ -103,7 +105,7 @@ export default function PaymentsPage() {
   useEffect(() => {
     let active = true;
     api.transactions
-      .list({ branchId: branchFilter || undefined, status: statusFilter || undefined, isTraining: trainingFilter || undefined, page, limit: 50 })
+      .list({ branchId: branchFilter || undefined, status: statusFilter || undefined, isTraining: trainingFilter || undefined, page, limit: pageSize })
       .then((res) => {
         if (active) setTxResponse(res.data);
       })
@@ -116,7 +118,7 @@ export default function PaymentsPage() {
     return () => {
       active = false;
     };
-  }, [branchFilter, statusFilter, trainingFilter, page, ledgerKey, refreshKey, t]);
+  }, [branchFilter, statusFilter, trainingFilter, page, pageSize, ledgerKey, refreshKey, t]);
 
   const reloadLedger = useCallback(() => setLedgerKey((k) => k + 1), []);
 
@@ -252,21 +254,23 @@ export default function PaymentsPage() {
           <LedgerTable transactions={txs} loading={loading} onOpen={openReceipt} />
         </div>
 
-        {txResponse && txResponse.pagination.totalPages > 1 && (
-          <nav aria-label={t("Pagination")} className="flex items-center justify-between border-t border-border px-4 py-3 text-xs">
-            <span className="text-foreground-muted">
-              {t("Page {page} of {totalPages}", { page: txResponse.pagination.page, totalPages: txResponse.pagination.totalPages })}
-            </span>
-            <div className="flex gap-2">
-              <Button variant="secondary" size="sm" disabled={page <= 1} onClick={() => { setLoading(true); setPage((p) => Math.max(1, p - 1)); }}>
-                {t("Previous")}
-              </Button>
-              <Button variant="secondary" size="sm" disabled={page >= txResponse.pagination.totalPages} onClick={() => { setLoading(true); setPage((p) => p + 1); }}>
-                {t("Next")}
-              </Button>
-            </div>
-          </nav>
-        )}
+        {txResponse ? (
+          <Pagination
+            page={txResponse.pagination.page}
+            totalPages={txResponse.pagination.totalPages}
+            total={txResponse.pagination.total}
+            limit={pageSize}
+            onPageChange={(p) => {
+              setLoading(true);
+              setPage(p);
+            }}
+            onLimitChange={(n) => {
+              setLoading(true);
+              setPageSize(n);
+              setPage(1);
+            }}
+          />
+        ) : null}
       </Section>
 
       {/* Card terminal attempts (also declined / cancelled ones) */}

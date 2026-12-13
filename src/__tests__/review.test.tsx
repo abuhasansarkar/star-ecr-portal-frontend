@@ -173,6 +173,28 @@ describe("Categories page (item 7)", () => {
   });
 });
 
+describe("Paused products", () => {
+  it("lists paused products by default and filters to paused only", async () => {
+    m.products.list.mockReturnValue(ok({
+      items: [product(), product({ id: "p2", name: "Gammel kage", isActive: false })],
+      pagination: { page: 1, limit: 50, total: 2, totalPages: 1 },
+      summary: { totalActiveItems: 1, pausedCount: 1, avgGrossMargin: 60, starredCount: 0, quickKeyLimit: 20, lowMarginPct: 45 }, categoryCounts: [],
+    }));
+    render(<ProductsPage />);
+    expect(await screen.findByText("Gammel kage")).toBeInTheDocument();
+    expect(m.products.list).toHaveBeenCalledWith(expect.objectContaining({ status: "all" }));
+    fireEvent.click(screen.getByRole("button", { name: "Paused (1)" }));
+    await waitFor(() => expect(m.products.list).toHaveBeenLastCalledWith(expect.objectContaining({ status: "paused", page: 1 })));
+  });
+
+  it("marks paused products on the categories page", async () => {
+    m.categories.list.mockReturnValue(ok([category({ products: [product({ isActive: false })] } as Partial<ProductCategory>)]));
+    render(<CategoriesPage />);
+    const row = await screen.findByRole("button", { name: /Cola 0,5 l/ });
+    expect(within(row).getByText("Paused")).toBeInTheDocument();
+  });
+});
+
 describe("Linked products and the VAT change rule (items 7 and 8)", () => {
   it("shows a green dot for products with linked products and a grey one otherwise", async () => {
     m.products.list.mockReturnValue(ok({
