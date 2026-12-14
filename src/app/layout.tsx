@@ -5,6 +5,7 @@ import "./globals.css";
 import { AuthProvider } from "../context/AuthContext";
 import { ThemeProvider } from "../context/ThemeContext";
 import { LanguageProvider } from "../i18n";
+import RootMain from "../components/RootMain";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -44,7 +45,7 @@ export default function RootLayout({
           <AuthProvider>
             {/* Navbar is hidden on /dashboard and /admin routes — those have their own sidebar */}
             {/* <ConditionalNavbar /> */}
-            <main className="flex-1 flex flex-col">{children}</main>
+            <RootMain>{children}</RootMain>
           </AuthProvider>
         </ThemeProvider>
         </LanguageProvider>

@@ -98,11 +98,11 @@ export default function ModalDrawer({ open, onClose, ...props }: ModalDrawerProp
   const header = (
     <div className="flex items-start justify-between gap-4 border-b border-border px-5 py-4 sm:px-6">
       <div className="min-w-0">
-        <h2 id={titleId} className="truncate text-base font-bold text-foreground">
+        <h2 id={titleId} className="line-clamp-2 break-words text-base font-bold text-foreground">
           {title}
         </h2>
         {subtitle ? (
-          <p id={subtitleId} className="mt-0.5 truncate text-xs text-foreground-muted">
+          <p id={subtitleId} className="mt-0.5 line-clamp-2 break-words text-xs text-foreground-muted">
             {subtitle}
           </p>
         ) : null}
@@ -159,7 +159,7 @@ export default function ModalDrawer({ open, onClose, ...props }: ModalDrawerProp
             aria-describedby={subtitle ? subtitleId : undefined}
             tabIndex={-1}
             data-state={state}
-            className={`sp-modal pointer-events-auto flex max-h-[90vh] w-full ${sizeClass} flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-2xl outline-none`}
+            className={`sp-modal pointer-events-auto flex max-h-[90dvh] w-full ${sizeClass} flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-2xl outline-none`}
           >
             {content}
           </div>

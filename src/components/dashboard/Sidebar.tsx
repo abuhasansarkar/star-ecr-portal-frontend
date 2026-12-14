@@ -357,7 +357,7 @@ export default function Sidebar({
         </div>
 
         {/* Navigation Items */}
-        <nav className="scroll-quiet flex-1 overflow-y-auto px-3 py-4 space-y-5">
+        <nav aria-label={t("Main navigation")} className="scroll-quiet flex-1 overflow-y-auto px-3 py-4 space-y-5">
           {navGroups.map((group, groupIdx) => (
             <div key={group.title} className="space-y-1">
               <p
@@ -384,6 +384,7 @@ export default function Sidebar({
                     key={item.href}
                     href={item.href}
                     onClick={onClose}
+                    aria-current={isActive ? "page" : undefined}
                     title={isCollapsed ? t(item.label) : undefined}
                     className={`group flex items-center rounded-xl py-2 text-sm font-semibold transition-all ${
                       isCollapsed ? "gap-3 px-3.5 lg:justify-center lg:px-2" : "gap-3 px-3.5"

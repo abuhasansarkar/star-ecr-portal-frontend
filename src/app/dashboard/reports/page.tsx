@@ -42,7 +42,7 @@ function ReportBreakdown({ report }: { report: CashRegisterReport }) {
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <div className="overflow-hidden rounded-xl border border-border">
+        <div className="overflow-x-auto rounded-xl border border-border">
           <table className="w-full text-left">
             <caption className="bg-background-subtle p-2.5 text-left text-[11px] font-bold uppercase text-foreground-muted">{t("VAT (moms) by rate")}</caption>
             <thead>
@@ -78,7 +78,7 @@ function ReportBreakdown({ report }: { report: CashRegisterReport }) {
           </table>
         </div>
 
-        <div className="overflow-hidden rounded-xl border border-border">
+        <div className="overflow-x-auto rounded-xl border border-border">
           <table className="w-full text-left">
             <caption className="bg-background-subtle p-2.5 text-left text-[11px] font-bold uppercase text-foreground-muted">{t("Payments by method")}</caption>
             <thead>

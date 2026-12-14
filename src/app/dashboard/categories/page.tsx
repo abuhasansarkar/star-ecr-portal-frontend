@@ -350,7 +350,7 @@ export default function CategoriesPage() {
                       key={prod.id}
                       onClick={() => void openProduct(prod)}
                       title={t("Edit product")}
-                      className={`flex w-full items-center justify-between gap-3 px-5 py-3 text-left text-xs hover:bg-card-hover focus:bg-card-hover focus:outline-none ${prod.isActive ? "" : "opacity-60"}`}
+                      className={`flex w-full items-center justify-between gap-3 px-5 py-3 text-left text-xs hover:bg-card-hover focus:bg-card-hover focus:outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent ${prod.isActive ? "" : "opacity-60"}`}
                     >
                       <div className="min-w-0">
                         <div className="font-semibold text-foreground truncate">

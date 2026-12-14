@@ -408,4 +408,9 @@ export const part9: Record<string, string> = {
   "Portal built": "Portal bygget",
   "API running since": "API kører siden",
   "Not reachable": "Kan ikke nås",
+  "Show details for {period}": "Vis detaljer for {period}",
+  "{count} sales": "{count} salg",
+  "{count} refunds (DKK {amount})": "{count} returneringer (DKK {amount})",
+  "Skip to main content": "Gå til hovedindhold",
+  "Main navigation": "Hovedmenu",
 };

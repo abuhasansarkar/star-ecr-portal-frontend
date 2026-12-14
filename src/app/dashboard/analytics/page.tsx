@@ -321,28 +321,30 @@ export default function AnalyticsPage() {
             <p className="text-[11px] font-semibold uppercase tracking-wide text-foreground-muted">{t("Salgsmoms for the period")}</p>
             <p className="mt-1 font-mono text-2xl font-extrabold text-foreground" data-testid="vat-total">{formatDkk(vat?.totals.vatAmount ?? 0)}</p>
           </div>
-          <table className="w-full text-left">
-            <thead>
-              <tr className="border-b border-border text-[11px] text-foreground-muted">
-                <th className="py-2">{t("Rate")}</th>
-                <th className="py-2 text-right">{t("Turnover excl. VAT")}</th>
-                <th className="py-2 text-right">VAT</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border font-mono">
-              {(vat?.rates ?? []).length === 0 ? (
-                <tr><td colSpan={3} className="py-3 text-center font-sans text-foreground-muted">{t("No VAT in this period.")}</td></tr>
-              ) : (
-                vat!.rates.map((r) => (
-                  <tr key={r.rate}>
-                    <td className="py-2">{r.rate.toLocaleString("da-DK")} %</td>
-                    <td className="py-2 text-right">{formatDkk(r.netAmount, false)}</td>
-                    <td className="py-2 text-right" title={`Sales ${formatDkk(r.salesVat)} · refunds ${formatDkk(r.refundVat)}`}>{formatDkk(r.vatAmount, false)}</td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left">
+              <thead>
+                <tr className="border-b border-border text-[11px] text-foreground-muted">
+                  <th className="py-2">{t("Rate")}</th>
+                  <th className="py-2 text-right">{t("Turnover excl. VAT")}</th>
+                  <th className="py-2 text-right">VAT</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border font-mono">
+                {(vat?.rates ?? []).length === 0 ? (
+                  <tr><td colSpan={3} className="py-3 text-center font-sans text-foreground-muted">{t("No VAT in this period.")}</td></tr>
+                ) : (
+                  vat!.rates.map((r) => (
+                    <tr key={r.rate}>
+                      <td className="py-2">{r.rate.toLocaleString("da-DK")} %</td>
+                      <td className="py-2 text-right">{formatDkk(r.netAmount, false)}</td>
+                      <td className="py-2 text-right" title={`Sales ${formatDkk(r.salesVat)} · refunds ${formatDkk(r.refundVat)}`}>{formatDkk(r.vatAmount, false)}</td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
           {vat && vat.totals.zeroRatedNet !== 0 ? (
             <p className="text-foreground-muted">{t("VAT-free turnover (0 %):")} <span className="font-mono">{formatDkk(vat.totals.zeroRatedNet)}</span></p>
           ) : null}

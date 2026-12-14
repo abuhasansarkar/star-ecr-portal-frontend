@@ -5,6 +5,7 @@ import Sidebar from "@/components/dashboard/Sidebar";
 import Topbar from "@/components/dashboard/Topbar";
 import { RefreshProvider, useRefreshControl } from "@/components/dashboard/RefreshContext";
 import TeamTwoFactorGate from "@/components/dashboard/TeamTwoFactorGate";
+import { useT } from "@/i18n";
 
 const emptySubscribe = () => () => {};
 
@@ -26,7 +27,8 @@ export default function PortalShell({ children }: { children: React.ReactNode })
 
   return (
     <RefreshProvider>
-    <div className="flex h-screen overflow-hidden bg-background">
+    <div className="flex h-screen h-dvh overflow-hidden bg-background">
+      <SkipToContent />
       <Sidebar
         isOpen={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
@@ -50,8 +52,21 @@ export default function PortalShell({ children }: { children: React.ReactNode })
 function RefreshableMain({ children }: { children: React.ReactNode }) {
   const remountKey = useRefreshControl()?.remountKey ?? 0;
   return (
-    <main key={remountKey} className="flex-1 overflow-y-auto">
+    <main key={remountKey} id="main-content" tabIndex={-1} className="flex-1 overflow-y-auto focus:outline-none">
       <TeamTwoFactorGate>{children}</TeamTwoFactorGate>
     </main>
+  );
+}
+
+/** First tab stop: jumps keyboard users past the sidebar and top bar. */
+function SkipToContent() {
+  const { t } = useT();
+  return (
+    <a
+      href="#main-content"
+      className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[100] focus:rounded-lg focus:bg-accent focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white focus:shadow-lg"
+    >
+      {t("Skip to main content")}
+    </a>
   );
 }

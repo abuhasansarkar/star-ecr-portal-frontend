@@ -486,12 +486,12 @@ export default function PerformanceOverviewChart({ txData, loading }: Performanc
                     <button
                       key={buckets[i].id}
                       type="button"
-                      aria-label={`Inspect ${buckets[i].fullLabel}`}
+                      aria-label={t("Show details for {period}", { period: buckets[i].fullLabel })}
                       onMouseEnter={() => setHoveredIdx(i)}
                       onFocus={() => setHoveredIdx(i)}
                       onClick={() => setHoveredIdx(i)}
                       style={{ left: `${pctX}%`, top: `${pctY}%` }}
-                      className="absolute -translate-x-1/2 -translate-y-1/2 p-2.5 focus:outline-none group"
+                      className="absolute -translate-x-1/2 -translate-y-1/2 p-2.5 rounded-full focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-accent group"
                     >
                       <span
                         className={`block rounded-full transition-all ${
@@ -529,16 +529,16 @@ export default function PerformanceOverviewChart({ txData, loading }: Performanc
                       </div>
                       <div className="mt-1 text-base font-extrabold text-foreground tracking-tight font-mono">
                         {metric === "transactions"
-                          ? `${formatDkkWhole(activeBucket.transactions)} txns`
+                          ? t("{count} sales", { count: formatDkkWhole(activeBucket.transactions) })
                           : `DKK ${formatDkkWhole(getMetricValue(activeBucket, metric))}`}
                       </div>
                       <div className="mt-1 flex items-center gap-2 text-[11px] font-medium">
-                        <span className="text-purple-400">
-                          {activeBucket.transactions} txns
+                        <span className="text-purple-700 dark:text-purple-300">
+                          {t("{count} sales", { count: activeBucket.transactions })}
                         </span>
                         <span className="text-foreground-subtle">•</span>
-                        <span className="text-rose-400">
-                          {activeBucket.refundCount} refunds (DKK {formatDkkWhole(activeBucket.refunds)})
+                        <span className="text-rose-700 dark:text-rose-300">
+                          {t("{count} refunds (DKK {amount})", { count: activeBucket.refundCount, amount: formatDkkWhole(activeBucket.refunds) })}
                         </span>
                       </div>
                     </div>

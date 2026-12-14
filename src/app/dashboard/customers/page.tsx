@@ -201,7 +201,7 @@ export default function CustomersPage() {
                           }
                         }}
                         aria-label={t("Open customer {name}", { name: c.name })}
-                        className="cursor-pointer hover:bg-background-subtle focus:bg-background-subtle focus:outline-none"
+                        className="cursor-pointer hover:bg-background-subtle focus:bg-background-subtle focus:outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
                       >
                         <td className="p-3.5 font-mono text-foreground-muted">{c.customerNumber}</td>
                         <td className="p-3.5 font-semibold text-foreground">{c.name}</td>

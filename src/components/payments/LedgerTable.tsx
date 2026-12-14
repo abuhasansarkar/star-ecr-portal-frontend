@@ -95,7 +95,7 @@ export default function LedgerTable({ transactions, loading, onOpen }: LedgerTab
                 }}
                 tabIndex={0}
                 aria-label={t("Open receipt {receiptNumber}", { receiptNumber: tx.receiptNumber })}
-                className="cursor-pointer transition-colors hover:bg-background-subtle focus:bg-background-subtle focus:outline-none"
+                className="cursor-pointer transition-colors hover:bg-background-subtle focus:bg-background-subtle focus:outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
               >
                 <td className="p-3.5 font-mono font-bold text-foreground">
                   #{tx.receiptNumber}
