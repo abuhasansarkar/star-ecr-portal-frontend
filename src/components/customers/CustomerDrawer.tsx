@@ -13,6 +13,8 @@ import type { Customer, CustomerDetail, LoyaltySettings } from "@/types/api";
 const LEDGER_LABELS = { earn: "Earned", reverse: "Refund", redeem: "Reward", adjust: "Correction" } as const;
 
 interface CustomerDrawerProps {
+  /** False while the panel slides out (the page keeps it rendered until then). Default true. */
+  open?: boolean;
   /** null = create a new customer. */
   customerId: string | null;
   loyalty: LoyaltySettings | null;
@@ -22,7 +24,7 @@ interface CustomerDrawerProps {
 }
 
 /** Create or edit a customer; for existing ones also points, rewards, history and GDPR erasure. */
-export default function CustomerDrawer({ customerId, loyalty, onClose, onSaved, notify }: CustomerDrawerProps) {
+export default function CustomerDrawer({ open = true, customerId, loyalty, onClose, onSaved, notify }: CustomerDrawerProps) {
   const { t } = useT();
   const [detail, setDetail] = useState<CustomerDetail | null>(null);
   const [loaded, setLoaded] = useState(customerId === null);
@@ -148,7 +150,7 @@ export default function CustomerDrawer({ customerId, loyalty, onClose, onSaved, 
 
   return (
     <ModalDrawer
-      open
+      open={open}
       onClose={onClose}
       title={customerId ? (detail ? t("Customer no. {number}", { number: detail.customerNumber }) : t("Customer")) : t("New customer")}
       subtitle={detail ? t("Customer since {date}", { date: formatDateTime(detail.createdAt) }) : undefined}

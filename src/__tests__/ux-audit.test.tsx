@@ -5,9 +5,12 @@ import "@testing-library/jest-dom/vitest";
 import ToastBanner from "@/components/ui/ToastBanner";
 
 const pathname = { current: "/login" };
-vi.mock("next/navigation", () => ({ usePathname: () => pathname.current }));
+vi.mock("next/navigation", () => ({ usePathname: () => pathname.current, useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("@/components/ThemeToggle", () => ({ default: () => null }));
+vi.mock("@/hooks", () => ({ useAuth: () => ({ user: { cvr: "12345678" }, signOut: vi.fn() }) }));
 
 import RootMain from "@/components/RootMain";
+import Sidebar from "@/components/dashboard/Sidebar";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -61,5 +64,26 @@ describe("Page landmarks", () => {
     pathname.current = "/dashboard/products";
     render(<RootMain><p>Produkter</p></RootMain>);
     expect(screen.queryByRole("main")).not.toBeInTheDocument();
+  });
+});
+
+describe("Mobile sidebar", () => {
+  // jsdom has no media queries, so the sidebar renders in its mobile (off-canvas) mode.
+  it("is hidden from keyboard and screen readers while closed off-screen", () => {
+    pathname.current = "/dashboard";
+    const { container, rerender } = render(<Sidebar onClose={vi.fn()} />);
+    expect(container.querySelector("aside")).toHaveAttribute("inert");
+    expect(screen.queryAllByRole("link")).toHaveLength(0);
+
+    rerender(<Sidebar isOpen onClose={vi.fn()} />);
+    expect(container.querySelector("aside")).not.toHaveAttribute("inert");
+    expect(screen.getAllByRole("link").length).toBeGreaterThan(5);
+  });
+
+  it("closes with Escape", () => {
+    const onClose = vi.fn();
+    render(<Sidebar isOpen onClose={onClose} />);
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(onClose).toHaveBeenCalled();
   });
 });

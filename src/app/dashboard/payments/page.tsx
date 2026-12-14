@@ -6,6 +6,7 @@ import { downloadCsv, formatDkk, getErrorMessage } from "@/utils/format";
 import { useAuth } from "@/hooks";
 import ModalDrawer from "@/components/ui/ModalDrawer";
 import Pagination from "@/components/ui/Pagination";
+import { useLatched } from "@/components/ui/presence";
 import ToastBanner, { type ToastMessage } from "@/components/ui/ToastBanner";
 import { Badge, Button, Field, Input, Section, Select, StatCard } from "@/components/ui/primitives";
 import LedgerTable from "@/components/payments/LedgerTable";
@@ -57,6 +58,9 @@ export default function PaymentsPage() {
 
   const [detailTx, setDetailTx] = useState<PosTransaction | null>(null);
   const [saleModalOpen, setSaleModalOpen] = useState(false);
+  // Both stay rendered while they slide out after being closed.
+  const receiptPanel = useLatched(detailTx !== null, detailTx);
+  const salePanel = useLatched(saleModalOpen, true);
 
   // Payment method editor
   const [pmModalOpen, setPmModalOpen] = useState(false);
@@ -310,10 +314,11 @@ export default function PaymentsPage() {
         </div>
       </Section>
 
-      {detailTx && (
+      {receiptPanel.mounted && receiptPanel.value && (
         <ReceiptDrawer
-          key={detailTx.id}
-          tx={detailTx}
+          key={`${receiptPanel.session}-${receiptPanel.value.id}`}
+          open={receiptPanel.open}
+          tx={receiptPanel.value}
           methods={methods}
           onClose={() => setDetailTx(null)}
           onOpenReceipt={openReceipt}
@@ -322,8 +327,10 @@ export default function PaymentsPage() {
         />
       )}
 
-      {saleModalOpen && (
+      {salePanel.mounted && (
         <SaleModal
+          key={salePanel.session}
+          open={salePanel.open}
           onClose={() => setSaleModalOpen(false)}
           onRecorded={reloadLedger}
           notify={setToast}

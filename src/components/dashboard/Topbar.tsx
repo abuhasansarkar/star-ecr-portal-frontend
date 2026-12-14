@@ -11,6 +11,7 @@ import { LanguageToggle, useT } from "@/i18n";
 import NotificationBell from "./NotificationBell";
 import { useRefreshControl } from "./RefreshContext";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
+import { usePresence } from "@/components/ui/presence";
 interface TopbarProps {
   onOpenSidebar?: () => void;
 }
@@ -49,6 +50,35 @@ export default function Topbar({ onOpenSidebar }: TopbarProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const refreshControl = useRefreshControl();
   const menuRef = useRef<HTMLDivElement>(null);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const menuListRef = useRef<HTMLDivElement>(null);
+  // Stays mounted while it shrinks back into the button.
+  const menu = usePresence(null, menuOpen);
+
+  const closeMenu = (returnFocus = false) => {
+    setMenuOpen(false);
+    if (returnFocus) menuButtonRef.current?.focus();
+  };
+
+  // Menu keyboard pattern: focus the first item on open, arrows/Home/End move, Tab leaves.
+  useEffect(() => {
+    if (menuOpen) menuListRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+  }, [menuOpen]);
+
+  const onMenuKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const items = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]'));
+    const index = items.indexOf(document.activeElement as HTMLElement);
+    let next: number | null = null;
+    if (e.key === "ArrowDown") next = (index + 1) % items.length;
+    else if (e.key === "ArrowUp") next = (index - 1 + items.length) % items.length;
+    else if (e.key === "Home") next = 0;
+    else if (e.key === "End") next = items.length - 1;
+    else if (e.key === "Tab") closeMenu();
+    if (next !== null) {
+      e.preventDefault();
+      items[next]?.focus();
+    }
+  };
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -58,7 +88,10 @@ export default function Topbar({ onOpenSidebar }: TopbarProps) {
       }
     };
     const handleEscape = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setMenuOpen(false);
+      if (e.key === "Escape") {
+        setMenuOpen(false);
+        menuButtonRef.current?.focus();
+      }
     };
     document.addEventListener("mousedown", handleClickOutside);
     document.addEventListener("keydown", handleEscape);
@@ -193,21 +226,35 @@ export default function Topbar({ onOpenSidebar }: TopbarProps) {
         {/* User Initial Menu */}
         <div className="relative" ref={menuRef}>
           <button
+            ref={menuButtonRef}
             type="button"
             onClick={() => setMenuOpen((prev) => !prev)}
+            onKeyDown={(e) => {
+              if (e.key === "ArrowDown" && !menuOpen) {
+                e.preventDefault();
+                setMenuOpen(true);
+              }
+            }}
             aria-expanded={menuOpen}
+            aria-controls="account-menu"
             aria-haspopup="menu"
             aria-label={t("Open account menu")}
             title={user?.email || t("Merchant account")}
-            className="flex h-9 w-9 items-center justify-center rounded-xl bg-accent text-white text-sm font-bold shadow-xs select-none shrink-0 hover:bg-accent/90 transition-colors focus:outline-none focus:ring-2 focus:ring-accent/40"
+            className="flex h-9 w-9 items-center justify-center rounded-xl bg-accent text-white text-sm font-bold shadow-xs select-none shrink-0 hover:bg-accent/90 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background"
           >
             {initials}
           </button>
 
-          {menuOpen && (
+          {menu.mounted && (
             <div
+              ref={menuListRef}
+              id="account-menu"
               role="menu"
-              className="absolute right-0 mt-2 w-60 rounded-2xl border border-border bg-card p-1.5 shadow-lg z-50"
+              aria-label={t("Account")}
+              data-state={menu.closing ? "closed" : "open"}
+              inert={menu.closing || undefined}
+              onKeyDown={onMenuKeyDown}
+              className="sp-popover origin-top-right absolute right-0 mt-2 w-60 rounded-2xl border border-border bg-card p-1.5 shadow-lg z-50"
             >
               <div className="px-3 py-2 border-b border-border mb-1">
                 <div className="text-xs font-bold text-foreground truncate">
@@ -220,24 +267,27 @@ export default function Topbar({ onOpenSidebar }: TopbarProps) {
               <Link
                 href="/dashboard/company"
                 role="menuitem"
-                onClick={() => setMenuOpen(false)}
-                className="flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium text-foreground hover:bg-card-hover transition-colors"
+                tabIndex={-1}
+                onClick={() => closeMenu()}
+                className="flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium text-foreground hover:bg-card-hover focus:bg-card-hover focus:outline-none transition-colors"
               >
                 {t("Company Details")}
               </Link>
               <Link
                 href="/dashboard/settings"
                 role="menuitem"
-                onClick={() => setMenuOpen(false)}
-                className="flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium text-foreground hover:bg-card-hover transition-colors"
+                tabIndex={-1}
+                onClick={() => closeMenu()}
+                className="flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium text-foreground hover:bg-card-hover focus:bg-card-hover focus:outline-none transition-colors"
               >
                 {t("Portal Settings")}
               </Link>
               <button
                 type="button"
                 role="menuitem"
+                tabIndex={-1}
                 onClick={handleSignOut}
-                className="mt-1 flex w-full items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold text-error hover:bg-error-subtle transition-colors border-t border-border pt-2.5"
+                className="mt-1 flex w-full items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold text-error hover:bg-error-subtle focus:bg-error-subtle focus:outline-none transition-colors border-t border-border pt-2.5"
               >
                 {t("Sign Out")}
               </button>

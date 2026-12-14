@@ -58,7 +58,8 @@ beforeEach(() => {
 
 describe("Sidebar (item 1)", () => {
   it("lists Categories before Products", () => {
-    render(<Sidebar />);
+    // Open: jsdom has no media queries, so the sidebar counts as the (closed, hidden) mobile drawer.
+    render(<Sidebar isOpen />);
     const labels = screen.getAllByRole("link").map((a) => a.textContent ?? "");
     const cat = labels.findIndex((l) => l.includes("Categories"));
     const prod = labels.findIndex((l) => l.includes("Products Catalog"));

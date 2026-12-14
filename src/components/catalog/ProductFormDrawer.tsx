@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import LinkedProductsPicker from "@/components/catalog/LinkedProductsPicker";
 import ModalDrawer from "@/components/ui/ModalDrawer";
+import { useLatched } from "@/components/ui/presence";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import { api, ApiError } from "@/lib/api";
 import {
@@ -97,6 +98,7 @@ interface ProductFormDrawerProps {
 }
 
 function ProductFormBody({
+  open,
   onClose,
   product,
   categories,
@@ -106,7 +108,7 @@ function ProductFormBody({
   defaultCategoryId,
   lowMarginPct,
   onSaved,
-}: Omit<ProductFormDrawerProps, "open">) {
+}: ProductFormDrawerProps) {
   const { t } = useT();
   const isEdit = Boolean(product);
   // Inactive VAT rates / accounts cannot be picked again, but a product keeps the one it already has.
@@ -306,7 +308,7 @@ function ProductFormBody({
   return (
     <>
       <ModalDrawer
-        open
+        open={open}
         onClose={onClose}
         title={isEdit ? t("Edit Product — {name}", { name: product?.name }) : t("New POS Product")}
         subtitle={
@@ -678,7 +680,10 @@ function ProductFormBody({
 }
 
 export default function ProductFormDrawer(props: ProductFormDrawerProps) {
-  if (!props.open) return null;
-  const resetKey = `${props.product?.id ?? "new"}-${props.defaultCategoryId ?? "none"}-${props.product?.version ?? 0}`;
-  return <ProductFormBody key={resetKey} {...props} />;
+  // While closing, keep showing the product that was open (pages clear it at once) so it can slide out.
+  const latched = useLatched(props.open, props);
+  if (!latched.mounted) return null;
+  const shown = latched.value;
+  const resetKey = `${latched.session}-${shown.product?.id ?? "new"}-${shown.defaultCategoryId ?? "none"}-${shown.product?.version ?? 0}`;
+  return <ProductFormBody key={resetKey} {...shown} open={props.open} />;
 }

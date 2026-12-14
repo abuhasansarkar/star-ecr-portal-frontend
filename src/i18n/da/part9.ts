@@ -413,4 +413,5 @@ export const part9: Record<string, string> = {
   "{count} refunds (DKK {amount})": "{count} returneringer (DKK {amount})",
   "Skip to main content": "Gå til hovedindhold",
   "Main navigation": "Hovedmenu",
+  "CSV (.csv, Danish ;) — Filtered": "CSV (.csv, dansk ;) — filtreret",
 };

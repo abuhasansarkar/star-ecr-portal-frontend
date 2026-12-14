@@ -11,6 +11,8 @@ import { useT } from "@/i18n";
 import type { Customer, PaymentMethod, PosTransaction } from "@/types/api";
 
 export interface ReceiptDrawerProps {
+  /** False while the panel slides out (the page keeps it rendered until then). Default true. */
+  open?: boolean;
   tx: PosTransaction;
   methods: PaymentMethod[];
   onClose: () => void;
@@ -25,7 +27,7 @@ export interface ReceiptDrawerProps {
  * One receipt: totals, lines, payments, customer copies (print/email) and partial or full refunds.
  * Render it with key={tx.id} so the refund form starts empty for every receipt.
  */
-export default function ReceiptDrawer({ tx, methods, onClose, onOpenReceipt, onRefunded, notify }: ReceiptDrawerProps) {
+export default function ReceiptDrawer({ open = true, tx, methods, onClose, onOpenReceipt, onRefunded, notify }: ReceiptDrawerProps) {
   const { t } = useT();
   const [refundReason, setRefundReason] = useState(() => t("Customer return"));
   const [refundBusy, setRefundBusy] = useState(false);
@@ -127,7 +129,7 @@ export default function ReceiptDrawer({ tx, methods, onClose, onOpenReceipt, onR
   const canRefund = (tx.status === "completed" || tx.status === "partially_refunded") && !tx.originalTransactionId;
 
   return (
-    <ModalDrawer open onClose={onClose} title={t("Receipt #{receiptNumber}", { receiptNumber: tx.receiptNumber })} subtitle={formatDateTime(tx.transactionDatetime)} variant="drawer" size="lg">
+    <ModalDrawer open={open} onClose={onClose} title={t("Receipt #{receiptNumber}", { receiptNumber: tx.receiptNumber })} subtitle={formatDateTime(tx.transactionDatetime)} variant="drawer" size="lg">
       <div className="space-y-5 text-xs">
         <TransactionStatusBadge status={tx.status} isTraining={tx.isTraining} />
 

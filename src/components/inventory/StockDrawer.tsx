@@ -24,6 +24,8 @@ export const formatQty = (q: number | null | undefined) =>
   q === null || q === undefined ? "—" : new Intl.NumberFormat("da-DK", { maximumFractionDigits: 3 }).format(q);
 
 interface StockDrawerProps {
+  /** False while the panel slides out (the page keeps it rendered until then). Default true. */
+  open?: boolean;
   item: InventoryItem;
   onClose: () => void;
   /** Called with the fresh item after any change, so the list can update. */
@@ -36,7 +38,7 @@ const levelText = (v: string) => (v.trim() === "" ? null : parseMoneyInput(v));
 const levelInput = (v: number | null) => (v === null || v === undefined ? "" : String(v).replace(".", ","));
 
 /** Stock for one product: tracking settings, a stock entry form, and the movement history. */
-export default function StockDrawer({ item, onClose, onChanged }: StockDrawerProps) {
+export default function StockDrawer({ open = true, item, onClose, onChanged }: StockDrawerProps) {
   const { t } = useT();
   const canEditSettings = useCanEditStockSettings();
   const [current, setCurrent] = useState(item);
@@ -191,7 +193,7 @@ export default function StockDrawer({ item, onClose, onChanged }: StockDrawerPro
         : "text-foreground";
 
   return (
-    <ModalDrawer open onClose={onClose} title={item.name} subtitle={`${item.barcode}${item.productCode ? ` · ${item.productCode}` : ""}`} size="lg">
+    <ModalDrawer open={open} onClose={onClose} title={item.name} subtitle={`${item.barcode}${item.productCode ? ` · ${item.productCode}` : ""}`} size="lg">
       <div className="space-y-5 text-xs">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 flex-1">

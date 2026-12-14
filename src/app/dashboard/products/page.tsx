@@ -5,6 +5,7 @@ import { ApiError, api } from "@/lib/api";
 import { DEMO_TOOLS_ENABLED } from "@/lib/features";
 import { formatDkk, getErrorMessage, parseMoneyInput } from "@/utils/format";
 import Pagination from "@/components/ui/Pagination";
+import { usePresence } from "@/components/ui/presence";
 import ToastBanner, { type ToastMessage } from "@/components/ui/ToastBanner";
 import ModalDrawer from "@/components/ui/ModalDrawer";
 import ProductFormDrawer, { MAX_PRICE_DKK, TaxChangeDialog, taxChangeBlockOf, type TaxChangeBlock } from "@/components/catalog/ProductFormDrawer";
@@ -69,6 +70,7 @@ export default function ProductsCatalogPage() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [importModalOpen, setImportModalOpen] = useState(false);
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
+  const exportMenu = usePresence(null, exportMenuOpen);
   const [exporting, setExporting] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [syncModalOpen, setSyncModalOpen] = useState(false);
@@ -619,18 +621,32 @@ export default function ProductsCatalogPage() {
                 onKeyDown={(e) => {
                   if (e.key === "Escape") setExportMenuOpen(false);
                 }}
+                aria-expanded={exportMenuOpen}
+                aria-haspopup="true"
+                aria-controls="product-export-menu"
                 className="rounded-xl border border-border bg-background px-3.5 py-2 text-xs font-semibold text-foreground hover:bg-card-hover transition-colors disabled:opacity-50"
               >
                 {exporting ? t("Exporting...") : t("↓ Export ▾")}
               </button>
-              {exportMenuOpen && (
+              {exportMenu.mounted && (
                 <>
                   <div
-                    className="fixed inset-0 z-20"
+                    className={`fixed inset-0 z-20 ${exportMenu.closing ? "pointer-events-none" : ""}`}
                     onClick={() => setExportMenuOpen(false)}
                     aria-hidden="true"
                   />
-                  <div className="absolute right-0 z-30 mt-1.5 w-56 rounded-xl border border-border bg-card p-1.5 shadow-xl text-xs">
+                  <div
+                    id="product-export-menu"
+                    data-state={exportMenu.closing ? "closed" : "open"}
+                    inert={exportMenu.closing || undefined}
+                    onKeyDown={(e) => {
+                      if (e.key === "Escape") {
+                        setExportMenuOpen(false);
+                        (e.currentTarget.parentElement?.querySelector("button[aria-controls]") as HTMLElement | null)?.focus();
+                      }
+                    }}
+                    className="sp-popover origin-top-right absolute right-0 z-30 mt-1.5 w-56 rounded-xl border border-border bg-card p-1.5 shadow-xl text-xs"
+                  >
                     <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-foreground-muted">
                       {t("Filtered View")}
                     </div>
@@ -653,7 +669,7 @@ export default function ProductsCatalogPage() {
                       onClick={() => void handleExport("csv", "filtered", "semicolon")}
                       className="w-full rounded-lg px-2.5 py-1.5 text-left font-medium text-foreground hover:bg-card-hover"
                     >
-                      CSV (.csv, Danish ;) — Filtered
+                      {t("CSV (.csv, Danish ;) — Filtered")}
                     </button>
                     <div className="my-1 border-t border-border" />
                     <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-foreground-muted">

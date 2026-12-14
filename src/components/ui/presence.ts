@@ -47,3 +47,41 @@ export function usePresence<T>(value: T, shown: boolean, exitMs: number = EXIT_M
 
   return { mounted: kept !== null, closing, value: shown ? value : (kept?.value ?? value) };
 }
+
+/**
+ * For panels a page renders only while something is selected (`{selected && <Drawer />}`), which
+ * would unmount them before their slide-out plays. Keeps the last selection rendered while the panel
+ * closes, then unmounts it (stopping its timers and resetting its form, as before).
+ *
+ *   const receipt = useLatched(detailTx !== null, detailTx);
+ *   {receipt.mounted && <ReceiptDrawer key={`${receipt.session}`} open={receipt.open} tx={receipt.value!} />}
+ *
+ * `session` grows on every opening; put it in the key so each opening starts with a fresh form.
+ */
+export function useLatched<T>(open: boolean, value: T, exitMs: number = EXIT_MS) {
+  const [kept, setKept] = useState<{ value: T } | null>(open ? { value } : null);
+  const [session, setSession] = useState(open ? 1 : 0);
+  const [prevOpen, setPrevOpen] = useState(open);
+
+  if (open !== prevOpen) {
+    setPrevOpen(open);
+    if (open) {
+      setSession((s) => s + 1);
+      setKept({ value });
+    } else if (!canAnimate()) {
+      setKept(null);
+    }
+  } else if (open && (!kept || !Object.is(kept.value, value))) {
+    setKept({ value });
+  }
+
+  const closing = !open && kept !== null;
+  useEffect(() => {
+    if (!closing) return;
+    // A little longer than the panel's own exit, so its last frame is never cut off.
+    const id = window.setTimeout(() => setKept(null), exitMs + 40);
+    return () => window.clearTimeout(id);
+  }, [closing, exitMs]);
+
+  return { open, mounted: open || kept !== null, value: open ? value : (kept?.value ?? value), session };
+}

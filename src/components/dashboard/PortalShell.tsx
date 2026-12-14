@@ -37,7 +37,7 @@ export default function PortalShell({ children }: { children: React.ReactNode })
       />
 
       <div
-        className={`flex flex-1 flex-col overflow-hidden w-full transition-[padding] duration-200 ease-in-out ${
+        className={`flex flex-1 flex-col overflow-hidden w-full transition-[padding] duration-200 ease-in-out motion-reduce:transition-none ${
           sidebarCollapsed ? "lg:pl-20" : "lg:pl-64"
         }`}
       >

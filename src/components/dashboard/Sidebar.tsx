@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/hooks";
@@ -8,6 +8,7 @@ import ThemeToggle from "@/components/ThemeToggle";
 
 import { useT } from "@/i18n";
 import { usePresence } from "@/components/ui/presence";
+import { useMediaQuery } from "@/hooks/useMediaQuery";
 interface SidebarProps {
   isOpen?: boolean;
   onClose?: () => void;
@@ -259,6 +260,30 @@ export default function Sidebar({
   const router = useRouter();
   const { user, signOut } = useAuth();
   const backdrop = usePresence(null, isOpen);
+  const asideRef = useRef<HTMLElement>(null);
+  // Below lg the sidebar is an off-canvas drawer: while closed it is only moved off-screen, so it must
+  // also leave the tab order (inert), or keyboard users tab through ~20 invisible links.
+  const isDesktop = useMediaQuery("(min-width: 1024px)");
+  const hiddenOffCanvas = !isDesktop && !isOpen;
+
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  useEffect(() => {
+    if (isDesktop || !isOpen) return;
+    const opener = document.activeElement as HTMLElement | null;
+    asideRef.current?.querySelector<HTMLElement>("a[href], button:not([disabled])")?.focus();
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onCloseRef.current?.();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      if (opener && document.contains(opener)) opener.focus();
+    };
+  }, [isDesktop, isOpen]);
 
   const handleSignOut = async () => {
     try {
@@ -286,7 +311,10 @@ export default function Sidebar({
 
       {/* Main Sidebar Container */}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 flex flex-col border-r border-border bg-card transition-[translate,width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+        ref={asideRef}
+        inert={hiddenOffCanvas || undefined}
+        aria-hidden={hiddenOffCanvas || undefined}
+        className={`fixed inset-y-0 left-0 z-50 flex flex-col border-r border-border bg-card transition-[translate,width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
           isOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
         } ${isCollapsed ? "w-64 lg:w-20" : "w-64"}`}
       >

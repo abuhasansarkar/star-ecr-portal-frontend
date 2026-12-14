@@ -12,6 +12,8 @@ import type { Branch, CashDrawerShift, Customer, PaymentConfig, PaymentIntent, P
 type CartLine = { productId: string; quantity: number };
 
 export interface SaleModalProps {
+  /** False while the panel slides out (the page keeps it rendered until then). Default true. */
+  open?: boolean;
   onClose: () => void;
   /** Called after a sale was recorded, so the ledger can reload. */
   onRecorded: () => void | Promise<void>;
@@ -31,7 +33,7 @@ export interface SaleModalProps {
  * The portal's checkout: builds a cart, takes cash or charges the card terminal, and records the sale.
  * Mounted fresh for each sale, so the idempotency key and card state never leak between sales.
  */
-export default function SaleModal({ onClose, onRecorded, notify, methods, branches, products, shifts, staff, registers, cardConfig, cvrVerified }: SaleModalProps) {
+export default function SaleModal({ open = true, onClose, onRecorded, notify, methods, branches, products, shifts, staff, registers, cardConfig, cvrVerified }: SaleModalProps) {
   const { t } = useT();
 
   // `null` = untouched: fall back to a default derived from the (possibly still loading) catalog.
@@ -183,7 +185,7 @@ export default function SaleModal({ onClose, onRecorded, notify, methods, branch
 
   return (
     <ModalDrawer
-      open
+      open={open}
       onClose={close}
       title={t("New POS Sale (Live Checkout Simulator)")}
       subtitle={t("Creates a SAF-T sequential receipt via POST /api/v1/transactions")}

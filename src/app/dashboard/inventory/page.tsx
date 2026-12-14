@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import { formatDkk, getErrorMessage } from "@/utils/format";
 import { useIsMobile } from "@/hooks/useMediaQuery";
 import Pagination from "@/components/ui/Pagination";
+import { useLatched } from "@/components/ui/presence";
 import ToastBanner, { type ToastMessage } from "@/components/ui/ToastBanner";
 import { Badge, Button, CardSkeleton, EmptyState, Input, Section, Select, StatCard, TableSkeleton } from "@/components/ui/primitives";
 import StockDrawer, { formatQty } from "@/components/inventory/StockDrawer";
@@ -38,6 +39,8 @@ export default function InventoryPage() {
   const [pageSize, setPageSize] = useState(50);
   const [reloadKey, setReloadKey] = useState(0);
   const [selected, setSelected] = useState<InventoryItem | null>(null);
+  // Stays rendered while the drawer slides out after `selected` is cleared.
+  const stockPanel = useLatched(selected !== null, selected);
   const [checked, setChecked] = useState<Set<string>>(new Set());
   const [bulkLevel, setBulkLevel] = useState("");
   const [bulkCritical, setBulkCritical] = useState("");
@@ -329,7 +332,9 @@ export default function InventoryPage() {
         ) : null}
       </Section>
 
-      {selected ? <StockDrawer key={selected.productId} item={selected} onClose={closeDrawer} onChanged={onChanged} /> : null}
+      {stockPanel.mounted && stockPanel.value ? (
+        <StockDrawer key={`${stockPanel.session}-${stockPanel.value.productId}`} open={stockPanel.open} item={stockPanel.value} onClose={closeDrawer} onChanged={onChanged} />
+      ) : null}
     </div>
   );
 }

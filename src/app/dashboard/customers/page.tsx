@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import { formatDateTime, formatDkk, getErrorMessage, parseMoneyInput } from "@/utils/format";
 import { useIsMobile } from "@/hooks/useMediaQuery";
 import Pagination from "@/components/ui/Pagination";
+import { useLatched } from "@/components/ui/presence";
 import ToastBanner, { type ToastMessage } from "@/components/ui/ToastBanner";
 import { Badge, Button, CardSkeleton, EmptyState, Field, Input, MoneyInput, Section, StatCard, TableSkeleton } from "@/components/ui/primitives";
 import CustomerDrawer from "@/components/customers/CustomerDrawer";
@@ -26,6 +27,8 @@ export default function CustomersPage() {
   const [reloadKey, setReloadKey] = useState(0);
   // undefined = closed, null = new customer, string = existing customer id
   const [drawer, setDrawer] = useState<string | null | undefined>(undefined);
+  // undefined = closed, null = new customer. Stays rendered while the drawer slides out.
+  const customerPanel = useLatched(drawer !== undefined, drawer);
 
   const [loyalty, setLoyalty] = useState<LoyaltySettings | null>(null);
   const [enabled, setEnabled] = useState(false);
@@ -275,8 +278,8 @@ export default function CustomersPage() {
         </details>
       </Section>
 
-      {drawer !== undefined ? (
-        <CustomerDrawer key={drawer ?? "new"} customerId={drawer} loyalty={loyalty} onClose={() => setDrawer(undefined)} onSaved={onSaved} notify={setToast} />
+      {customerPanel.mounted ? (
+        <CustomerDrawer key={`${customerPanel.session}-${customerPanel.value ?? "new"}`} open={customerPanel.open} customerId={customerPanel.value ?? null} loyalty={loyalty} onClose={() => setDrawer(undefined)} onSaved={onSaved} notify={setToast} />
       ) : null}
     </div>
   );

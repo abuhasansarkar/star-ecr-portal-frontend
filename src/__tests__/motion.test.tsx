@@ -1,10 +1,10 @@
 import React from "react";
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { render, screen, act } from "@testing-library/react";
+import { render, screen, act, fireEvent } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import ModalDrawer from "@/components/ui/ModalDrawer";
 import ToastBanner from "@/components/ui/ToastBanner";
-import { EXIT_MS } from "@/components/ui/presence";
+import { EXIT_MS, useLatched } from "@/components/ui/presence";
 
 function setMotion(reduced: boolean) {
   window.matchMedia = vi.fn().mockImplementation((query: string) => ({
@@ -69,5 +69,50 @@ describe("Slide in / slide out", () => {
       vi.advanceTimersByTime(EXIT_MS + 10);
     });
     expect(screen.queryByText("Saved")).not.toBeInTheDocument();
+  });
+});
+
+describe("Page panels opened from a selection", () => {
+  // Mirrors the pages: `selected` is cleared on close, which used to unmount the drawer at once.
+  function Page({ selected }: { selected: string | null }) {
+    const panel = useLatched(selected !== null, selected);
+    return panel.mounted ? (
+      <ModalDrawer key={panel.session} open={panel.open} onClose={vi.fn()} title={panel.value ?? ""}>
+        <input aria-label="Antal" defaultValue="" />
+      </ModalDrawer>
+    ) : null;
+  }
+
+  it("slides out after the page clears the selection, then unmounts", () => {
+    vi.useFakeTimers();
+    setMotion(false);
+    const { rerender } = render(<Page selected="Kaffe" />);
+    expect(screen.getByRole("dialog", { name: "Kaffe" })).toHaveAttribute("data-state", "open");
+
+    rerender(<Page selected={null} />);
+    expect(screen.getByRole("dialog", { name: "Kaffe" })).toHaveAttribute("data-state", "closed");
+
+    act(() => {
+      vi.advanceTimersByTime(EXIT_MS + 50);
+    });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("starts with a fresh form each time it opens", () => {
+    vi.useFakeTimers();
+    setMotion(false);
+    const { rerender } = render(<Page selected="Kaffe" />);
+    fireEvent.change(screen.getByLabelText("Antal"), { target: { value: "7" } });
+    rerender(<Page selected={null} />);
+    // Reopened during the slide-out: still a new form.
+    rerender(<Page selected="Kaffe" />);
+    expect(screen.getByLabelText("Antal")).toHaveValue("");
+  });
+
+  it("unmounts at once with reduced motion", () => {
+    setMotion(true);
+    const { rerender } = render(<Page selected="Kaffe" />);
+    rerender(<Page selected={null} />);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 });
