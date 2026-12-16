@@ -2,7 +2,8 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { api } from "@/lib/api";
+import { api, getApiBaseUrl } from "@/lib/api";
+import { BrowserAlerts } from "./PushControls";
 import { formatDateTime, formatDkk } from "@/utils/format";
 import { useT } from "@/i18n";
 import type { AppNotification } from "@/types/api";
@@ -83,9 +84,13 @@ export default function NotificationBell() {
     };
     const first = setTimeout(tick, 0);
     const timer = setInterval(tick, POLL_MS);
+    const stream = typeof EventSource === "undefined" ? null :
+      new EventSource(getApiBaseUrl() + "/api/v1/notifications/stream", {withCredentials:true});
+    if (stream) stream.onmessage = tick;
     document.addEventListener("visibilitychange", tick);
     return () => {
       cancelled = true;
+      stream?.close();
       clearTimeout(first);
       clearInterval(timer);
       document.removeEventListener("visibilitychange", tick);
@@ -165,6 +170,7 @@ export default function NotificationBell() {
               </button>
             ) : null}
           </div>
+          <BrowserAlerts />
           {items.length === 0 ? (
             <p className="px-4 py-8 text-center text-xs text-foreground-muted">{t("No notifications yet.")}</p>
           ) : (

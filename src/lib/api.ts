@@ -957,6 +957,8 @@ export const api = {
 
   // 15d. POS device pairing (devices then call the API with their own bearer token)
   devices: {
+    syncStatus: (id:string) => request<ApiResponse<{registered:boolean; fcmEnabled:boolean; pending:number; failures:number; lastSync:string|null}>>(`/api/v1/devices/${id}/sync-status`),
+    requestSync: (id:string) => request<ApiResponse<{eventId:string}>>(`/api/v1/devices/${id}/sync`, {method:"POST"}),
     list: () => request<ApiResponse<PairedDevice[]>>("/api/v1/devices"),
     createPairingCode: (data: { name: string; branchId?: string | null }) =>
       request<ApiResponse<PairingCode>>("/api/v1/devices/pairing-codes", {
@@ -1028,6 +1030,9 @@ export const api = {
   },
 
   notifications: {
+    preferences: () => request<ApiResponse<{webPushPublicKey:string|null}>>("/api/v1/notifications/preferences"),
+    subscribe: (data:PushSubscriptionJSON | {endpoint:string; enabled:false}) => request<ApiResponse<{enabled:boolean}>>("/api/v1/notifications/preferences", {method:"POST",body:JSON.stringify(data)}),
+    deliveries: (id:string) => request<ApiResponse<Array<{id:string; topic:string; createdAt:string; attempts:number; acceptedAt:string|null; syncedAt:string|null; lastError:string|null}>>>(`/api/v1/notifications/deliveries?deviceId=${id}`),
     list: (params: { unreadOnly?: boolean; limit?: number } = {}) =>
       request<ApiResponse<NotificationListResponse>>(`/api/v1/notifications${buildQueryString(params)}`),
     markRead: (id: string) => request<ApiResponse<AppNotification>>(`/api/v1/notifications/${id}/read`, { method: "POST" }),

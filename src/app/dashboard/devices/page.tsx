@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
+import { DeviceSync } from "@/components/dashboard/PushControls";
 import { api } from "@/lib/api";
 import { formatDateTime, getErrorMessage } from "@/utils/format";
 import ToastBanner, { type ToastMessage } from "@/components/ui/ToastBanner";
@@ -281,6 +282,7 @@ export default function DevicesPage() {
                     <td className="p-3.5">
                       <span className="font-semibold text-foreground">{d.registerName}</span>
                       <span className="block font-mono text-[11px] text-foreground-muted">{d.terminalId}</span>
+                      {d.active && <DeviceSync id={d.id} manage={can.shop} />}
                     </td>
                     <td className="p-3.5 text-foreground-muted">{branchName(d.branchId)}</td>
                     <td className="p-3.5 font-mono text-foreground-muted">{d.tokenPrefix}…</td>
