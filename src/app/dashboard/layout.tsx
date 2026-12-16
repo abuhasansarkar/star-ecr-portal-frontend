@@ -4,6 +4,7 @@ import React, { useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/hooks";
 import PortalShell from "@/components/dashboard/PortalShell";
+import RestrictionNotice from "@/components/dashboard/RestrictionNotice";
 import ConnectionProblem from "@/components/ui/ConnectionProblem";
 import { Button } from "@/components/ui/primitives";
 
@@ -23,6 +24,8 @@ export default function DashboardLayout({
     if (isLoading || accessDenied || (unreachable && !user)) return;
     if (!user) {
       router.replace("/login");
+    } else if (user.role === "admin") {
+      router.replace("/admin");
     } else if (!user.cvr) {
       router.replace("/onboarding/cvr");
     }
@@ -43,6 +46,7 @@ export default function DashboardLayout({
   }
 
   // Also hold back pages until CVR onboarding is done: every merchant API call would 403 before then.
+  if (user?.role === "admin") return null;
   if (isLoading || !user || !user.cvr) {
     return (
       <PortalShell>
@@ -60,6 +64,7 @@ export default function DashboardLayout({
 
   return (
     <PortalShell>
+      <RestrictionNotice />
       {/* Keyed by route so every page fades in when you navigate. */}
       <div key={pathname} className="sp-page">
         {children}

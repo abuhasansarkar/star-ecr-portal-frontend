@@ -13,7 +13,6 @@ export default function Navbar() {
 
   const navLinks = [
     { href: "/signup", label: "Onboarding" },
-    { href: "/admin/whitelist", label: "Whitelist" },
     ...(user ? [{ href: "/dashboard", label: "Dashboard" }] : []),
   ];
 

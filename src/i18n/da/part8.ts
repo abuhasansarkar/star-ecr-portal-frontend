@@ -1,26 +1,11 @@
 // Danish UI text, part 8: production polish (admin invoices, international merchants without CVR).
 export const part8: Record<string, string> = {
   // Admin: subscription invoices
-  "Subscription Invoices": "Abonnementsfakturaer",
-  "Merchant invoices, bank transfers & overdue accounts": "Forhandlerfakturaer, bankoverførsler og forfaldne konti",
-  "Could not load invoices.": "Kunne ikke hente fakturaer.",
-  "Invoice {number} is marked as paid.": "Faktura {number} er markeret som betalt.",
-  "Could not mark the invoice as paid.": "Kunne ikke markere fakturaen som betalt.",
   "Open invoices": "Åbne fakturaer",
   "Outstanding incl. VAT": "Udestående inkl. moms",
   "Subscription invoices": "Abonnementsfakturaer",
-  "Mark an invoice as paid when the bank transfer has arrived. The merchant's subscription becomes active again straight away.":
-    "Marker en faktura som betalt, når bankoverførslen er modtaget. Forhandlerens abonnement bliver straks aktivt igen.",
-  "Filter invoices": "Filtrer fakturaer",
   "Due": "Forfald",
-  "No open invoices": "Ingen åbne fakturaer",
   "No invoices": "Ingen fakturaer",
-  "Every issued invoice has been paid.": "Alle udstedte fakturaer er betalt.",
-  "Paid {date}": "Betalt {date}",
-  "Mark paid": "Marker som betalt",
-  "Mark invoice {number} as paid?": "Marker faktura {number} som betalt?",
-  "Only do this when {amount} from {company} has arrived in the bank account. This is recorded in the audit log with your name.":
-    "Gør det kun, når {amount} fra {company} er gået ind på bankkontoen. Det registreres i revisionsloggen med dit navn.",
 
   // Admin: international merchants (no Danish CVR)
   "International Merchants": "Internationale forhandlere",

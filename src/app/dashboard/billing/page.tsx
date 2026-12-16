@@ -8,7 +8,7 @@ import ToastBanner, { type ToastMessage } from "@/components/ui/ToastBanner";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import { Badge, Button, CardSkeleton, EmptyState, Section, Skeleton } from "@/components/ui/primitives";
 import { useT } from "@/i18n";
-import type { BillingInvoice, BillingOverview, BillingPlan, PlanLimits, SubscriptionStatus } from "@/types/api";
+import type { BillingInterval, BillingInvoice, BillingOverview, BillingPlan, PlanLimits, SubscriptionStatus } from "@/types/api";
 
 const STATUS: Record<SubscriptionStatus, { tone: "success" | "info" | "warning" | "error" | "neutral"; label: string }> = {
   trialing: { tone: "info", label: "Free trial" },
@@ -33,6 +33,7 @@ export default function BillingPage() {
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [pending, setPending] = useState<BillingPlan | null>(null);
+  const [chosenInterval, setChosenInterval] = useState<BillingInterval | null>(null);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [busy, setBusy] = useState(false);
   const [openingInvoice, setOpeningInvoice] = useState<string | null>(null);
@@ -54,11 +55,23 @@ export default function BillingPage() {
   // Past due still means "on a plan" (just with growth blocked until the invoice is paid).
   const onPlan = isPaidActive || sub?.status === "past_due";
 
+  // A paid year cannot turn into a monthly plan before it ends.
+  const paidYear = isPaidActive && sub?.billingInterval === "year";
+  const sellsYearly = (data?.plans ?? []).some((p) => p.yearlyPrice !== null);
+  const interval: BillingInterval = paidYear ? "year" : (chosenInterval ?? "month");
+  const priceOf = (p: BillingPlan) => (interval === "year" ? p.yearlyPrice : p.price);
+  /** What the next invoice comes to, with the registers above the included number. */
+  const chargeInclVat = (p: BillingPlan) => {
+    const extra = p.extraRegisterPrice && p.limits.registers !== null && data ? Math.max(0, data.usage.registers - p.limits.registers) * p.extraRegisterPrice : 0;
+    const withVat = p.price ? p.priceInclVat / p.price : 1;
+    return (interval === "year" ? (p.yearlyPriceInclVat ?? 0) : p.priceInclVat) + extra * withVat * (interval === "year" ? 12 : 1);
+  };
+
   const choosePlan = async () => {
     if (!pending) return;
     setBusy(true);
     try {
-      await api.billing.choosePlan(pending.code);
+      await api.billing.choosePlan(pending.code, interval);
       setToast({ type: "success", message: t("You are now on the {plan} plan.", { plan: pending.name }) });
       setPending(null);
       reload();
@@ -129,10 +142,11 @@ export default function BillingPage() {
 
   const planAction = (p: BillingPlan) => {
     if (!sub) return null;
-    const current = onPlan && sub.plan === p.code;
-    if (current) return <Badge tone="success">{t("Current plan")}</Badge>;
+    const samePlan = onPlan && sub.plan === p.code;
+    if (samePlan && sub.billingInterval === interval) return <Badge tone="success">{t("Current plan")}</Badge>;
+    if (priceOf(p) === null) return <p className="text-xs text-foreground-muted">{t("Only sold by the month")}</p>;
     const currentPrice = data?.plans.find((x) => x.code === sub.plan)?.price ?? 0;
-    const label = onPlan ? (p.price > currentPrice ? t("Upgrade") : t("Downgrade")) : t("Choose {plan}", { plan: p.name });
+    const label = samePlan ? t("Switch to yearly") : onPlan ? (p.price > currentPrice ? t("Upgrade") : t("Downgrade")) : t("Choose {plan}", { plan: p.name });
     return (
       <Button size="sm" variant={onPlan && p.price < currentPrice ? "secondary" : "primary"} disabled={sub.status === "past_due"} onClick={() => setPending(p)}>
         {label}
@@ -143,7 +157,13 @@ export default function BillingPage() {
   const confirmText = () => {
     if (!pending || !sub || !data) return "";
     const currentPrice = data.plans.find((x) => x.code === sub.plan)?.price ?? 0;
-    if (!isPaidActive) return t("A monthly invoice of {amount} incl. VAT is issued today, and the plan starts now.", { amount: formatDkk(pending.priceInclVat) });
+    const amount = formatDkk(chargeInclVat(pending));
+    if (!isPaidActive) {
+      return interval === "year"
+        ? t("A yearly invoice of {amount} incl. VAT is issued today, and the plan starts now.", { amount })
+        : t("A monthly invoice of {amount} incl. VAT is issued today, and the plan starts now.", { amount });
+    }
+    if (interval !== sub.billingInterval) return t("The year starts now. A yearly invoice of {amount} incl. VAT is issued today, less the part of this month you have already paid for.", { amount });
     if (pending.price > currentPrice) return t("The upgrade starts now. You pay the price difference for the days left in this period; the next renewal is at the new price.");
     return t("The downgrade starts now. There is no refund for the rest of this period; the next renewal is at the lower price.");
   };
@@ -215,18 +235,40 @@ export default function BillingPage() {
         </div>
       </Section>
 
-      <Section title={t("Plans")} description={t("Prices per month. All plans include sales, receipts, refunds, SAF-T, Z-reports, inventory and loyalty.")}>
+      <Section title={t("Plans")} description={t("All plans include sales, receipts, refunds, SAF-T, Z-reports, inventory and loyalty.")}>
+        {sellsYearly ? (
+          <div role="group" aria-label={t("Billing period")} className="mx-5 mb-4 inline-flex rounded-lg border border-border p-0.5">
+            {(["month", "year"] as const).map((value) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={interval === value}
+                disabled={paidYear && value === "month"}
+                onClick={() => setChosenInterval(value)}
+                className={`rounded-md px-3 py-1 text-xs font-semibold disabled:opacity-50 ${interval === value ? "bg-accent text-accent-foreground" : "text-foreground-muted hover:text-foreground"}`}
+              >
+                {value === "month" ? t("Monthly") : t("Yearly")}
+              </button>
+            ))}
+          </div>
+        ) : null}
         <div className="grid gap-4 p-5 pt-0 md:grid-cols-3">
           {(data?.plans ?? []).map((p) => (
             <div key={p.code} className={`flex flex-col rounded-2xl border p-5 ${onPlan && sub?.plan === p.code ? "border-accent ring-2 ring-accent/30" : "border-border"}`}>
               <h3 className="text-base font-extrabold text-foreground">{p.name}</h3>
-              <p className="mt-1 font-mono text-2xl font-extrabold text-foreground">{formatDkk(p.price)}</p>
-              <p className="text-[11px] text-foreground-muted">{t("excl. VAT per month ({amount} incl. VAT)", { amount: formatDkk(p.priceInclVat) })}</p>
+              <p className="mt-1 font-mono text-2xl font-extrabold text-foreground">{formatDkk(priceOf(p))}</p>
+              <p className="text-[11px] text-foreground-muted">
+                {interval === "year" ? t("excl. VAT per year ({amount} incl. VAT)", { amount: formatDkk(p.yearlyPriceInclVat) }) : t("excl. VAT per month ({amount} incl. VAT)", { amount: formatDkk(p.priceInclVat) })}
+              </p>
               <ul className="my-4 flex-1 space-y-1 text-xs text-foreground">
                 {(Object.keys(LIMIT_LABELS) as (keyof PlanLimits)[]).map((k) => (
                   <li key={k}>
                     <span className="font-mono font-bold">{p.limits[k] === null ? t("Unlimited") : p.limits[k]}</span> {t(LIMIT_LABELS[k]).toLowerCase()}
                   </li>
+                ))}
+                {p.extraRegisterPrice ? <li>{t("Extra register: {amount} per month", { amount: formatDkk(p.extraRegisterPrice) })}</li> : null}
+                {(p.features ?? []).map((feature) => (
+                  <li key={feature}>{feature}</li>
                 ))}
               </ul>
               <div>{planAction(p)}</div>

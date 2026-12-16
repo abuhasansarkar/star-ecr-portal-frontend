@@ -281,6 +281,76 @@ export const serverErrorsDa: Record<string, string> = {
   "Enter your name": "Indtast dit navn",
   "Enter the person's name": "Indtast personens navn",
   "Role must be administrator, manager, supervisor or accountant": "Rollen skal være administrator, leder, supervisor eller bogholder",
+
+  // Platform console, support and notifications
+  "This register has no active pairing.": "Kassen har ingen aktiv parring.",
+  "Enter a valid price in øre.": "Angiv en gyldig pris.",
+  "A plan can list up to 20 features.": "En plan kan vise højst 20 funktioner.",
+  "Invalid selection.": "Ugyldigt valg.",
+  "Use a short lowercase plan code.": "Brug en kort plankode med små bogstaver.",
+  "The trial uses this plan, so it cannot be archived.": "Prøveperioden bruger planen, så den kan ikke arkiveres.",
+  "Choose 1 to 90 days.": "Vælg 1 til 90 dage.",
+  "Only a trial can be extended.": "Kun en prøveperiode kan forlænges.",
+  "Use dates as YYYY-MM-DD.": "Skriv datoer som ÅÅÅÅ-MM-DD.",
+  "Configure email delivery first.": "Sæt først e-mail op på serveren.",
+  "Enter a valid email.": "Angiv en gyldig e-mail.",
+  "The invitation email could not be sent. Please try again shortly.": "Invitationen kunne ikke sendes. Prøv igen om lidt.",
+  "Verify the CVR before reactivating this account.": "Verificér CVR-nummeret, før kontoen genaktiveres.",
+  "Cancel the subscription before closing the account.": "Opsig abonnementet, før kontoen lukkes.",
+  "A card payment is still pending. Wait until it is settled.": "En kortbetaling afventer stadig. Vent, til den er afsluttet.",
+  "Nothing is waiting for verification on this account.": "Intet afventer verificering på kontoen.",
+  "The owner's email is not verified, so the account cannot be recovered by email.":
+    "Ejerens e-mail er ikke bekræftet, så adgangen kan ikke genoprettes via e-mail.",
+  "Choose 1 to 50 recipients.": "Vælg 1 til 50 modtagere.",
+  "Record not found.": "Posten blev ikke fundet.",
+  "This announcement was already sent or cancelled.": "Meddelelsen er allerede sendt eller annulleret.",
+  "Choose a future time.": "Vælg et tidspunkt i fremtiden.",
+  "Choose a time within one year.": "Vælg et tidspunkt inden for et år.",
+  "Only a failed delivery can be retried.": "Kun en fejlet levering kan sendes igen.",
+  "The start date must be before the end date.": "Startdatoen skal ligge før slutdatoen.",
+  "Choose a period of up to three years.": "Vælg en periode på højst tre år.",
+  "Only a pending invitation can be revoked.": "Kun en afventende invitation kan trækkes tilbage.",
+  "A different Super Admin must change your membership.": "En anden superadministrator skal ændre dit medlemskab.",
+  "Your own access has changed.": "Din egen adgang er ændret.",
+  "This person already has that role.": "Personen har allerede den rolle.",
+  "Ticket not found.": "Sagen blev ikke fundet.",
+  "Staff only.": "Kun for StarPay-medarbejdere.",
+  "Reopen the ticket first.": "Genåbn sagen først.",
+  "Choose the team to escalate to.": "Vælg det team, sagen skal eskaleres til.",
+  "Choose a PNG, JPEG or WebP image.": "Vælg et billede i PNG, JPEG eller WebP.",
+  "Image type mismatch.": "Filen passer ikke til billedtypen.",
+  "A ticket can have up to 20 screenshots.": "En sag kan have højst 20 skærmbilleder.",
+  "This access request is no longer active.": "Adgangsanmodningen er ikke længere aktiv.",
+  "Your platform role does not include this action.": "Din platformrolle giver ikke adgang til dette.",
+  "Reopen the ticket before assigning it.": "Genåbn sagen, før den tildeles.",
+  "An active ticket assigned to you is required.": "Det kræver en aktiv sag, der er tildelt dig.",
+  "This information is not part of support access.": "Disse oplysninger er ikke en del af supportadgangen.",
+  "Support access has ended.": "Supportadgangen er ophørt.",
+  "Merchant owner required.": "Kun virksomhedens ejer kan gøre dette.",
+  "Nobody matches this audience right now.": "Ingen passer til målgruppen lige nu.",
+  "A yearly subscription cannot change to monthly before the paid period ends.":
+    "Et årligt abonnement kan ikke skifte til månedligt, før den betalte periode slutter.",
+  "The payment date must be between the invoice date and today.": "Betalingsdatoen skal ligge mellem fakturadatoen og i dag.",
+  "This merchant is suspended.": "Virksomheden er suspenderet.",
+  "New sales are paused. Contact StarPay support.": "Nye salg er sat på pause. Kontakt StarPay.",
+  "Only earlier real payments can be recovered during suspension.":
+    "Under en suspendering kan kun tidligere rigtige betalinger gendannes.",
+  "Platform staff required.": "Kun for StarPay-medarbejdere.",
+  "Active platform access and two-factor authentication required.": "Det kræver aktiv platformadgang og totrinslogin.",
+  "Use the platform workspace.": "Brug platformkonsollen.",
+  "Unknown setting.": "Ukendt indstilling.",
+  "This person already has a platform account.": "Personen har allerede en platformkonto.",
+  "This email belongs to a merchant or team login. Use a separate staff email.":
+    "E-mailen bruges af en virksomhed eller et teammedlem. Brug en særskilt medarbejder-e-mail.",
+  "This email already has a StarPay account. Sign in and open the invitation link again.":
+    "E-mailen har allerede en StarPay-konto. Log ind, og åbn invitationslinket igen.",
+  "Use a dedicated staff account.": "Brug en særskilt medarbejderkonto.",
+  "Sign in with the invited email on an account without a company.": "Log ind med den inviterede e-mail på en konto uden virksomhed.",
+  "Invalid notification request.": "Ugyldig anmodning om beskeder.",
+  "Browser push is not configured.": "Browserbeskeder er ikke sat op på serveren.",
+  "Unsubscribe from the previous account first.": "Afmeld først beskeder på den forrige konto.",
+  "This invitation was withdrawn. Ask for a new one.": "Invitationen er trukket tilbage. Bed om en ny.",
+  "This invitation has already been used.": "Invitationen er allerede brugt.",
 };
 
 const WHY: Record<string, string> = {
@@ -310,12 +380,19 @@ const RIGHTS: Record<string, string> = {
   systemSettings: "systemindstillinger",
 };
 const STATUS: Record<string, string> = { paid: "betalt", void: "annulleret", declined: "afvist", canceled: "annulleret", expired: "udløbet", error: "fejl", refunded: "refunderet" };
+const READINESS: Record<string, string> = { "email verified": "bekræftet e-mail", "cvr verified": "verificeret CVR", branch: "butik", "register paired": "parret kasse" };
+const ACCOUNT_STATES: Record<string, string> = { "not activated yet": "ikke aktiveret endnu", active: "aktiv", "pending setup": "ikke sat op endnu", suspended: "suspenderet", closed: "lukket", deactivated: "deaktiveret" };
 const word = (list: Record<string, string>, key: string) => list[key] ?? key;
 /** "12.50" → "12,50" */
 const amount = (value: string) => value.replace(".", ",");
 
 /** Messages with a name, a number or an amount in them. */
 export const serverErrorPatternsDa: [RegExp, (...groups: string[]) => string][] = [
+  [/^The (.+) plan has no yearly price\.$/, (plan) => `${plan} har ingen årspris.`],
+  [/^The (.+) plan has no yearly price, so it can be chosen when the paid year ends\.$/, (plan) => `${plan} har ingen årspris, så planen kan først vælges, når det betalte år slutter.`],
+  [/^Enter a whole number from (\d+) to (\d+)\.$/, (min, max) => `Angiv et helt tal fra ${min} til ${max}.`],
+  [/^Not ready for activation\. Missing: (.+)\.$/, (list) => `Ikke klar til aktivering. Mangler: ${list.split(", ").map((item) => word(READINESS, item)).join(", ")}.`],
+  [/^This account is (.+), so it cannot be changed this way\.$/, (state) => `Kontoen er ${word(ACCOUNT_STATES, state)}, så den kan ikke ændres på denne måde.`],
   [/^Company with CVR (\d+) is inactive \((.+)\) and cannot be registered\.$/, (cvr) => `Virksomheden med CVR ${cvr} er ikke aktiv og kan ikke oprettes.`],
   [/^A StarPay account is already registered for CVR number (\d+)\./, (cvr) => `Der findes allerede en StarPay-konto for CVR ${cvr}. Log ind med den, eller kontakt StarPay.`],
   [/^No company found for CVR (.+)$/, (cvr) => `Ingen virksomhed fundet for CVR ${cvr}`],

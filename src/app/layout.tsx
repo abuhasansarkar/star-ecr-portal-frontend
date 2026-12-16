@@ -5,6 +5,7 @@ import "./globals.css";
 import { AuthProvider } from "../context/AuthContext";
 import { ThemeProvider } from "../context/ThemeContext";
 import { LanguageProvider } from "../i18n";
+import { Suspense } from "react";
 import RootMain from "../components/RootMain";
 
 const geistSans = Geist({
@@ -45,7 +46,9 @@ export default function RootLayout({
           <AuthProvider>
             {/* Navbar is hidden on /dashboard and /admin routes — those have their own sidebar */}
             {/* <ConditionalNavbar /> */}
-            <RootMain>{children}</RootMain>
+            <Suspense fallback={<div role="status" className="p-6">StarPay…</div>}>
+              <RootMain>{children}</RootMain>
+            </Suspense>
           </AuthProvider>
         </ThemeProvider>
         </LanguageProvider>

@@ -69,8 +69,7 @@ import {
   CustomerListResponse,
   LoyaltyLedgerEntry,
   LoyaltySettings,
-  AdminBillingInvoice,
-  BillingInvoice,
+  BillingInterval,
   BillingOverview,
   PlanCode,
   Subscription,
@@ -181,7 +180,7 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(
+export async function request<T>(
   endpoint: string,
   options: RequestInit & { timeoutMs?: number } = {}
 ): Promise<T> {
@@ -269,7 +268,7 @@ async function request<T>(
   return data as T;
 }
 
-async function downloadFileFromApi(endpoint: string, fallbackFilename: string): Promise<void> {
+export async function downloadFileFromApi(endpoint: string, fallbackFilename: string): Promise<void> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), DOWNLOAD_TIMEOUT_MS);
   let response: Response;
@@ -1053,16 +1052,14 @@ export const api = {
 
   billing: {
     overview: () => request<ApiResponse<BillingOverview>>("/api/v1/billing"),
-    choosePlan: (plan: PlanCode) => request<ApiResponse<Subscription>>("/api/v1/billing/plan", { method: "POST", body: JSON.stringify({ plan }) }),
+    choosePlan: (plan: PlanCode, interval: BillingInterval = "month") =>
+      request<ApiResponse<Subscription>>("/api/v1/billing/plan", { method: "POST", body: JSON.stringify({ plan, interval }) }),
     cancel: () => request<ApiResponse<Subscription>>("/api/v1/billing/cancel", { method: "POST" }),
     resume: () => request<ApiResponse<Subscription>>("/api/v1/billing/resume", { method: "POST" }),
     /** Printable invoice (HTML). */
     invoiceHtml: (id: string) => request<string>(`/api/v1/billing/invoices/${id}`, { headers: { Accept: "text/html" } }),
-    /** StarPay admins: invoices of every merchant. */
-    adminInvoices: (status: "open" | "paid" | "void" | "all" = "open") =>
-      request<ApiResponse<AdminBillingInvoice[]>>(`/api/v1/billing/admin/invoices${buildQueryString({ status })}`),
+    /** Platform staff: a printable copy of any merchant's invoice. */
     adminInvoiceHtml: (id: string) => request<string>(`/api/v1/billing/admin/invoices/${id}`, { headers: { Accept: "text/html" } }),
-    adminMarkPaid: (id: string) => request<ApiResponse<BillingInvoice>>(`/api/v1/billing/admin/invoices/${id}/mark-paid`, { method: "POST" }),
   },
 
   payments: {

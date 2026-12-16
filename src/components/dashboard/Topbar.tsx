@@ -22,6 +22,7 @@ const pageTitles: Record<string, { title: string; subtitle: string }> = {
   "/dashboard/categories": { title: "Product Categories", subtitle: "Grouped POS menus & multi-product batch creation" },
   "/dashboard/inventory": { title: "Inventory", subtitle: "Stock levels, goods received, counts & low-stock alerts" },
   "/dashboard/customers": { title: "Customers & Loyalty", subtitle: "Customer register, loyalty points & GDPR requests" },
+  "/dashboard/support": { title: "Support", subtitle: "Ask StarPay for help & decide who may see your data" },
   "/dashboard/billing": { title: "Subscription & Billing", subtitle: "Your StarPay plan, usage limits & invoices" },
   "/dashboard/payments": { title: "Payments & POS Ledger", subtitle: "Live sales receipts, refunds, test checkout & tender methods" },
   "/dashboard/analytics": { title: "Sales & VAT Reports", subtitle: "Sales by product, category, time & staff, plus moms for the VAT return" },
@@ -35,10 +36,6 @@ const pageTitles: Record<string, { title: string; subtitle: string }> = {
   "/dashboard/team": { title: "Team & Access", subtitle: "Invite your team with their own logins, roles and access dates" },
   "/dashboard/company": { title: "Company Profile", subtitle: "Official Erhvervsstyrelsen business registry records" },
   "/dashboard/settings": { title: "Portal Settings", subtitle: "Security preferences, API endpoints & display theme" },
-  "/admin/merchants": { title: "Merchant Verification", subtitle: "Manual CVR ownership review queue" },
-  "/admin/invoices": { title: "Subscription Invoices", subtitle: "Merchant invoices, bank transfers & overdue accounts" },
-  "/admin/whitelist": { title: "International Merchants", subtitle: "Businesses approved to sign up without a Danish CVR" },
-  "/admin": { title: "Administration", subtitle: "StarPay system management" },
 };
 
 export default function Topbar({ onOpenSidebar }: TopbarProps) {

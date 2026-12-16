@@ -200,7 +200,7 @@ const BADGE_TONES: Record<BadgeTone, string> = {
 };
 
 export function Badge({ tone = "neutral", children, className }: { tone?: BadgeTone; children: React.ReactNode; className?: string }) {
-  return <span className={cx("inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide", BADGE_TONES[tone], className)}>{children}</span>;
+  return <span className={cx("inline-flex items-center whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide", BADGE_TONES[tone], className)}>{children}</span>;
 }
 
 /** Status of a POS receipt, translated and colour-coded the same on every page. */

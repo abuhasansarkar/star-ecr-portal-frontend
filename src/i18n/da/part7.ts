@@ -44,8 +44,8 @@ export const part7: Record<string, string> = {
   "Usage": "Forbrug",
   "unlimited": "ubegrænset",
   "Plans": "Planer",
-  "Prices per month. All plans include sales, receipts, refunds, SAF-T, Z-reports, inventory and loyalty.":
-    "Priser pr. måned. Alle planer omfatter salg, kvitteringer, refusioner, SAF-T, Z-rapporter, lager og loyalitet.",
+  "All plans include sales, receipts, refunds, SAF-T, Z-reports, inventory and loyalty.":
+    "Alle planer omfatter salg, kvitteringer, refusioner, SAF-T, Z-rapporter, lager og loyalitet.",
   "excl. VAT per month ({amount} incl. VAT)": "ekskl. moms pr. måned ({amount} inkl. moms)",
   "Unlimited": "Ubegrænset",
   "Invoices": "Fakturaer",

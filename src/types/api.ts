@@ -134,9 +134,17 @@ export interface Session {
   userAgent?: string | null;
 }
 
+/** Set while StarPay has suspended or closed the account. */
+export interface AccountRestriction {
+  status: "suspended" | "closed";
+  reason: string;
+  since: string;
+}
+
 export interface MerchantProfileResponse {
   user: User;
   session?: Session;
+  restriction?: AccountRestriction | null;
 }
 
 export interface HealthCheckResponse {
@@ -1108,7 +1116,7 @@ export interface LoyaltySettings {
   updatedAt: string | null;
 }
 
-export type PlanCode = "starter" | "business" | "pro";
+export type PlanCode = string;
 export type SubscriptionStatus = "trialing" | "active" | "past_due" | "canceled" | "expired";
 export interface PlanLimits {
   registers: number | null;
@@ -1122,13 +1130,22 @@ export interface BillingPlan {
   name: string;
   price: number;
   priceInclVat: number;
+  /** Null: the plan is only sold by the month. */
+  yearlyPrice: number | null;
+  yearlyPriceInclVat: number | null;
+  /** Per month, for each register above the included number; null: not sold. */
+  extraRegisterPrice: number | null;
+  features: string[];
   limits: PlanLimits;
 }
+
+export type BillingInterval = "month" | "year";
 
 export interface Subscription {
   plan: PlanCode;
   planName: string;
   status: SubscriptionStatus;
+  billingInterval: BillingInterval;
   provider: string;
   trialEndsAt: string | null;
   currentPeriodStart: string | null;
@@ -1154,12 +1171,6 @@ export interface BillingInvoice {
   dueAt: string;
   paidAt: string | null;
   overdue: boolean;
-}
-
-/** Invoice row in the StarPay admin list (all merchants). */
-export interface AdminBillingInvoice extends BillingInvoice {
-  merchantEmail: string;
-  companyName: string | null;
 }
 
 export interface BillingOverview {

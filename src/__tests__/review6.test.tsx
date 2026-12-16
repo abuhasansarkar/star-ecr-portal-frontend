@@ -28,7 +28,7 @@ import { api, ApiError } from "@/lib/api";
 import { AuthContext } from "@/context/AuthContext";
 import CustomersPage from "@/app/dashboard/customers/page";
 import CompliancePage from "@/app/dashboard/compliance/page";
-import MerchantVerificationPage from "@/app/admin/merchants/page";
+import MerchantVerificationPage from "@/app/admin/compliance/cvr/page";
 import WhitelistPage from "@/app/admin/whitelist/page";
 import PaymentMethodSplit from "@/components/payments/PaymentMethodSplit";
 import ReceiptDrawer from "@/components/payments/ReceiptDrawer";

@@ -52,14 +52,14 @@ const loyalty = { enabled: true, pointsPerDkk: 1, rewardThresholdPoints: 100, re
 
 const day = 86_400_000;
 const overview = (over: Partial<BillingOverview> = {}): BillingOverview => ({
-  subscription: { plan: "pro", planName: "Pro", status: "trialing", provider: "manual", trialEndsAt: new Date(Date.now() + 12 * day).toISOString(), currentPeriodStart: null, currentPeriodEnd: null, cancelAtPeriodEnd: false, canceledAt: null },
+  subscription: { plan: "pro", planName: "Pro", status: "trialing", billingInterval: "month", provider: "manual", trialEndsAt: new Date(Date.now() + 12 * day).toISOString(), currentPeriodStart: null, currentPeriodEnd: null, cancelAtPeriodEnd: false, canceledAt: null },
   active: true,
   limits: { registers: null, branches: null, staff: null, teamMembers: null },
   usage: { registers: 1, branches: 1, staff: 2, teamMembers: 0 },
   plans: [
-    { code: "starter", name: "Starter", price: 149, priceInclVat: 186.25, limits: { registers: 1, branches: 1, staff: 5, teamMembers: 1 } },
-    { code: "business", name: "Business", price: 349, priceInclVat: 436.25, limits: { registers: 3, branches: 3, staff: 25, teamMembers: 5 } },
-    { code: "pro", name: "Pro", price: 799, priceInclVat: 998.75, limits: { registers: null, branches: null, staff: null, teamMembers: null } },
+    { code: "starter", name: "Starter", price: 149, priceInclVat: 186.25, yearlyPrice: null, yearlyPriceInclVat: null, extraRegisterPrice: null, features: [], limits: { registers: 1, branches: 1, staff: 5, teamMembers: 1 } },
+    { code: "business", name: "Business", price: 349, priceInclVat: 436.25, yearlyPrice: null, yearlyPriceInclVat: null, extraRegisterPrice: null, features: [], limits: { registers: 3, branches: 3, staff: 25, teamMembers: 5 } },
+    { code: "pro", name: "Pro", price: 799, priceInclVat: 998.75, yearlyPrice: null, yearlyPriceInclVat: null, extraRegisterPrice: null, features: [], limits: { registers: null, branches: null, staff: null, teamMembers: null } },
   ],
   invoices: [],
   provider: { name: "manual", label: "Invoice", simulated: false },
@@ -190,13 +190,31 @@ describe("Billing", () => {
     fireEvent.click(screen.getByRole("button", { name: "Choose Starter" }));
     expect(await screen.findByText(/monthly invoice of 186,25 DKK incl\. VAT/i)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
-    await waitFor(() => expect(m.billing.choosePlan).toHaveBeenCalledWith("starter"));
+    await waitFor(() => expect(m.billing.choosePlan).toHaveBeenCalledWith("starter", "month"));
     expect(await screen.findByText(/you are now on the starter plan/i)).toBeInTheDocument();
+  });
+
+  it("sells a paid year, including the registers above the included number", async () => {
+    const [starter, business, pro] = overview().plans;
+    m.billing.overview.mockReturnValue(ok(overview({
+      usage: { registers: 2, branches: 1, staff: 2, teamMembers: 0 },
+      plans: [{ ...starter, yearlyPrice: 1490, yearlyPriceInclVat: 1862.5, extraRegisterPrice: 50, features: ["Personal onboarding"] }, business, pro],
+    })));
+    m.billing.choosePlan.mockReturnValue(ok({}));
+    render(<BillingPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Yearly" }));
+    expect(screen.getByText("Personal onboarding")).toBeInTheDocument();
+    expect(screen.getAllByText("Only sold by the month")).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: "Choose Starter" }));
+    // 1.490 + 12 months of one extra register at 50, plus 25 % VAT.
+    expect(await screen.findByText(/yearly invoice of 2\.612,50 DKK incl\. VAT/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    await waitFor(() => expect(m.billing.choosePlan).toHaveBeenCalledWith("starter", "year"));
   });
 
   it("explains a past-due subscription and opens the invoice", async () => {
     m.billing.overview.mockReturnValue(ok(overview({
-      subscription: { plan: "starter", planName: "Starter", status: "past_due", provider: "manual", trialEndsAt: null, currentPeriodStart: "2026-11-05T00:00:00Z", currentPeriodEnd: "2026-12-05T00:00:00Z", cancelAtPeriodEnd: false, canceledAt: null },
+      subscription: { plan: "starter", planName: "Starter", status: "past_due", billingInterval: "month", provider: "manual", trialEndsAt: null, currentPeriodStart: "2026-11-05T00:00:00Z", currentPeriodEnd: "2026-12-05T00:00:00Z", cancelAtPeriodEnd: false, canceledAt: null },
       active: false,
       limits: { registers: 1, branches: 1, staff: 5, teamMembers: 1 },
       invoices: [{ id: "i1", invoiceNumber: "SP-000001", plan: "starter", description: "StarPay Starter, monthly subscription", periodStart: "2026-11-05T00:00:00Z", periodEnd: "2026-12-05T00:00:00Z", net: 149, vatRate: 25, vat: 37.25, gross: 186.25, currency: "DKK", status: "open", issuedAt: "2026-11-05T00:00:00Z", dueAt: "2026-11-19T00:00:00Z", paidAt: null, overdue: true }],

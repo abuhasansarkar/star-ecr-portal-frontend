@@ -133,7 +133,7 @@ export default function WhitelistPage() {
   };
 
   return (
-    <div className="p-6 space-y-6 max-w-5xl mx-auto">
+    <div className="space-y-6">
       {/* Page description */}
       <div className="rounded-2xl border border-warning/30 bg-warning-subtle/40 px-5 py-4 flex items-start gap-3">
         <span className="text-warning text-lg mt-0.5">⚠</span>

@@ -18,7 +18,6 @@ export const part1: Record<string, string> = {
   "Creating your login...": "Opretter dit login...",
   "Create login and continue →": "Opret login og fortsæt →",
   "Loading…": "Indlæser…",
-  "Verifying administrator access...": "Kontrollerer administratoradgang...",
   "Could not load merchants awaiting verification.": "Kunne ikke hente virksomheder, der venter på verificering.",
   "{companyName} (CVR {cvr}) is now verified.": "{companyName} (CVR {cvr}) er nu verificeret.",
   "Could not verify the merchant.": "Virksomheden kunne ikke verificeres.",

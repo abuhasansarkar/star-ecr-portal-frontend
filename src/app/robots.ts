@@ -6,7 +6,7 @@ export default function robots(): MetadataRoute.Robots {
     rules: {
       userAgent: "*",
       allow: ["/", "/login", "/signup"],
-      disallow: ["/dashboard", "/admin", "/onboarding", "/accept-invite", "/forgot-password"],
+      disallow: ["/dashboard", "/admin", "/onboarding", "/accept-invite", "/platform-invite", "/forgot-password"],
     },
   };
 }

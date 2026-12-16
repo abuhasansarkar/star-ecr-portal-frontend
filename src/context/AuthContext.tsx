@@ -7,6 +7,7 @@ import {
   MerchantSignupRequest,
   OtpType,
   CryptoWhitelistCheckResult,
+  AccountRestriction,
 } from "../types/api";
 import { api, SESSION_EXPIRED_EVENT } from "../lib/api";
 import { getErrorMessage, getErrorStatus } from "../utils/format";
@@ -24,6 +25,8 @@ interface AuthContextType {
   unreachable: boolean;
   /** Why this team member may not use the portal any more, or null. */
   accessDenied: string | null;
+  /** StarPay has suspended or closed this merchant account, or null. */
+  restriction: AccountRestriction | null;
   /** Resolves with twoFactorRequired when the account needs an authenticator code next. */
   signIn: (email: string, password: string) => Promise<{ twoFactorRequired: boolean }>;
   /** Completes a 2FA sign-in with an authenticator code or a backup code. */
@@ -40,7 +43,7 @@ interface AuthContextType {
 
 export const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-type SessionState = { user: User | null; session: Session | null; accessDenied?: string };
+type SessionState = { user: User | null; session: Session | null; accessDenied?: string; restriction?: AccountRestriction | null };
 
 /** A failure that says nothing about the session: no connection, a timeout or a server error. */
 const isOutage = (err: unknown) => {
@@ -62,6 +65,7 @@ async function fetchCurrentSessionState(): Promise<SessionState | "unreachable">
         return {
           user: profileRes.data.user,
           session: profileRes.data.session || sessionRes.session,
+          restriction: profileRes.data.restriction,
         };
       }
     } catch (err: unknown) {
@@ -89,6 +93,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [sessionExpired, setSessionExpired] = useState(false);
   const [unreachable, setUnreachable] = useState(false);
   const [accessDenied, setAccessDenied] = useState<string | null>(null);
+  const [restriction, setRestriction] = useState<AccountRestriction | null>(null);
 
   const clearError = useCallback(() => setError(null), []);
 
@@ -100,6 +105,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(state.user);
     setSession(state.session);
     setAccessDenied(state.accessDenied ?? null);
+    setRestriction(state.restriction ?? null);
     if (state.user) setSessionExpired(false);
   }, []);
 
@@ -237,6 +243,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         sessionExpired,
         unreachable,
         accessDenied,
+        restriction,
         signIn,
         completeTwoFactor,
         signOut,

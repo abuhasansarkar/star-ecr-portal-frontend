@@ -42,6 +42,9 @@ export function notificationText(n: AppNotification, t: Translate): string {
       return t("Access ended for {name}", { name: s("name") });
     case "device_inactive":
       return t("The device on {name} has not been used for 30 days", { name: s("name") });
+    // Fixed sentences from StarPay; the reason or the ticket is in the body.
+    case "support_notice":
+      return t(n.title);
     default:
       return n.title;
   }

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useSyncExternalStore } from "react";
+import React, { createContext, useContext, useEffect, useSyncExternalStore } from "react";
 import { da } from "./da";
 
 export type Lang = "da" | "en";
@@ -48,36 +48,39 @@ interface I18nValue {
   t: Translate;
 }
 
-// Without a provider (unit tests, isolated components) the UI renders its English source text.
-const I18nContext = createContext<I18nValue>({
-  lang: "en",
-  setLang: () => undefined,
-  t: (text, vars) => interpolate(text, vars),
-});
+function setLang(next: Lang) {
+  try {
+    window.localStorage.setItem(STORAGE_KEY, next);
+  } catch {
+    // storage unavailable (private mode): the choice cannot be kept
+  }
+  listeners.forEach((l) => l());
+}
+
+const valueFor = (lang: Lang): I18nValue => ({ lang, setLang, t: (text, vars) => translate(lang, text, vars) });
+const values: Record<Lang, I18nValue> = { da: valueFor("da"), en: valueFor("en") };
+
+const ProviderContext = createContext(false);
+
+/**
+ * The server always renders Danish; the browser switches to a saved choice right after hydration. Each
+ * component reads the choice itself, because parts of the page inside <Suspense> hydrate later than the rest
+ * and must also start from the Danish HTML.
+ */
+const useLang = () => useSyncExternalStore(subscribe, readStoredLang, () => DEFAULT_LANG);
 
 export function LanguageProvider({ children }: { children: React.ReactNode }) {
-  // The server always renders Danish; the browser switches to a saved choice right after hydration.
-  const lang = useSyncExternalStore(subscribe, readStoredLang, () => DEFAULT_LANG);
-
-  const setLang = useCallback((next: Lang) => {
-    try {
-      window.localStorage.setItem(STORAGE_KEY, next);
-    } catch {
-      // storage unavailable (private mode): the choice lasts for this page only
-    }
-    listeners.forEach((l) => l());
-  }, []);
-
+  const lang = useLang();
   useEffect(() => {
     document.documentElement.lang = lang;
   }, [lang]);
-
-  const value = useMemo<I18nValue>(() => ({ lang, setLang, t: (text, vars) => translate(lang, text, vars) }), [lang, setLang]);
-  return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
+  return <ProviderContext.Provider value={true}>{children}</ProviderContext.Provider>;
 }
 
+/** Without a provider (unit tests, isolated components) the UI renders its English source text. */
 export function useT() {
-  return useContext(I18nContext);
+  const lang = useLang();
+  return values[useContext(ProviderContext) ? lang : "en"];
 }
 
 export function LanguageToggle({ className = "" }: { className?: string }) {
