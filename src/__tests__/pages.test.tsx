@@ -115,6 +115,11 @@ describe("Payments page", () => {
     expect(within(section as HTMLElement).getByText("Visa **** 4242")).toBeInTheDocument();
     expect(within(section as HTMLElement).getByText("Auth code 123456")).toBeInTheDocument();
     expect(m.payments.listIntents).toHaveBeenCalledWith(25);
+    expect(screen.getByText("No receipt linked. Check the payment before charging again.")).toBeInTheDocument();
+    m.payments.listIntents.mockReturnValue(ok([]));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Only live approvals without a receipt" }));
+    expect(await screen.findByText("No unmatched approvals on this page")).toBeInTheDocument();
+    expect(m.payments.listIntents).toHaveBeenCalledWith(26, "unlinked", 0);
   });
 
   it("shows cash rounding on ledger rows", async () => {

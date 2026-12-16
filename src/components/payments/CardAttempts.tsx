@@ -22,13 +22,15 @@ const STATUS: Record<PaymentIntentStatus, { tone: "success" | "info" | "warning"
  */
 export default function CardAttempts({ refreshKey = 0 }: { refreshKey?: number }) {
   const { t } = useT();
+  const [review, setReview] = useState(false);
+  const [offset, setOffset] = useState(0);
   const [items, setItems] = useState<PaymentIntent[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
-    api.payments
-      .listIntents(25)
+    const request = review ? api.payments.listIntents(26, "unlinked", offset) : api.payments.listIntents(25);
+    request
       .then((res) => {
         if (!active) return;
         setItems(res.data);
@@ -42,13 +44,29 @@ export default function CardAttempts({ refreshKey = 0 }: { refreshKey?: number }
     return () => {
       active = false;
     };
-  }, [refreshKey, t]);
+  }, [refreshKey, t, review, offset]);
 
   return (
     <Section
       title={t("Card payment attempts")}
       description={t("Every card terminal attempt, including declined, cancelled and expired ones that never became a receipt.")}
     >
+      <div className="flex flex-wrap gap-4 p-3 text-sm">
+        <label className="flex items-center gap-2">
+          <input type="checkbox" checked={review} onChange={event => {
+            setItems(null);
+            setOffset(0);
+            setReview(event.target.checked);
+          }} />
+          {t("Only live approvals without a receipt")}
+        </label>
+        {review && <>
+          <button className="text-accent disabled:opacity-50" disabled={!items || !offset}
+            onClick={() => { setItems(null); setOffset(offset - 25); }}>{t("Previous")}</button>
+          <button className="text-accent disabled:opacity-50" disabled={!items || items.length <= 25}
+            onClick={() => { setItems(null); setOffset(offset + 25); }}>{t("Next")}</button>
+        </>}
+      </div>
       <div className="overflow-x-auto border-t border-border">
         <table className="w-full border-collapse text-left text-xs">
           <caption className="sr-only">{t("Card payment attempts")}</caption>
@@ -72,11 +90,11 @@ export default function CardAttempts({ refreshKey = 0 }: { refreshKey?: number }
             ) : items.length === 0 ? (
               <tr>
                 <td colSpan={6}>
-                  <EmptyState icon="💳" title={t("No card payments yet")} description={t("Card sales started at a till or in New POS Sale appear here.")} />
+                  <EmptyState icon="💳" title={review ? t("No unmatched approvals on this page") : t("No card payments yet")} description={review ? t("Refresh after pending checkouts finish.") : t("Card sales started at a till or in New POS Sale appear here.")} />
                 </td>
               </tr>
             ) : (
-              items.map((p) => (
+              items.slice(0, 25).map((p) => (
                 <tr key={p.id} className="hover:bg-background-subtle">
                   <td className="whitespace-nowrap p-3.5 text-foreground-muted">{formatDateTime(p.createdAt)}</td>
                   <td className="p-3.5">
@@ -86,6 +104,12 @@ export default function CardAttempts({ refreshKey = 0 }: { refreshKey?: number }
                   <td className="p-3.5 text-right font-mono font-bold text-foreground">{formatDkk(p.amount)}</td>
                   <td className="p-3.5">
                     <Badge tone={STATUS[p.status]?.tone ?? "neutral"}>{t(STATUS[p.status]?.label ?? p.status)}</Badge>
+                    {p.kind === "sale" && !p.isTraining && p.status === "approved" && !p.transactionId && (
+                      <div className="mt-1 font-semibold text-foreground">
+                        {t("No receipt linked. Check the payment before charging again.")}
+                        <div className="font-mono">{p.providerReference || p.id}</div>
+                      </div>
+                    )}
                   </td>
                   <td className="p-3.5 font-mono text-foreground-muted">{[p.cardBrand, p.maskedPan].filter(Boolean).join(" ") || "—"}</td>
                   <td className="p-3.5 text-foreground-muted">

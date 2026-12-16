@@ -18,6 +18,10 @@ import type {
 
 import SkatRecords from "@/components/compliance/SkatRecords";
 import { useT } from "@/i18n";
+function validationLabel(status: string) {
+  return status === "passed" ? "Check passed" : status === "failed" ? "Check failed" : "Unverified";
+}
+
 /** Pretty-prints a JSON string stored by the backend; falls back to the raw text. */
 function prettyJson(raw: string | null | undefined): string {
   if (!raw) return "";
@@ -126,8 +130,10 @@ export default function CompliancePage() {
         periodEnd,
       });
       setToast({
-        type: "success",
-        message: t("SAF-T {exportType} export generated ({transactionCount} receipts).", { exportType: t(EXPORT_TYPES[exportType]).toLowerCase(), transactionCount: res.data.summaryJson.transactionCount }),
+        type: res.data.summaryJson.warnings?.length ? "error" : "success",
+        message: res.data.summaryJson.warnings?.length
+          ? t("SAF-T generated with warnings. Review the export before sharing it.")
+          : t("SAF-T {exportType} export generated ({transactionCount} receipts).", { exportType: t(EXPORT_TYPES[exportType]).toLowerCase(), transactionCount: res.data.summaryJson.transactionCount }),
       });
       await loadAll();
     } catch (err: unknown) {
@@ -269,6 +275,21 @@ export default function CompliancePage() {
                         <td className="p-3.5 text-foreground-muted">{formatDateTime(ex.generatedAt)}</td>
                         <td className="p-3.5 font-mono font-bold text-foreground">
                           {t(EXPORT_TYPES[ex.exportType as keyof typeof EXPORT_TYPES] ?? ex.exportType)} (v{ex.saftVersion})
+                          <div className="mt-1 font-sans text-xs font-medium text-foreground-muted">
+                            {ex.summaryJson.validation ? (
+                              <>
+                                <div>XML · {t(validationLabel(ex.summaryJson.validation.schemaStatus))}</div>
+                                <div>{t("Receipt signatures")} · {t(validationLabel(ex.summaryJson.validation.signatureStatus))}</div>
+                                <div>{t("Financial reconciliation")} · {t(validationLabel(ex.summaryJson.validation.reconciliationStatus))}</div>
+                                <time dateTime={ex.summaryJson.validation.validatedAt}>{formatDateTime(ex.summaryJson.validation.validatedAt)}</time>
+                              </>
+                            ) : <>{t("Validation")} · {t("Unverified")}</>}
+                          </div>
+                          {!!ex.summaryJson.warnings?.length && (
+                            <ul className="mt-2 min-w-52 list-disc space-y-1 whitespace-normal pl-4 font-sans text-sm font-medium text-amber-800 dark:text-amber-300">
+                              {ex.summaryJson.warnings.map((warning, index) => <li key={index}>{warning}</li>)}
+                            </ul>
+                          )}
                         </td>
                         <td className="p-3.5 font-mono text-foreground-muted">
                           {danishDay(new Date(ex.periodStart))} → {danishDay(new Date(ex.periodEnd))}

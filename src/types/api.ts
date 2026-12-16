@@ -642,6 +642,13 @@ export interface SaftExportRecord {
   fileHash: string;
   filePath: string;
   summaryJson: {
+    warnings?: string[];
+    validation?: {
+      schemaStatus: "passed" | "failed" | "unverified";
+      signatureStatus: "passed" | "failed" | "unverified";
+      reconciliationStatus: "passed" | "failed" | "unverified";
+      validatedAt: string;
+    };
     saftVersion: string;
     currency: string;
     transactionCount: number;

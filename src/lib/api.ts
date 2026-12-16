@@ -1070,7 +1070,8 @@ export const api = {
     getIntent: (id: string) => request<ApiResponse<PaymentIntent>>(`/api/v1/payments/intents/${id}`),
     cancelIntent: (id: string) =>
       request<ApiResponse<PaymentIntent>>(`/api/v1/payments/intents/${id}/cancel`, { method: "POST" }),
-    listIntents: (limit = 50) => request<ApiResponse<PaymentIntent[]>>(`/api/v1/payments/intents?limit=${limit}`),
+    listIntents: (limit = 50, review?: "unlinked", offset = 0) =>
+      request<ApiResponse<PaymentIntent[]>>(`/api/v1/payments/intents?limit=${limit}${review ? "&review=unlinked&offset=" + offset : ""}`),
   },
 
   // 15e. Team accounts (owner invites managers and accountants)
