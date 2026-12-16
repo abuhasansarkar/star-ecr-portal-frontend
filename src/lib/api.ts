@@ -82,6 +82,17 @@ import {
   CreatedInvitation,
   InvitationLookup,
 } from "../types/api";
+import type {
+  SkatAuditCategory,
+  SkatAuditLog,
+  SkatJournalEvent,
+  SkatList,
+  SkatListParams,
+  SkatTransaction,
+  SkatTransactionDetail,
+  SkatVerifyResult,
+  SkatZReport,
+} from "../types/skat-api";
 import { buildQueryString } from "../utils/format";
 
 const ENV_API_URL = process.env.NEXT_PUBLIC_API_URL?.trim().replace(/\/+$/, "");
@@ -1155,6 +1166,20 @@ export const api = {
         method: "POST",
         body: JSON.stringify({ syncIds }),
       }),
+  },
+
+  // 17. SKAT records signed on the tills (read-only: only a paired register can create them)
+  skat: {
+    transactions: (params: SkatListParams = {}) =>
+      request<ApiResponse<SkatList<SkatTransaction>>>(`/api/v1/skat/transactions${buildQueryString({ ...params })}`),
+    transaction: (id: string) => request<ApiResponse<SkatTransactionDetail>>(`/api/v1/skat/transactions/${id}`),
+    journalEvents: (params: SkatListParams = {}) =>
+      request<ApiResponse<SkatList<SkatJournalEvent>>>(`/api/v1/skat/journal-events${buildQueryString({ ...params })}`),
+    zReports: (params: SkatListParams = {}) =>
+      request<ApiResponse<SkatList<SkatZReport>>>(`/api/v1/skat/z-reports${buildQueryString({ ...params })}`),
+    auditLogs: (params: SkatListParams & { category?: SkatAuditCategory } = {}) =>
+      request<ApiResponse<SkatList<SkatAuditLog>>>(`/api/v1/skat/audit-logs${buildQueryString({ ...params })}`),
+    verify: () => request<ApiResponse<SkatVerifyResult>>("/api/v1/skat/verify", { timeoutMs: 120_000 }),
   },
 };
 

@@ -13,6 +13,7 @@ import type {
   SaftExportRecord,
 } from "@/types/api";
 
+import SkatRecords from "@/components/compliance/SkatRecords";
 import { useT } from "@/i18n";
 /** Pretty-prints a JSON string stored by the backend; falls back to the raw text. */
 function prettyJson(raw: string | null | undefined): string {
@@ -34,7 +35,7 @@ function firstOfYearIso(): string {
 
 export default function CompliancePage() {
   const { t } = useT();
-  const [tab, setTab] = useState<"saft" | "journal" | "audit" | "sync">("saft");
+  const [tab, setTab] = useState<"saft" | "skat" | "journal" | "audit" | "sync">("saft");
   const [branches, setBranches] = useState<Branch[]>([]);
   const [exportsList, setExportsList] = useState<SaftExportRecord[]>([]);
   const [journal, setJournal] = useState<ElectronicJournalEvent[]>([]);
@@ -188,6 +189,7 @@ export default function CompliancePage() {
       <div role="tablist" aria-label={t("Compliance sections")} className="inline-flex flex-wrap rounded-xl border border-border bg-card p-1">
         {[
           { id: "saft", label: `SAF-T Exports (${exportsList.length})` },
+          { id: "skat", label: t("Signed till records") },
           { id: "journal", label: t("Electronic Journal ({length})", { length: journal.length }) },
           { id: "audit", label: t("Config Audit Logs ({length})", { length: auditLogs.length }) },
           { id: "sync", label: t("Outbound Sync Queue ({length})", { length: syncQueue.length }) },
@@ -341,6 +343,8 @@ export default function CompliancePage() {
             </div>
           </div>
         </div>
+      ) : tab === "skat" ? (
+        <SkatRecords />
       ) : tab === "journal" ? (
         <div className="rounded-2xl border border-border bg-card shadow-xs overflow-hidden">
           <div className="p-4 border-b border-border flex flex-wrap items-center justify-between gap-3">
