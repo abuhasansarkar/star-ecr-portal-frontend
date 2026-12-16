@@ -50,7 +50,7 @@ export function parseMoneyInput(value: string | number | null | undefined): numb
     trimmed = trimmed.replace(/\./g, "").replace(",", ".");
   } else if (trimmed.includes(",")) {
     trimmed = trimmed.replace(",", ".");
-  } else if (/^-?\d{1,3}(\.\d{3})+$/.test(trimmed)) {
+  } else if (/^-?[1-9]\d{0,2}(\.\d{3})+$/.test(trimmed)) {
     // Danish thousands separators without decimals ("1.000" = 1000), mirroring the backend parser.
     trimmed = trimmed.replace(/\./g, "");
   }
@@ -140,13 +140,17 @@ export function buildQueryString(params: Record<string, string | number | boolea
 
 export function downloadCsv(filename: string, headers: string[], rows: (string | number | boolean | null | undefined)[][]) {
   const escape = (val: string | number | boolean | null | undefined) => {
-    const str = val === null || val === undefined ? "" : String(val);
+    // Danish Excel: semicolons between columns and a decimal comma.
+    if (typeof val === "number") return String(val).replace(".", ",");
+    let str = val === null || val === undefined ? "" : String(val);
+    // Text that starts like a formula would be run by the spreadsheet; a leading apostrophe stops that.
+    if (/^[=+\-@\t\r]/.test(str) && !/^[-+]?[\d .,]+$/.test(str)) str = `'${str}`;
     if (/[",;\n\r]/.test(str)) {
       return `"${str.replace(/"/g, '""')}"`;
     }
     return str;
   };
-  const csv = [headers.map(escape).join(","), ...rows.map((r) => r.map(escape).join(","))].join("\n");
+  const csv = [headers.map(escape).join(";"), ...rows.map((r) => r.map(escape).join(";"))].join("\r\n");
   // BOM so Excel opens UTF-8 (æ, ø, å) correctly.
   const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
   const url = URL.createObjectURL(blob);

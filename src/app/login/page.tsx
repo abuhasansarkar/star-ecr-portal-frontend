@@ -1,6 +1,6 @@
 "use client";
 
-import React, { Suspense, useEffect, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useAuth, useOtp } from "@/hooks";
@@ -9,7 +9,7 @@ import SocialLoginButtons from "@/components/signup/SocialLoginButtons";
 import OtpInput from "@/components/signup/OtpInput";
 import PasswordInput from "@/components/ui/PasswordInput";
 import ThemeToggle from "@/components/ThemeToggle";
-import { getErrorMessage } from "@/utils/format";
+import { getErrorMessage, getErrorStatus } from "@/utils/format";
 import { oauthErrorMessage } from "@/utils/googleSignIn";
 
 import { LanguageToggle, useT } from "@/i18n";
@@ -26,11 +26,20 @@ function OAuthErrorNotice() {
   );
 }
 
+/** Google sign-in on an account with two-factor login comes back as /login?twoFactor=1 for the code step. */
+function TwoFactorReturn({ onReturn }: { onReturn: () => void }) {
+  const pending = useSearchParams().get("twoFactor") === "1";
+  useEffect(() => {
+    if (pending) onReturn();
+  }, [pending, onReturn]);
+  return null;
+}
+
 export default function LoginPage() {
   const { t } = useT();
   useDocumentTitle(t("Sign in"));
   const router = useRouter();
-  const { signIn, completeTwoFactor, user, isLoading: authLoading, error: authError } = useAuth();
+  const { signIn, completeTwoFactor, user, isLoading: authLoading, error: authError, sessionExpired } = useAuth();
   const {
     sendOtp,
     verifyOtp,
@@ -61,7 +70,13 @@ export default function LoginPage() {
     if (!authLoading && user) router.replace("/dashboard");
   }, [authLoading, user, router]);
 
-  const sessionNotice = !errorMessage && authError?.includes("expired") ? authError : null;
+  const sessionNotice = !errorMessage && sessionExpired ? authError : null;
+
+  const openTwoFactorStep = useCallback(() => {
+    setTwoFactorStep(true);
+    // A reload should show the normal form again.
+    window.history.replaceState(null, "", "/login");
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -86,7 +101,8 @@ export default function LoginPage() {
     } catch (err: unknown) {
       const msg = getErrorMessage(err, t("Invalid email or password. Please check your credentials."));
       setErrorMessage(msg);
-      if (msg.toLowerCase().includes("verif")) {
+      // Better Auth answers 403 while the email address is not confirmed.
+      if (getErrorStatus(err) === 403 || msg.toLowerCase().includes("verif")) {
         setNeedsEmailVerification(true);
       }
     } finally {
@@ -152,6 +168,9 @@ export default function LoginPage() {
   return (
     <div className="min-h-screen flex flex-col lg:flex-row bg-background">
       <AuthShowcaseRail mode="login" />
+      <Suspense fallback={null}>
+        <TwoFactorReturn onReturn={openTwoFactorStep} />
+      </Suspense>
 
       <div className="flex-1 flex flex-col justify-between px-4 py-6 sm:px-8 lg:px-12 overflow-y-auto">
         <div className="mx-auto w-full max-w-md flex items-center justify-between pb-4">
@@ -391,7 +410,7 @@ export default function LoginPage() {
                 </form>
 
                 <div className="pt-4 text-center border-t border-border text-xs sm:text-sm text-foreground-muted">
-                  Don&apos;t have a merchant account?{" "}
+                  {t("Don't have a merchant account?")}{" "}
                   <Link href="/signup" className="text-accent font-bold hover:underline">
                     {t("Create an account")}
                   </Link>

@@ -11,6 +11,7 @@ import ModalDrawer from "@/components/ui/ModalDrawer";
 import type { CashRegisterReport, PosRegister, ZReportVerifyResult } from "@/types/api";
 
 import { useRefreshKey } from "@/components/dashboard/RefreshContext";
+import { usePermissions } from "@/context/AuthContext";
 import { useT } from "@/i18n";
 import { CardSkeleton, TableSkeleton } from "@/components/ui/primitives";
 const WEB_SCOPE = "web";
@@ -49,7 +50,7 @@ function ReportBreakdown({ report }: { report: CashRegisterReport }) {
               <tr className="border-y border-border text-[11px] text-foreground-muted">
                 <th className="p-2.5">{t("Rate")}</th>
                 <th className="p-2.5 text-right">{t("Net")}</th>
-                <th className="p-2.5 text-right">VAT</th>
+                <th className="p-2.5 text-right">{t("VAT")}</th>
                 <th className="p-2.5 text-right">{t("Gross")}</th>
               </tr>
             </thead>
@@ -128,7 +129,7 @@ function ReportBreakdown({ report }: { report: CashRegisterReport }) {
 
       {report.trainingCount > 0 ? (
         <p className="rounded-xl border border-border bg-background-subtle p-3 text-foreground-muted">
-          {report.trainingCount} training receipt(s) totalling {formatDkk(report.trainingGross)} {t("are listed separately and are not part of the totals.")}
+          {t("{count} training receipts ({amount}) are listed separately and are not part of the totals.", { count: report.trainingCount, amount: formatDkk(report.trainingGross) })}
         </p>
       ) : null}
     </div>
@@ -137,6 +138,7 @@ function ReportBreakdown({ report }: { report: CashRegisterReport }) {
 
 export default function ReportsPage() {
   const { t } = useT();
+  const can = usePermissions();
   const refreshKey = useRefreshKey();
   const [registers, setRegisters] = useState<PosRegister[]>([]);
   const [scope, setScope] = useState<string>(WEB_SCOPE);
@@ -343,6 +345,7 @@ export default function ReportsPage() {
             </button>
             <button
               type="button"
+              hidden={!can.sales}
               onClick={() => setConfirmOpen(true)}
               disabled={!xReport || loading}
               className="rounded-xl bg-accent px-4 py-2 font-semibold text-white hover:bg-accent/90 disabled:opacity-50"
@@ -371,7 +374,7 @@ export default function ReportsPage() {
                 <th className="p-3.5">{t("Closed")}</th>
                 <th className="p-3.5">{t("Receipts")}</th>
                 <th className="p-3.5 text-right">{t("Amount due")}</th>
-                <th className="p-3.5 text-right">VAT</th>
+                <th className="p-3.5 text-right">{t("VAT")}</th>
                 <th className="p-3.5 text-right">{t("Grand total")}</th>
                 <th className="p-3.5 text-right">{t("Actions")}</th>
               </tr>

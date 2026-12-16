@@ -106,6 +106,11 @@ const CONFIGURED_API_URL = ENV_API_URL || "http://localhost:5000";
 
 /** Default per-request timeout. Uploads/exports pass a longer one. */
 const DEFAULT_TIMEOUT_MS = 30_000;
+/** Exports can cover years of sales. */
+const DOWNLOAD_TIMEOUT_MS = 180_000;
+
+const TIMEOUT_MESSAGE = "The server took too long to respond. Please try again.";
+const UNREACHABLE_MESSAGE = "StarPay cannot be reached. Check your internet connection and try again.";
 
 /** Fired on window whenever an authenticated API call returns 401, so the app can drop a dead session. */
 export const SESSION_EXPIRED_EVENT = "starpay:session-expired";
@@ -207,7 +212,7 @@ async function request<T>(
       });
     } catch (err) {
       if (controller.signal.aborted && !options.signal?.aborted) {
-        throw new ApiError(0, "The server took too long to respond. Please try again.");
+        throw new ApiError(0, localizeServerMessage(TIMEOUT_MESSAGE));
       }
       throw err;
     } finally {
@@ -226,17 +231,10 @@ async function request<T>(
         response = await executeFetch();
       } catch (retryErr) {
         if (retryErr instanceof ApiError) throw retryErr;
-        throw new ApiError(
-          0,
-          `Unable to reach the StarPay API server at ${baseUrl}. Please verify the backend is running.`
-        );
+        throw new ApiError(0, localizeServerMessage(UNREACHABLE_MESSAGE));
       }
     } else {
-      const detail =
-        err instanceof Error && err.message && err.message !== "Failed to fetch"
-          ? err.message
-          : `Unable to reach the StarPay API server at ${baseUrl}. Please verify the backend is running.`;
-      throw new ApiError(0, detail);
+      throw new ApiError(0, localizeServerMessage(UNREACHABLE_MESSAGE));
     }
   }
 
@@ -272,23 +270,29 @@ async function request<T>(
 }
 
 async function downloadFileFromApi(endpoint: string, fallbackFilename: string): Promise<void> {
-  const baseUrl = getApiBaseUrl();
-  const response = await fetch(`${baseUrl}${endpoint}`, {
-    method: "GET",
-    credentials: "include",
-  });
-  if (!response.ok) {
-    const errBody = await response.json().catch(() => null);
-    const msg =
-      (errBody && typeof errBody.message === "string" && errBody.message) ||
-      `Download failed with status ${response.status}.`;
-    throw new ApiError(response.status, msg);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), DOWNLOAD_TIMEOUT_MS);
+  let response: Response;
+  let blob: Blob;
+  try {
+    response = await fetch(`${getApiBaseUrl()}${endpoint}`, { method: "GET", credentials: "include", signal: controller.signal });
+    if (!response.ok) {
+      const errBody = await response.json().catch(() => null);
+      if (response.status === 401) window.dispatchEvent(new CustomEvent(SESSION_EXPIRED_EVENT));
+      const msg = errBody && typeof errBody.message === "string" ? errBody.message : `Request failed with status ${response.status}`;
+      throw new ApiError(response.status, localizeServerMessage(msg), localizeServerErrors(errBody?.errors));
+    }
+    blob = await response.blob();
+  } catch (err: unknown) {
+    if (err instanceof ApiError) throw err;
+    throw new ApiError(0, localizeServerMessage(controller.signal.aborted ? TIMEOUT_MESSAGE : UNREACHABLE_MESSAGE));
+  } finally {
+    clearTimeout(timer);
   }
   const disposition = response.headers.get("content-disposition") || "";
   const filenameMatch = disposition.match(/filename="?([^";]+)"?/i);
   const filename = filenameMatch?.[1] || fallbackFilename;
 
-  const blob = await response.blob();
   const url = window.URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = url;
@@ -296,7 +300,8 @@ async function downloadFileFromApi(endpoint: string, fallbackFilename: string): 
   document.body.appendChild(anchor);
   anchor.click();
   anchor.remove();
-  window.URL.revokeObjectURL(url);
+  // Some browsers start reading the file after click() returns.
+  setTimeout(() => window.URL.revokeObjectURL(url), 10_000);
 }
 
 export const api = {
@@ -894,6 +899,8 @@ export const api = {
         refundPaymentMethodCode?: string;
         /** Put returned goods back in stock (default true). false for damaged goods. */
         restock?: boolean;
+        /** Idempotency key (8-64 chars). Re-sending the same key returns the refund already made. */
+        clientTransactionId?: string;
       } = {}
     ) =>
       request<ApiResponse<PosTransaction>>(`/api/v1/transactions/${id}/refund`, {
@@ -1112,6 +1119,9 @@ export const api = {
       request<ApiResponse<CvrCodeVerifyResult>>(`/api/v1/auth/admin/merchants/${merchantId}/verify-cvr`, {
         method: "POST",
       }),
+    /** Takes an unproven CVR off an account, so the company that owns it can sign up. */
+    adminRelease: (merchantId: string) =>
+      request<ApiResponse<unknown>>(`/api/v1/auth/admin/merchants/${merchantId}/release-cvr`, { method: "POST" }),
   },
 
   // 16. SAF-T Compliance, Electronic Journal, Audit Logs & Outbound Sync

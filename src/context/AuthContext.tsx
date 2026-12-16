@@ -9,14 +9,21 @@ import {
   CryptoWhitelistCheckResult,
 } from "../types/api";
 import { api, SESSION_EXPIRED_EVENT } from "../lib/api";
-import { getErrorMessage } from "../utils/format";
+import { getErrorMessage, getErrorStatus } from "../utils/format";
 
 import { useT } from "@/i18n";
+import { permissionsFor } from "@/utils/permissions";
 interface AuthContextType {
   user: User | null;
   session: Session | null;
   isLoading: boolean;
   error: string | null;
+  /** The last session ended on its own (expired or signed out elsewhere). */
+  sessionExpired: boolean;
+  /** The server could not be reached, so it is unknown whether someone is signed in. */
+  unreachable: boolean;
+  /** Why this team member may not use the portal any more, or null. */
+  accessDenied: string | null;
   /** Resolves with twoFactorRequired when the account needs an authenticator code next. */
   signIn: (email: string, password: string) => Promise<{ twoFactorRequired: boolean }>;
   /** Completes a 2FA sign-in with an authenticator code or a backup code. */
@@ -31,9 +38,18 @@ interface AuthContextType {
   clearError: () => void;
 }
 
-const AuthContext = createContext<AuthContextType | undefined>(undefined);
+export const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-async function fetchCurrentSessionState(): Promise<{ user: User | null; session: Session | null }> {
+type SessionState = { user: User | null; session: Session | null; accessDenied?: string };
+
+/** A failure that says nothing about the session: no connection, a timeout or a server error. */
+const isOutage = (err: unknown) => {
+  const status = getErrorStatus(err);
+  return status === 0 || status === 429 || status >= 500;
+};
+
+/** Who is signed in, or "unreachable" when the server gave no answer. */
+async function fetchCurrentSessionState(): Promise<SessionState | "unreachable"> {
   try {
     const sessionRes = await api.auth.getSession();
     if (!sessionRes || !sessionRes.user) {
@@ -48,13 +64,19 @@ async function fetchCurrentSessionState(): Promise<{ user: User | null; session:
           session: profileRes.data.session || sessionRes.session,
         };
       }
-    } catch {
-      // Fallback to basic session data if /me has a transient failure
+    } catch (err: unknown) {
+      // Without the profile a team member looks like a new merchant (no CVR), so don't guess.
+      if (isOutage(err)) return "unreachable";
+      if (getErrorStatus(err) === 401) return { user: null, session: null };
+      // A team member whose access was removed, paused or has ended.
+      if (getErrorStatus(err) === 403 && sessionRes.user.role === "team") {
+        return { user: sessionRes.user, session: sessionRes.session, accessDenied: getErrorMessage(err) };
+      }
     }
 
     return { user: sessionRes.user, session: sessionRes.session };
-  } catch {
-    return { user: null, session: null };
+  } catch (err: unknown) {
+    return isOutage(err) ? "unreachable" : { user: null, session: null };
   }
 }
 
@@ -64,15 +86,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [sessionExpired, setSessionExpired] = useState(false);
+  const [unreachable, setUnreachable] = useState(false);
+  const [accessDenied, setAccessDenied] = useState<string | null>(null);
 
   const clearError = useCallback(() => setError(null), []);
 
   // Silent refresh: keeps the current UI mounted (no global spinner) while the profile reloads.
-  const refreshUser = useCallback(async () => {
-    const state = await fetchCurrentSessionState();
+  // While the server cannot be reached, whoever is signed in stays signed in.
+  const applyState = useCallback((state: SessionState | "unreachable") => {
+    setUnreachable(state === "unreachable");
+    if (state === "unreachable") return;
     setUser(state.user);
     setSession(state.session);
+    setAccessDenied(state.accessDenied ?? null);
+    if (state.user) setSessionExpired(false);
   }, []);
+
+  const refreshUser = useCallback(async () => {
+    applyState(await fetchCurrentSessionState());
+  }, [applyState]);
 
   // Any authenticated API call that comes back 401 means the session cookie is gone or expired.
   // Dropping local state lets the route guards redirect to /login instead of showing broken pages.
@@ -80,6 +113,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const handleExpired = () => {
       setUser(null);
       setSession(null);
+      setSessionExpired(true);
       setError(t("Your session has expired. Please sign in again."));
     };
     window.addEventListener(SESSION_EXPIRED_EVENT, handleExpired);
@@ -90,9 +124,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     let active = true;
     fetchCurrentSessionState()
       .then((state) => {
-        if (!active) return;
-        setUser(state.user);
-        setSession(state.session);
+        if (active) applyState(state);
       })
       .finally(() => {
         if (active) setIsLoading(false);
@@ -100,10 +132,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => {
       active = false;
     };
-  }, []);
+  }, [applyState]);
 
   const signIn = async (email: string, password: string) => {
     setError(null);
+    setSessionExpired(false);
     try {
       const res = await api.auth.signIn(email, password);
       if (res?.twoFactorRedirect) return { twoFactorRequired: true };
@@ -201,6 +234,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         session,
         isLoading,
         error,
+        sessionExpired,
+        unreachable,
+        accessDenied,
         signIn,
         completeTwoFactor,
         signOut,
@@ -229,6 +265,11 @@ export function useAuth() {
 /** Like useAuth, but returns null outside an AuthProvider (for shared components and tests). */
 export function useOptionalAuth() {
   return useContext(AuthContext) ?? null;
+}
+
+/** What the signed-in person may do (see utils/permissions). Everything, outside an AuthProvider. */
+export function usePermissions() {
+  return permissionsFor(useOptionalAuth()?.user);
 }
 
 /**

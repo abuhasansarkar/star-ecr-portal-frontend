@@ -1,29 +1,27 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
-import type { PosTransaction, TransactionListResponse } from "@/types/api";
+import React, { useEffect, useMemo, useState } from "react";
+import { api } from "@/lib/api";
+import { danishDay } from "@/utils/danishDate";
+import { getErrorMessage } from "@/utils/format";
+import { buildPerformance, performanceQuery, sumFigures, type Figures, type Timeframe } from "@/utils/performance";
+import type { SalesAnalyticsRow } from "@/types/api";
 
 import { useT } from "@/i18n";
 type MetricKey = "revenue" | "transactions" | "refunds";
-type TimeframeKey = "hourly" | "daily" | "weekly";
-
-interface ChartBucket {
-  id: string;
-  label: string;
-  fullLabel: string;
-  revenue: number;
-  transactions: number;
-  refunds: number;
-  refundCount: number;
-  baselineRevenue: number;
-  baselineTransactions: number;
-  baselineRefunds: number;
-}
 
 interface PerformanceOverviewChartProps {
-  txData: TransactionListResponse | null;
-  loading?: boolean;
+  /** Changes when the page is refreshed, so the chart loads again. */
+  refreshKey?: number;
 }
+
+const TIMEFRAMES: { key: Timeframe; label: string; compared: string }[] = [
+  { key: "hourly", label: "Today", compared: "Dashed line: the same weekday last week" },
+  { key: "daily", label: "7 days", compared: "Dashed line: the 7 days before" },
+  { key: "weekly", label: "6 weeks", compared: "Dashed line: the 6 weeks before" },
+];
+
+const metricValue = (f: Figures, m: MetricKey) => (m === "revenue" ? f.revenue : m === "transactions" ? f.sales : f.refunds);
 
 const METRIC_META: Record<
   MetricKey,
@@ -36,7 +34,7 @@ const METRIC_META: Record<
     activePillClass: "bg-blue-500 text-white shadow-xs",
   },
   transactions: {
-    label: "Transactions",
+    label: "Sales",
     color: "#a855f7",
     dotClass: "bg-purple-400",
     activePillClass: "bg-purple-500 text-white shadow-xs",
@@ -80,167 +78,65 @@ function buildSmoothPath(points: Array<{ x: number; y: number }>): string {
     const p3 = points[Math.min(points.length - 1, i + 2)];
 
     const cp1x = p1.x + (p2.x - p0.x) / 6;
-    const cp1y = p1.y + (p2.y - p0.y) / 6;
+    // Kept between the two points, so the curve never dips below zero or above a peak.
+    const within = (y: number) => Math.min(Math.max(y, Math.min(p1.y, p2.y)), Math.max(p1.y, p2.y));
+    const cp1y = within(p1.y + (p2.y - p0.y) / 6);
     const cp2x = p2.x - (p3.x - p1.x) / 6;
-    const cp2y = p2.y - (p3.y - p1.y) / 6;
+    const cp2y = within(p2.y - (p3.y - p1.y) / 6);
 
     d += ` C ${cp1x.toFixed(2)} ${cp1y.toFixed(2)}, ${cp2x.toFixed(2)} ${cp2y.toFixed(2)}, ${p2.x.toFixed(2)} ${p2.y.toFixed(2)}`;
   }
   return d;
 }
 
-function getIsoWeekLabel(date: Date): { key: string; label: string; fullLabel: string } {
-  const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
-  const dayNum = d.getUTCDay() || 7;
-  d.setUTCDate(d.getUTCDate() + 4 - dayNum);
-  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
-  const weekNo = Math.ceil(((d.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
-  return {
-    key: `${d.getUTCFullYear()}-W${String(weekNo).padStart(2, "0")}`,
-    label: `W${weekNo}`,
-    fullLabel: `Week ${weekNo}, ${d.getUTCFullYear()}`,
-  };
-}
-
-function buildBuckets(items: PosTransaction[], timeframe: TimeframeKey): ChartBucket[] {
-  const now = new Date();
-  const map = new Map<
-    string,
-    { label: string; fullLabel: string; revenue: number; transactions: number; refunds: number; refundCount: number }
-  >();
-  const orderedKeys: string[] = [];
-
-  if (timeframe === "hourly") {
-    // 8 two-hour slots across the day (08:00 to 22:00) or anchored to latest transaction date
-    const anchor = items.length > 0 ? new Date(items[0].transactionDatetime) : now;
-    const baseDay = new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate());
-    for (let h = 8; h <= 22; h += 2) {
-      const key = String(h).padStart(2, "0");
-      const label = `${key}:00`;
-      const fullLabel = `${baseDay.toLocaleDateString("da-DK", {
-        weekday: "short",
-        month: "short",
-        day: "numeric",
-      })} • ${label}`;
-      orderedKeys.push(key);
-      map.set(key, { label, fullLabel, revenue: 0, transactions: 0, refunds: 0, refundCount: 0 });
-    }
-
-    for (const tx of items) {
-      const dt = new Date(tx.transactionDatetime);
-      if (Number.isNaN(dt.getTime())) continue;
-      const slot = Math.min(22, Math.max(8, Math.floor(dt.getHours() / 2) * 2));
-      const key = String(slot).padStart(2, "0");
-      const bucket = map.get(key);
-      if (!bucket) continue;
-      const amt = Math.abs(Number(tx.grossAmount) || 0);
-      if (tx.status === "refunded") {
-        bucket.refunds += amt;
-        bucket.refundCount += 1;
-      } else if (tx.status !== "voided") {
-        bucket.revenue += amt;
-      }
-      bucket.transactions += 1;
-    }
-  } else if (timeframe === "weekly") {
-    for (let i = 5; i >= 0; i--) {
-      const d = new Date(now);
-      d.setDate(d.getDate() - i * 7);
-      const { key, label, fullLabel } = getIsoWeekLabel(d);
-      if (!map.has(key)) {
-        orderedKeys.push(key);
-        map.set(key, { label, fullLabel, revenue: 0, transactions: 0, refunds: 0, refundCount: 0 });
-      }
-    }
-    for (const tx of items) {
-      const dt = new Date(tx.transactionDatetime);
-      if (Number.isNaN(dt.getTime())) continue;
-      const { key, label, fullLabel } = getIsoWeekLabel(dt);
-      if (!map.has(key)) {
-        // Keep within 6 most recent buckets if older
-        continue;
-      }
-      const bucket = map.get(key)!;
-      bucket.label = label;
-      bucket.fullLabel = fullLabel;
-      const amt = Math.abs(Number(tx.grossAmount) || 0);
-      if (tx.status === "refunded") {
-        bucket.refunds += amt;
-        bucket.refundCount += 1;
-      } else if (tx.status !== "voided") {
-        bucket.revenue += amt;
-      }
-      bucket.transactions += 1;
-    }
-  } else {
-    // Daily: 7-day window anchored to latest transaction date (or today)
-    const anchor = items.length > 0 ? new Date(items[0].transactionDatetime) : now;
-    const endDate = Number.isNaN(anchor.getTime()) ? now : anchor;
-    for (let i = 6; i >= 0; i--) {
-      const d = new Date(endDate);
-      d.setDate(d.getDate() - i);
-      const key = d.toISOString().slice(0, 10);
-      const label = d.toLocaleDateString("da-DK", { weekday: "short", month: "short", day: "numeric" });
-      orderedKeys.push(key);
-      map.set(key, { label, fullLabel: label, revenue: 0, transactions: 0, refunds: 0, refundCount: 0 });
-    }
-    for (const tx of items) {
-      const dt = new Date(tx.transactionDatetime);
-      if (Number.isNaN(dt.getTime())) continue;
-      const key = dt.toISOString().slice(0, 10);
-      const bucket = map.get(key);
-      if (!bucket) continue;
-      const amt = Math.abs(Number(tx.grossAmount) || 0);
-      if (tx.status === "refunded") {
-        bucket.refunds += amt;
-        bucket.refundCount += 1;
-      } else if (tx.status !== "voided") {
-        bucket.revenue += amt;
-      }
-      bucket.transactions += 1;
-    }
-  }
-
-  const raw = orderedKeys.map((k) => ({ id: k, ...map.get(k)! }));
-  const avgRev = raw.reduce((s, b) => s + b.revenue, 0) / Math.max(1, raw.length);
-  const avgTx = raw.reduce((s, b) => s + b.transactions, 0) / Math.max(1, raw.length);
-  const avgRef = raw.reduce((s, b) => s + b.refunds, 0) / Math.max(1, raw.length);
-
-  return raw.map((b, idx) => {
-    const prev = raw[Math.max(0, idx - 1)];
-    return {
-      ...b,
-      baselineRevenue: (prev.revenue + avgRev) / 2,
-      baselineTransactions: (prev.transactions + avgTx) / 2,
-      baselineRefunds: (prev.refunds + avgRef) / 2,
-    };
-  });
-}
-
-export default function PerformanceOverviewChart({ txData, loading }: PerformanceOverviewChartProps) {
-  const { t } = useT();
+/**
+ * Sales, number of sales and refunds over time, from the server's sales report: live receipts only,
+ * Danish days, and every receipt in the period. Compared with the period before.
+ */
+export default function PerformanceOverviewChart({ refreshKey = 0 }: PerformanceOverviewChartProps) {
+  const { t, lang } = useT();
   const [metric, setMetric] = useState<MetricKey>("revenue");
-  const [timeframe, setTimeframe] = useState<TimeframeKey>("daily");
+  const [timeframe, setTimeframe] = useState<Timeframe>("daily");
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+  const [data, setData] = useState<{ timeframe: Timeframe; today: string; current: SalesAnalyticsRow[]; previous: SalesAnalyticsRow[] } | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
-  const items = useMemo(() => txData?.items ?? [], [txData]);
-  const buckets = useMemo(() => buildBuckets(items, timeframe), [items, timeframe]);
+  useEffect(() => {
+    let active = true;
+    const today = danishDay();
+    const q = performanceQuery(timeframe, today);
+    Promise.all([api.reports.sales({ ...q.current, groupBy: q.groupBy }), api.reports.sales({ ...q.previous, groupBy: q.groupBy })])
+      .then(([current, previous]) => {
+        if (!active) return;
+        setError(null);
+        setData({ timeframe, today, current: current.data.rows, previous: previous.data.rows });
+      })
+      .catch((err: unknown) => {
+        if (active) setError(getErrorMessage(err, t("The chart could not be loaded.")));
+      });
+    return () => {
+      active = false;
+    };
+  }, [timeframe, refreshKey, t]);
 
-  const getMetricValue = (b: ChartBucket, m: MetricKey) =>
-    m === "revenue" ? b.revenue : m === "transactions" ? b.transactions : b.refunds;
-
-  const getBaselineValue = (b: ChartBucket, m: MetricKey) =>
-    m === "revenue"
-      ? b.baselineRevenue
-      : m === "transactions"
-      ? b.baselineTransactions
-      : b.baselineRefunds;
+  // Figures of another timeframe are never shown under the new one.
+  const loading = data?.timeframe !== timeframe;
+  const buckets = useMemo(
+    () =>
+      data
+        ? buildPerformance(data.timeframe, data.today, data.current, data.previous, {
+            locale: lang === "da" ? "da-DK" : "en-GB",
+            weekLabel: (week) => t("Week {week}", { week }),
+          })
+        : [],
+    [data, lang, t]
+  );
 
   const peakIdx = useMemo(() => {
     let best = 0;
     let maxVal = -1;
     buckets.forEach((b, i) => {
-      const val = getMetricValue(b, metric);
+      const val = metricValue(b, metric);
       if (val > maxVal) {
         maxVal = val;
         best = i;
@@ -255,9 +151,9 @@ export default function PerformanceOverviewChart({ txData, loading }: Performanc
   const maxVal = useMemo(() => {
     let peak = 0;
     for (const b of buckets) {
-      peak = Math.max(peak, getMetricValue(b, metric), getBaselineValue(b, metric));
+      peak = Math.max(peak, metricValue(b, metric), metricValue(b.previous, metric));
     }
-    if (peak <= 0) return metric === "transactions" ? 30 : 3000;
+    if (peak <= 0) return metric === "transactions" ? 10 : 1000;
     const magnitude = Math.pow(10, Math.floor(Math.log10(peak)));
     const nice = Math.ceil((peak * 1.18) / magnitude) * magnitude;
     return Math.max(nice, metric === "transactions" ? 10 : 100);
@@ -273,7 +169,7 @@ export default function PerformanceOverviewChart({ txData, loading }: Performanc
     () =>
       buckets.map((b, i) => {
         const x = buckets.length > 1 ? (i / (buckets.length - 1)) * svgWidth : svgWidth / 2;
-        const val = getMetricValue(b, metric);
+        const val = metricValue(b, metric);
         const y = padTop + plotHeight - (val / maxVal) * plotHeight;
         return { x, y };
       }),
@@ -284,7 +180,7 @@ export default function PerformanceOverviewChart({ txData, loading }: Performanc
     () =>
       buckets.map((b, i) => {
         const x = buckets.length > 1 ? (i / (buckets.length - 1)) * svgWidth : svgWidth / 2;
-        const val = getBaselineValue(b, metric);
+        const val = metricValue(b.previous, metric);
         const y = padTop + plotHeight - (val / maxVal) * plotHeight;
         return { x, y };
       }),
@@ -304,14 +200,8 @@ export default function PerformanceOverviewChart({ txData, loading }: Performanc
   const activePctX = (activePoint.x / svgWidth) * 100;
   const activePctY = (activePoint.y / svgHeight) * 100;
 
-  const totalSettled = txData?.summary.totalGrossAmount ?? 0;
-  const totalTxCount = txData?.summary.transactionCount ?? 0;
-  const totalRefundCount = useMemo(
-    () => items.filter((tx) => tx.status === "refunded").length,
-    [items]
-  );
-  const refundRatePct =
-    totalTxCount > 0 ? ((totalRefundCount / totalTxCount) * 100).toFixed(2) : "0.00";
+  const totals = useMemo(() => sumFigures(buckets), [buckets]);
+  const refundRatePct = (totals.sales > 0 ? (totals.refundCount / totals.sales) * 100 : 0).toLocaleString("da-DK", { maximumFractionDigits: 1 });
 
   const yTicks = [maxVal, (maxVal * 2) / 3, maxVal / 3, 0];
   const meta = METRIC_META[metric];
@@ -325,7 +215,7 @@ export default function PerformanceOverviewChart({ txData, loading }: Performanc
             {t("Performance Overview")}
           </h3>
           <p className="text-xs text-foreground-muted mt-0.5">
-            {t("Comparative volume, transaction frequency, and refund rate over time.")}
+            {t("Live sales incl. VAT, without training receipts.")}
           </p>
         </div>
 
@@ -372,7 +262,7 @@ export default function PerformanceOverviewChart({ txData, loading }: Performanc
             role="tablist"
             aria-label={t("Chart timeframe")}
           >
-            {(["hourly", "daily", "weekly"] as TimeframeKey[]).map((tf) => {
+            {TIMEFRAMES.map(({ key: tf, label }) => {
               const isActive = timeframe === tf;
               return (
                 <button
@@ -384,13 +274,13 @@ export default function PerformanceOverviewChart({ txData, loading }: Performanc
                     setTimeframe(tf);
                     setHoveredIdx(null);
                   }}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold capitalize transition-all ${
+                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-all ${
                     isActive
                       ? "bg-card text-foreground shadow-xs border border-border/60"
                       : "text-foreground-muted hover:text-foreground"
                   }`}
                 >
-                  {tf}
+                  {t(label)}
                 </button>
               );
             })}
@@ -400,7 +290,11 @@ export default function PerformanceOverviewChart({ txData, loading }: Performanc
 
       {/* Main Chart Canvas */}
       <div className="relative pt-2">
-        {loading ? (
+        {error ? (
+          <div role="alert" className="h-60 flex items-center justify-center text-xs text-error-foreground">
+            {error}
+          </div>
+        ) : loading ? (
           <div className="h-60 flex items-center justify-center text-xs text-foreground-muted">
             {t("Loading performance chart...")}
           </div>
@@ -522,23 +416,28 @@ export default function PerformanceOverviewChart({ txData, loading }: Performanc
                       <div className="flex items-center justify-between gap-3 text-[11px] text-foreground-muted">
                         <span className="font-medium truncate">
                           {activeBucket.fullLabel}
-                          {activeIdx === peakIdx && getMetricValue(activeBucket, metric) > 0
+                          {activeIdx === peakIdx && metricValue(activeBucket, metric) > 0
                             ? t(" (Peak)") : ""}
                         </span>
                         <span className="h-2 w-2 rounded-full bg-success shrink-0" />
                       </div>
                       <div className="mt-1 text-base font-extrabold text-foreground tracking-tight font-mono">
                         {metric === "transactions"
-                          ? t("{count} sales", { count: formatDkkWhole(activeBucket.transactions) })
-                          : `DKK ${formatDkkWhole(getMetricValue(activeBucket, metric))}`}
+                          ? t("{count} sales", { count: formatDkkWhole(activeBucket.sales) })
+                          : `${formatDkkWhole(metricValue(activeBucket, metric))} DKK`}
+                      </div>
+                      <div className="text-[11px] text-foreground-muted">
+                        {t("Before: {amount}", {
+                          amount: `${formatDkkWhole(metricValue(activeBucket.previous, metric))}${metric === "transactions" ? "" : " DKK"}`,
+                        })}
                       </div>
                       <div className="mt-1 flex items-center gap-2 text-[11px] font-medium">
                         <span className="text-purple-700 dark:text-purple-300">
-                          {t("{count} sales", { count: activeBucket.transactions })}
+                          {t("{count} sales", { count: activeBucket.sales })}
                         </span>
                         <span className="text-foreground-subtle">•</span>
                         <span className="text-rose-700 dark:text-rose-300">
-                          {t("{count} refunds (DKK {amount})", { count: activeBucket.refundCount, amount: formatDkkWhole(activeBucket.refunds) })}
+                          {t("{count} refunds ({amount} DKK)", { count: activeBucket.refundCount, amount: formatDkkWhole(activeBucket.refunds) })}
                         </span>
                       </div>
                     </div>
@@ -575,46 +474,33 @@ export default function PerformanceOverviewChart({ txData, loading }: Performanc
           <div className="flex items-center gap-2">
             <span className="h-1 w-3 rounded-full bg-blue-500" />
             <span className="text-foreground-muted">
-              {t("Total Settled:")}{" "}
+              {t("Sales in the period:")}{" "}
               <strong className="text-foreground font-mono">
-                DKK {formatDkkWhole(totalSettled)}
+                {formatDkkWhole(totals.revenue)} DKK
               </strong>
             </span>
           </div>
           <div className="flex items-center gap-2">
             <span className="h-1 w-3 rounded-full bg-purple-500" />
             <span className="text-foreground-muted">
-              {t("Transactions:")}{" "}
+              {t("Number of sales:")}{" "}
               <strong className="text-foreground font-mono">
-                {formatDkkWhole(totalTxCount)} receipts
+                {formatDkkWhole(totals.sales)}
               </strong>
             </span>
           </div>
           <div className="flex items-center gap-2">
             <span className="h-1 w-3 rounded-full bg-rose-500" />
             <span className="text-foreground-muted">
-              {t("Refund Rate:")}{" "}
-              <strong className="text-foreground font-mono">{refundRatePct}%</strong>
+              {t("Refunds:")}{" "}
+              <strong className="text-foreground font-mono">
+                {formatDkkWhole(totals.refunds)} DKK ({refundRatePct}%)
+              </strong>
             </span>
           </div>
         </div>
 
-        <div className="inline-flex items-center gap-1.5 text-[11px] text-foreground-muted">
-          <svg
-            className="h-3.5 w-3.5 text-foreground-muted"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-            strokeWidth={2}
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"
-            />
-          </svg>
-          <span>DKK Nets &amp; MobilePay Settlement Guaranteed</span>
-        </div>
+        <div className="text-[11px] text-foreground-muted">{t(TIMEFRAMES.find((f) => f.key === timeframe)?.compared ?? "")}</div>
       </div>
     </section>
   );

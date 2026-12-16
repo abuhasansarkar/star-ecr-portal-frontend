@@ -167,7 +167,7 @@ export default function Topbar({ onOpenSidebar }: TopbarProps) {
 
       {/* Right: Badges & Profile */}
       <div className="flex shrink-0 items-center gap-2.5 sm:gap-3">
-        <LanguageToggle className="hidden sm:inline-flex" />
+        <LanguageToggle className="max-sm:hidden" />
         {syncStatus && (
           <Link
             href="/dashboard/operations"
@@ -190,7 +190,7 @@ export default function Topbar({ onOpenSidebar }: TopbarProps) {
 
         {/* CVR Status Indicator */}
         {hasCvr ? (
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background-subtle px-3 py-1 text-xs font-mono font-medium text-foreground">
+          <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-border bg-background-subtle px-3 py-1 text-xs font-mono font-medium text-foreground">
             <span
               className={`h-1.5 w-1.5 rounded-full ${isCrypto ? "bg-warning" : "bg-success"}`}
             />

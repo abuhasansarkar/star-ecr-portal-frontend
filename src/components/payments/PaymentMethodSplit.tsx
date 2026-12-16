@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { formatDkk, getErrorMessage } from "@/utils/format";
+import { danishDay, monthStart, weekStart } from "@/utils/danishDate";
 import { Section, TableSkeleton } from "@/components/ui/primitives";
 import { useT } from "@/i18n";
 import type { PaymentMethod, SalesAnalyticsReport, SalesAnalyticsRow } from "@/types/api";
@@ -16,15 +17,9 @@ const PERIODS: { id: Period; label: string }[] = [
   { id: "custom", label: "Custom" },
 ];
 
-/** Local calendar date as YYYY-MM-DD (the API reads it in Danish time). */
-const isoDay = (d: Date) => d.toLocaleDateString("en-CA");
-
-function periodRange(p: Exclude<Period, "custom">, now = new Date()) {
-  const y = now.getFullYear();
-  const m = now.getMonth();
-  if (p === "today") return { from: isoDay(now), to: isoDay(now) };
-  if (p === "week") return { from: isoDay(new Date(y, m, now.getDate() - ((now.getDay() + 6) % 7))), to: isoDay(now) };
-  return { from: isoDay(new Date(y, m, 1)), to: isoDay(now) };
+function periodRange(p: Exclude<Period, "custom">, today = danishDay()) {
+  const from = p === "today" ? today : p === "week" ? weekStart(today) : monthStart(today);
+  return { from, to: today };
 }
 
 interface MethodRow {
@@ -100,7 +95,11 @@ export default function PaymentMethodSplit({ refreshKey = 0 }: { refreshKey?: nu
         setReport(res.data);
         setError(null);
       })
-      .catch((err: unknown) => active && setError(getErrorMessage(err, t("Could not load the payment method totals."))))
+      .catch((err: unknown) => {
+        if (!active) return;
+        setReport(null);
+        setError(getErrorMessage(err, t("Could not load the payment method totals.")));
+      })
       .finally(() => active && setLoading(false));
     return () => {
       active = false;
@@ -108,6 +107,13 @@ export default function PaymentMethodSplit({ refreshKey = 0 }: { refreshKey?: nu
   }, [range.from, range.to, rangeValid, refreshKey, t]);
 
   const rows = mergeRows(methods, report?.rows ?? []);
+  // Never show another period's totals, or zeros, while the figures are missing.
+  const figure = (value: string) => (report ? value : loading && rangeValid ? "…" : "—");
+  const startLoading = () => {
+    setLoading(true);
+    setReport(null);
+    setError(null);
+  };
   const sum = (k: "saleCount" | "refundCount" | "saleAmount" | "refundAmount" | "net") => rows.reduce((s, r) => s + r[k], 0);
 
   return (
@@ -123,7 +129,8 @@ export default function PaymentMethodSplit({ refreshKey = 0 }: { refreshKey?: nu
                 type="button"
                 aria-pressed={period === p.id}
                 onClick={() => {
-                  setLoading(true);
+                  if (p.id === period) return;
+                  startLoading();
                   setPeriod(p.id);
                 }}
                 className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${
@@ -142,7 +149,11 @@ export default function PaymentMethodSplit({ refreshKey = 0 }: { refreshKey?: nu
                 type="date"
                 value={custom.from}
                 max={custom.to}
-                onChange={(e) => setCustom((c) => ({ ...c, from: e.target.value }))}
+                onChange={(e) => {
+                  const from = e.target.value;
+                  startLoading();
+                  setCustom((c) => ({ ...c, from }));
+                }}
                 className="rounded-lg border border-border bg-background px-2 py-1"
               />
               <span aria-hidden>–</span>
@@ -152,7 +163,11 @@ export default function PaymentMethodSplit({ refreshKey = 0 }: { refreshKey?: nu
                 type="date"
                 value={custom.to}
                 min={custom.from}
-                onChange={(e) => setCustom((c) => ({ ...c, to: e.target.value }))}
+                onChange={(e) => {
+                  const to = e.target.value;
+                  startLoading();
+                  setCustom((c) => ({ ...c, to }));
+                }}
                 className="rounded-lg border border-border bg-background px-2 py-1"
               />
             </div>
@@ -168,17 +183,17 @@ export default function PaymentMethodSplit({ refreshKey = 0 }: { refreshKey?: nu
               {r.label}
               {!r.isActive ? ` · ${t("inactive")}` : ""}
             </p>
-            <p className="mt-1 font-mono text-lg font-extrabold text-foreground">{formatDkk(r.net)}</p>
+            <p className="mt-1 font-mono text-lg font-extrabold text-foreground">{figure(formatDkk(r.net))}</p>
             <p className="text-[11px] text-foreground-subtle">
-              {t("{sales} sales · {refunds} refunds", { sales: r.saleCount, refunds: r.refundCount })}
+              {figure(t("{sales} sales · {refunds} refunds", { sales: r.saleCount, refunds: r.refundCount }))}
             </p>
           </div>
         ))}
         <div className="rounded-xl border border-accent/40 bg-accent/5 p-3">
           <p className="text-[11px] font-bold uppercase tracking-wide text-accent">{t("All payment methods")}</p>
-          <p className="mt-1 font-mono text-lg font-extrabold text-foreground">{formatDkk(sum("net"))}</p>
+          <p className="mt-1 font-mono text-lg font-extrabold text-foreground">{figure(formatDkk(sum("net")))}</p>
           <p className="text-[11px] text-foreground-subtle">
-            {t("{sales} sales · {refunds} refunds", { sales: sum("saleCount"), refunds: sum("refundCount") })}
+            {figure(t("{sales} sales · {refunds} refunds", { sales: sum("saleCount"), refunds: sum("refundCount") }))}
           </p>
         </div>
       </div>
@@ -197,7 +212,7 @@ export default function PaymentMethodSplit({ refreshKey = 0 }: { refreshKey?: nu
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
-            {loading && !report ? (
+            {loading && rangeValid && !report ? (
               <TableSkeleton rows={3} cols={6} />
             ) : error ? (
               <tr>

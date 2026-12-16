@@ -1,12 +1,13 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { api } from "@/lib/api";
+import React, { useEffect, useRef, useState } from "react";
+import { api, createClientTransactionId } from "@/lib/api";
 import { formatDateTime, formatDkk, getErrorMessage, parseMoneyInput } from "@/utils/format";
 import { printHtml } from "@/utils/print";
 import ModalDrawer from "@/components/ui/ModalDrawer";
 import { Button, Input, Select, TransactionStatusBadge } from "@/components/ui/primitives";
 import type { ToastMessage } from "@/components/ui/ToastBanner";
+import { usePermissions } from "@/context/AuthContext";
 import { useT } from "@/i18n";
 import type { Customer, PaymentMethod, PosTransaction } from "@/types/api";
 
@@ -29,6 +30,7 @@ export interface ReceiptDrawerProps {
  */
 export default function ReceiptDrawer({ open = true, tx, methods, onClose, onOpenReceipt, onRefunded, notify }: ReceiptDrawerProps) {
   const { t } = useT();
+  const can = usePermissions();
   const [refundReason, setRefundReason] = useState(() => t("Customer return"));
   const [refundBusy, setRefundBusy] = useState(false);
   // Units to return per original line id, and how the money goes back ("" = as paid).
@@ -38,6 +40,8 @@ export default function ReceiptDrawer({ open = true, tx, methods, onClose, onOpe
   const [printing, setPrinting] = useState(false);
   const [emailing, setEmailing] = useState(false);
   const [restock, setRestock] = useState(true);
+  // Same refund sent again (after a timeout) = same key, so the server never pays it out twice.
+  const refundKey = useRef<{ what: string; key: string } | null>(null);
   const [customer, setCustomer] = useState<Customer | null>(null);
 
   useEffect(() => {
@@ -108,8 +112,11 @@ export default function ReceiptDrawer({ open = true, tx, methods, onClose, onOpe
       }
     }
     setRefundBusy(true);
+    const what = JSON.stringify(whole ? "all" : refundSelection.map((s) => [s.line.id, s.quantity]));
+    if (refundKey.current?.what !== what) refundKey.current = { what, key: createClientTransactionId() };
     try {
       const res = await api.transactions.refund(tx.id, {
+        clientTransactionId: refundKey.current.key,
         reason: refundReason.trim() || undefined,
         lines: whole ? undefined : refundSelection.map((s) => ({ lineId: s.line.id, quantity: s.quantity })),
         refundPaymentMethodCode: refundMethodCode || undefined,
@@ -126,7 +133,7 @@ export default function ReceiptDrawer({ open = true, tx, methods, onClose, onOpe
     }
   };
 
-  const canRefund = (tx.status === "completed" || tx.status === "partially_refunded") && !tx.originalTransactionId;
+  const canRefund = can.sales && (tx.status === "completed" || tx.status === "partially_refunded") && !tx.originalTransactionId;
 
   return (
     <ModalDrawer open={open} onClose={onClose} title={t("Receipt #{receiptNumber}", { receiptNumber: tx.receiptNumber })} subtitle={formatDateTime(tx.transactionDatetime)} variant="drawer" size="lg">
@@ -171,7 +178,7 @@ export default function ReceiptDrawer({ open = true, tx, methods, onClose, onOpe
           {tx.isTraining ? (
             <p className="text-[11px] text-foreground-muted">{t("Training receipts cannot be emailed to customers.")}</p>
           ) : (
-            <form onSubmit={handleEmail} className="flex flex-wrap gap-2">
+            <form onSubmit={handleEmail} className={can.sales ? "flex flex-wrap gap-2" : "hidden"}>
               <label htmlFor="receipt-email" className="sr-only">
                 {t("Customer email")}
               </label>

@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useAuth, useCvr } from "@/hooks";
 import AuthShowcaseRail from "@/components/signup/AuthShowcaseRail";
 import ThemeToggle from "@/components/ThemeToggle";
+import ConnectionProblem from "@/components/ui/ConnectionProblem";
 import { CvrLookupResult } from "@/types/api";
 import { api } from "@/lib/api";
 import { getErrorMessage } from "@/utils/format";
@@ -27,7 +28,7 @@ export default function GoogleCvrOnboardingPage() {
   const { t } = useT();
   useDocumentTitle(t("Company details"));
   const router = useRouter();
-  const { user, isLoading: authLoading, refreshUser, signOut } = useAuth();
+  const { user, isLoading: authLoading, unreachable, refreshUser, signOut } = useAuth();
   const { lookupCvr, isLoading: cvrLoading } = useCvr();
 
   const [step, setStep] = useState<Step>("cvr");
@@ -47,7 +48,7 @@ export default function GoogleCvrOnboardingPage() {
   const [termsError, setTermsError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (authLoading) return;
+    if (authLoading || (unreachable && !user)) return;
     if (!user) {
       router.replace("/login");
       return;
@@ -55,7 +56,7 @@ export default function GoogleCvrOnboardingPage() {
     if (user.cvr) {
       router.replace("/dashboard");
     }
-  }, [user, authLoading, router]);
+  }, [user, authLoading, unreachable, router]);
 
   const handleCvrLookup = useCallback(
     async (explicitCvr?: string) => {
@@ -184,6 +185,8 @@ export default function GoogleCvrOnboardingPage() {
 
   const isCrypto = formData.cvr === "00000000";
   const isLoading = authLoading || cvrLoading || isSubmitting;
+
+  if (unreachable && !user && !authLoading) return <ConnectionProblem />;
 
   if (authLoading || (user && user.cvr)) {
     return (
@@ -447,7 +450,7 @@ export default function GoogleCvrOnboardingPage() {
               }}
               className="text-error font-semibold hover:underline"
             >
-              Sign out &amp; switch account
+              {t("Sign out and switch account")}
             </button>
           </div>
         </div>

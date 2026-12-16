@@ -3,6 +3,9 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { formatDateTime, formatDkk, getErrorMessage } from "@/utils/format";
+import { danishDay } from "@/utils/danishDate";
+import { createLoader } from "@/utils/loadEach";
+import { useRefreshKey } from "@/components/dashboard/RefreshContext";
 import ToastBanner, { type ToastMessage } from "@/components/ui/ToastBanner";
 import type {
   Branch,
@@ -25,16 +28,14 @@ function prettyJson(raw: string | null | undefined): string {
   }
 }
 
-function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
-}
+const firstOfYear = () => `${danishDay().slice(0, 4)}-01-01`;
 
-function firstOfYearIso(): string {
-  return `${new Date().getFullYear()}-01-01`;
-}
+const EXPORT_TYPES = { PERIODIC: "Period", ANNUAL: "Full year", AUDIT: "For an audit" } as const;
+const SYNC_STATUS = { pending: "Pending", sent: "Sent", failed: "Failed" } as const;
 
 export default function CompliancePage() {
   const { t } = useT();
+  const refreshKey = useRefreshKey();
   const [tab, setTab] = useState<"saft" | "skat" | "journal" | "audit" | "sync">("saft");
   const [branches, setBranches] = useState<Branch[]>([]);
   const [exportsList, setExportsList] = useState<SaftExportRecord[]>([]);
@@ -48,66 +49,38 @@ export default function CompliancePage() {
   const [verifyResult, setVerifyResult] = useState<JournalVerifyResult | null>(null);
   const [verifying, setVerifying] = useState(false);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
-  const [ackBusy, setAckBusy] = useState(false);
 
   // SAF-T export form, defaulting to year-to-date. Safe to read the clock: PortalShell renders
   // dashboard pages only after mount, so this never runs during prerendering.
   const [saftBranchId, setSaftBranchId] = useState("");
   const [exportType, setExportType] = useState<"PERIODIC" | "ANNUAL" | "AUDIT">("PERIODIC");
-  const [periodStart, setPeriodStart] = useState(firstOfYearIso);
-  const [periodEnd, setPeriodEnd] = useState(todayIso);
+  const [periodStart, setPeriodStart] = useState(firstOfYear);
+  const [periodEnd, setPeriodEnd] = useState(() => danishDay());
   const [generating, setGenerating] = useState(false);
 
-  const loadAll = useCallback(async () => {
-    try {
-      const [brRes, exRes, jrRes, auRes, syRes] = await Promise.all([
-        api.branches.list(),
-        api.compliance.listSaftExports(),
-        api.compliance.journal({ eventType: journalEventFilter || undefined, limit: 50 }),
-        api.compliance.auditLogs(),
-        api.compliance.outboundSync({ status: syncStatusFilter, limit: 100 }),
+  const loadAll = useCallback(
+    (isActive: () => boolean = () => true) => {
+      const load = createLoader(isActive, (err) => setToast({ type: "error", message: getErrorMessage(err, t("Some compliance records could not be loaded.")) }));
+      return Promise.all([
+        load(api.branches.list(), (res) => setBranches(res.data || [])),
+        load(api.compliance.listSaftExports(), (res) => setExportsList(res.data || [])),
+        load(api.compliance.journal({ eventType: journalEventFilter || undefined, limit: 50 }), (res) => setJournal(res.data || [])),
+        load(api.compliance.auditLogs(), (res) => setAuditLogs(res.data || [])),
+        load(api.compliance.outboundSync({ status: syncStatusFilter, limit: 100 }), (res) => setSyncQueue(res.data || [])),
       ]);
-      setBranches(brRes.data || []);
-      setExportsList(exRes.data || []);
-      setJournal(jrRes.data || []);
-      setAuditLogs(auRes.data || []);
-      setSyncQueue(syRes.data || []);
-    } catch (err: unknown) {
-      setToast({ type: "error", message: getErrorMessage(err, t("Failed to load compliance telemetry.")) });
-    } finally {
-      setLoading(false);
-    }
-  }, [journalEventFilter, syncStatusFilter, t]);
+    },
+    [journalEventFilter, syncStatusFilter, t]
+  );
 
   useEffect(() => {
     let active = true;
-    Promise.all([
-      api.branches.list(),
-      api.compliance.listSaftExports(),
-      api.compliance.journal({ eventType: journalEventFilter || undefined, limit: 50 }),
-      api.compliance.auditLogs(),
-      api.compliance.outboundSync({ status: syncStatusFilter, limit: 100 }),
-    ])
-      .then(([brRes, exRes, jrRes, auRes, syRes]) => {
-        if (!active) return;
-        setBranches(brRes.data || []);
-        setExportsList(exRes.data || []);
-        setJournal(jrRes.data || []);
-        setAuditLogs(auRes.data || []);
-        setSyncQueue(syRes.data || []);
-      })
-      .catch((err: unknown) => {
-        if (active) {
-          setToast({ type: "error", message: getErrorMessage(err, t("Failed to load compliance telemetry.")) });
-        }
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+    loadAll(() => active).finally(() => {
+      if (active) setLoading(false);
+    });
     return () => {
       active = false;
     };
-  }, [journalEventFilter, syncStatusFilter, t]);
+  }, [loadAll, refreshKey]);
 
   const handleVerifyJournal = async () => {
     setVerifying(true);
@@ -148,36 +121,19 @@ export default function CompliancePage() {
       const res = await api.compliance.generateSaftExport({
         branchId: saftBranchId || null,
         exportType,
-        periodStart: `${periodStart}T00:00:00.000Z`,
-        periodEnd: `${periodEnd}T23:59:59.000Z`,
+        // Whole days; the server reads them as Danish days.
+        periodStart,
+        periodEnd,
       });
       setToast({
         type: "success",
-        message: t("SAF-T {exportType} export generated ({transactionCount} receipts).", { exportType: res.data.exportType, transactionCount: res.data.summaryJson.transactionCount }),
+        message: t("SAF-T {exportType} export generated ({transactionCount} receipts).", { exportType: t(EXPORT_TYPES[exportType]).toLowerCase(), transactionCount: res.data.summaryJson.transactionCount }),
       });
       await loadAll();
     } catch (err: unknown) {
       setToast({ type: "error", message: getErrorMessage(err, t("SAF-T export failed.")) });
     } finally {
       setGenerating(false);
-    }
-  };
-
-  const handleAckAllPending = async () => {
-    const ids = syncQueue.map((item) => item.id);
-    if (ids.length === 0 || ackBusy) return;
-    setAckBusy(true);
-    try {
-      const res = await api.compliance.ackOutboundSync(ids);
-      setToast({
-        type: "success",
-        message: t("Acknowledged {acknowledgedCount} outbound sync event(s).", { acknowledgedCount: res.data.acknowledgedCount }),
-      });
-      await loadAll();
-    } catch (err: unknown) {
-      setToast({ type: "error", message: getErrorMessage(err, t("Ack failed.")) });
-    } finally {
-      setAckBusy(false);
     }
   };
 
@@ -188,7 +144,7 @@ export default function CompliancePage() {
       {/* Section Switcher */}
       <div role="tablist" aria-label={t("Compliance sections")} className="inline-flex flex-wrap rounded-xl border border-border bg-card p-1">
         {[
-          { id: "saft", label: `SAF-T Exports (${exportsList.length})` },
+          { id: "saft", label: t("SAF-T exports ({length})", { length: exportsList.length }) },
           { id: "skat", label: t("Signed till records") },
           { id: "journal", label: t("Electronic Journal ({length})", { length: journal.length }) },
           { id: "audit", label: t("Config Audit Logs ({length})", { length: auditLogs.length }) },
@@ -211,7 +167,7 @@ export default function CompliancePage() {
 
       {loading ? (
         <div className="rounded-2xl border border-border bg-card p-12 text-center text-xs text-foreground-muted">
-          Loading SAF-T compliance &amp; journal logs...
+          {t("Loading SAF-T exports and journal...")}
         </div>
       ) : tab === "saft" ? (
         <div className="space-y-5">
@@ -223,7 +179,7 @@ export default function CompliancePage() {
             <div>
               <h2 className="text-base font-bold text-foreground">{t("Generate Danish SAF-T Export")}</h2>
               <p className="text-foreground-muted">
-                Aggregates live POS sales &amp; VAT over a date window into a SAF-T Cash Register XML file sealed with a SHA-256 hash. Training receipts are excluded.
+                {t("Collects the live sales and VAT of a period in a SAF-T Cash Register XML file, sealed with a SHA-256 hash. Training receipts are left out.")}
               </p>
             </div>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5 items-end">
@@ -250,9 +206,9 @@ export default function CompliancePage() {
                   onChange={(e) => setExportType(e.target.value as "PERIODIC" | "ANNUAL" | "AUDIT")}
                   className="w-full rounded-xl border border-border bg-background px-3 py-2"
                 >
-                  <option value="PERIODIC">PERIODIC</option>
-                  <option value="ANNUAL">ANNUAL</option>
-                  <option value="AUDIT">AUDIT</option>
+                  <option value="PERIODIC">{t(EXPORT_TYPES.PERIODIC)}</option>
+                  <option value="ANNUAL">{t(EXPORT_TYPES.ANNUAL)}</option>
+                  <option value="AUDIT">{t(EXPORT_TYPES.AUDIT)}</option>
                 </select>
               </div>
               <div>
@@ -312,10 +268,10 @@ export default function CompliancePage() {
                       <tr key={ex.id} className="hover:bg-background-subtle">
                         <td className="p-3.5 text-foreground-muted">{formatDateTime(ex.generatedAt)}</td>
                         <td className="p-3.5 font-mono font-bold text-foreground">
-                          {ex.exportType} (v{ex.saftVersion})
+                          {t(EXPORT_TYPES[ex.exportType as keyof typeof EXPORT_TYPES] ?? ex.exportType)} (v{ex.saftVersion})
                         </td>
                         <td className="p-3.5 font-mono text-foreground-muted">
-                          {ex.periodStart.slice(0, 10)} → {ex.periodEnd.slice(0, 10)}
+                          {danishDay(new Date(ex.periodStart))} → {danishDay(new Date(ex.periodEnd))}
                         </td>
                         <td className="p-3.5 font-mono">{ex.summaryJson.transactionCount}</td>
                         <td className="p-3.5 font-mono">
@@ -396,12 +352,12 @@ export default function CompliancePage() {
                 {verifyResult.valid ? t("Chain intact") : t("Chain broken: possible tampering")}
               </div>
               <div className="mt-0.5 font-mono text-[11px]">
-                {verifyResult.checkedEvents} chained event(s) verified
+                {t("{count} chained events checked", { count: verifyResult.checkedEvents })}
                 {verifyResult.legacyUnchainedEvents > 0 &&
-                  t(" • {legacyUnchainedEvents} legacy event(s) predate hash-chaining", { legacyUnchainedEvents: verifyResult.legacyUnchainedEvents })}
-                {verifyResult.valid && verifyResult.headHash && ` • head ${verifyResult.headHash.slice(0, 16)}…`}
+                  ` • ${t("{count} older events from before the chain started", { count: verifyResult.legacyUnchainedEvents })}`}
+                {verifyResult.valid && verifyResult.headHash && ` • ${t("latest hash")} ${verifyResult.headHash.slice(0, 16)}…`}
                 {!verifyResult.valid && verifyResult.brokenAt &&
-                  ` • event #${verifyResult.brokenAt.id} (seq ${verifyResult.brokenAt.chainSeq ?? "?"}): ${verifyResult.brokenAt.reason}`}
+                  ` • ${t("event #{id} (no. {seq}): {reason}", { id: verifyResult.brokenAt.id, seq: verifyResult.brokenAt.chainSeq ?? "?", reason: verifyResult.brokenAt.reason })}`}
               </div>
             </div>
           )}
@@ -417,7 +373,7 @@ export default function CompliancePage() {
                         {ev.eventType}
                       </span>
                       <span className="font-mono text-foreground-muted">
-                        {ev.chainSeq ? `seq ${ev.chainSeq}` : `#${ev.id}`}
+                        {ev.chainSeq ? t("no. {seq}", { seq: ev.chainSeq }) : `#${ev.id}`}
                       </span>
                       <span className="text-foreground-subtle">{formatDateTime(ev.eventDatetime)}</span>
                       {ev.hash && (
@@ -496,25 +452,15 @@ export default function CompliancePage() {
                 <option value="sent">{t("Sent")}</option>
                 <option value="failed">{t("Failed")}</option>
               </select>
-              <span className="text-xs text-foreground-muted">{syncQueue.length} event(s)</span>
+              <span className="text-xs text-foreground-muted">{t("{count} events", { count: syncQueue.length })}</span>
             </div>
 
-            {syncStatusFilter === "pending" && syncQueue.length > 0 && (
-              <button
-                type="button"
-                onClick={handleAckAllPending}
-                disabled={ackBusy}
-                className="rounded-xl bg-accent px-4 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
-              >
-                {ackBusy ? t("Acknowledging…") : t("Acknowledge All ({length})", { length: syncQueue.length })}
-              </button>
-            )}
           </div>
 
           <div className="divide-y divide-border">
             {syncQueue.length === 0 ? (
               <div className="p-8 text-center text-xs text-foreground-muted">
-                {t("No")} {syncStatusFilter} {t("outbound sync events.")}
+                {t("No records with this status.")}
               </div>
             ) : (
               syncQueue.map((item) => (
@@ -528,7 +474,7 @@ export default function CompliancePage() {
                     </div>
                   </div>
                   <span className="rounded-full bg-background-subtle border border-border px-2.5 py-0.5 text-[10px] font-bold uppercase shrink-0">
-                    {item.status}
+                    {t(SYNC_STATUS[item.status as keyof typeof SYNC_STATUS] ?? item.status)}
                   </span>
                 </div>
               ))

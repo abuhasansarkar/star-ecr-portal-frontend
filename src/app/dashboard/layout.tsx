@@ -4,6 +4,8 @@ import React, { useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/hooks";
 import PortalShell from "@/components/dashboard/PortalShell";
+import ConnectionProblem from "@/components/ui/ConnectionProblem";
+import { Button } from "@/components/ui/primitives";
 
 import { useT } from "@/i18n";
 export default function DashboardLayout({
@@ -14,17 +16,31 @@ export default function DashboardLayout({
   const { t } = useT();
   const router = useRouter();
   const pathname = usePathname();
-  const { user, isLoading } = useAuth();
+  const { user, isLoading, unreachable, accessDenied, signOut } = useAuth();
 
   // Enforce authentication and CVR onboarding for all dashboard routes
   useEffect(() => {
-    if (isLoading) return;
+    if (isLoading || accessDenied || (unreachable && !user)) return;
     if (!user) {
       router.replace("/login");
     } else if (!user.cvr) {
       router.replace("/onboarding/cvr");
     }
-  }, [user, isLoading, router]);
+  }, [user, isLoading, unreachable, accessDenied, router]);
+
+  if (unreachable && !user && !isLoading) return <ConnectionProblem />;
+
+  if (user && accessDenied) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-background p-6">
+        <div role="alert" className="max-w-sm space-y-3 text-center">
+          <h1 className="text-lg font-bold text-foreground">{t("You no longer have access")}</h1>
+          <p className="text-sm text-foreground-muted">{accessDenied}</p>
+          <Button onClick={() => void signOut()}>{t("Sign out")}</Button>
+        </div>
+      </div>
+    );
+  }
 
   // Also hold back pages until CVR onboarding is done: every merchant API call would 403 before then.
   if (isLoading || !user || !user.cvr) {

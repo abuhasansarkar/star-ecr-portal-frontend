@@ -70,6 +70,8 @@ export default function SignupPage() {
   const [errors, setErrors] = useState<Partial<Record<keyof FormData | "terms", string>>>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // The sign-up already sent in, so going back to correct a detail replaces it instead of being refused.
+  const [submitted, setSubmitted] = useState<{ email: string; password: string; cvr: string } | null>(null);
 
   const isCrypto = formData.cvr === "00000000" || Boolean(cvrData?.isCryptoOnly);
   const isDeactiveCvr = Boolean(cvrData && (cvrData.isActive === false || cvrData.status === "Deactive"));
@@ -133,7 +135,7 @@ export default function SignupPage() {
         // Immediately pre-check duplicate CVR registration
         try {
           const checkRes = await api.auth.checkCvrRegistered(data.cvr);
-          if (checkRes?.data?.alreadyRegistered) {
+          if (checkRes?.data?.alreadyRegistered && submitted?.cvr !== data.cvr) {
             setCvrAlreadyRegistered(true);
             setErrors((prev) => ({
               ...prev,
@@ -155,7 +157,7 @@ export default function SignupPage() {
         return null;
       }
     },
-    [lookupCvr, t]
+    [lookupCvr, submitted, t]
   );
 
   const handleCvrInputChange = (rawValue: string) => {
@@ -291,8 +293,10 @@ export default function SignupPage() {
         postCode: formData.postCode.trim() || undefined,
         city: formData.city.trim() || undefined,
         acceptedTerms: true,
+        ...(submitted ? { replaces: { email: submitted.email, password: submitted.password } } : {}),
       };
       await signUp(payload);
+      setSubmitted({ email: payload.email, password: payload.password, cvr: payload.cvr });
       startResendTimer();
       setStep("verify");
     } catch (err: unknown) {
@@ -696,7 +700,7 @@ export default function SignupPage() {
                 {/* Contact & Security Credentials */}
                 <div className="space-y-3 pt-2 border-t border-border">
                   <div className="text-[11px] font-bold uppercase tracking-wider text-foreground-subtle">
-                    Administrator &amp; Security Credentials
+                    {t("Administrator and password")}
                   </div>
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div>

@@ -295,7 +295,13 @@ export default function Sidebar({
 
   const isCrypto = user?.cvr === "00000000";
   const hasCvr = Boolean(user?.cvr);
-  const statusLabel = !hasCvr ? t("Pending CVR") : isCrypto ? t("International Merchant") : t("Virk Verified");
+  const statusLabel = !hasCvr
+    ? t("Pending CVR")
+    : isCrypto
+      ? t("International Merchant")
+      : user?.cvrVerifiedAt
+        ? t("Virk Verified")
+        : t("CVR not verified yet");
 
   return (
     <>

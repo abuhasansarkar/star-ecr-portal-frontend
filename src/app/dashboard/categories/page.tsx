@@ -2,7 +2,8 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
-import { formatDkk, getErrorMessage } from "@/utils/format";
+import { formatDkk, getErrorMessage, parseMoneyInput } from "@/utils/format";
+import { usePermissions } from "@/context/AuthContext";
 import ModalDrawer from "@/components/ui/ModalDrawer";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import ToastBanner, { type ToastMessage } from "@/components/ui/ToastBanner";
@@ -19,8 +20,13 @@ interface BatchRow {
   isStarred: boolean;
 }
 
+/** Prices are left empty: a suggested price is easily saved by mistake. */
+const emptyRow = (): BatchRow => ({ barcode: "", name: "", salePrice: "", purchasePrice: "", isStarred: false });
+const isBlankRow = (r: BatchRow) => !r.barcode.trim() && !r.name.trim() && !r.salePrice.trim() && !r.purchasePrice.trim();
+
 export default function CategoriesPage() {
   const { t } = useT();
+  const can = usePermissions();
   const [categories, setCategories] = useState<ProductCategory[]>([]);
   const [includeInactive, setIncludeInactive] = useState(true);
   const [loading, setLoading] = useState(true);
@@ -46,8 +52,8 @@ export default function CategoriesPage() {
   // Batch Multi-Product Add Modal
   const [batchCategory, setBatchCategory] = useState<ProductCategory | null>(null);
   const [batchRows, setBatchRows] = useState<BatchRow[]>([
-    { barcode: "", name: "", salePrice: "25.00", purchasePrice: "8.00", isStarred: false },
-    { barcode: "", name: "", salePrice: "35.00", purchasePrice: "10.00", isStarred: false },
+    emptyRow(),
+    emptyRow(),
   ]);
   const [savingBatch, setSavingBatch] = useState(false);
 
@@ -129,7 +135,7 @@ export default function CategoriesPage() {
           sequence: Number(catSeq) || 0,
           isActive: catActive,
         });
-        setToast({ type: "success", message: `Category "${catName}" updated.` });
+        setToast({ type: "success", message: t("Category \"{name}\" updated.", { name: catName.trim() }) });
       } else {
         await api.categories.create({
           name: catName.trim(),
@@ -137,7 +143,7 @@ export default function CategoriesPage() {
           sequence: Number(catSeq) || 0,
           isActive: catActive,
         });
-        setToast({ type: "success", message: `Category "${catName}" created.` });
+        setToast({ type: "success", message: t("Category \"{name}\" created.", { name: catName.trim() }) });
       }
       setCatModalOpen(false);
       await loadCategories();
@@ -152,12 +158,18 @@ export default function CategoriesPage() {
     e.preventDefault();
     if (!batchCategory) return;
     setBatchError(null);
-    const valid = batchRows.filter((r) => r.barcode.trim() && r.name.trim());
+    const valid = batchRows.filter((r) => !isBlankRow(r));
     if (valid.length === 0) {
       setBatchError(t("Enter at least one product with barcode and name."));
       return;
     }
-    const tooDear = valid.find((r) => Number(String(r.salePrice).replace(",", ".")) > MAX_PRICE_DKK || Number(String(r.purchasePrice).replace(",", ".")) > MAX_PRICE_DKK);
+    // Say which row is unfinished instead of leaving it out.
+    const incomplete = batchRows.findIndex((r) => !isBlankRow(r) && (!r.barcode.trim() || !r.name.trim() || parseMoneyInput(r.salePrice) === null));
+    if (incomplete >= 0) {
+      setBatchError(t("Row {row} needs a barcode, a name and a sale price.", { row: incomplete + 1 }));
+      return;
+    }
+    const tooDear = valid.find((r) => (parseMoneyInput(r.salePrice) ?? 0) > MAX_PRICE_DKK || (parseMoneyInput(r.purchasePrice) ?? 0) > MAX_PRICE_DKK);
     if (tooDear) {
       setBatchError(t("Prices can be at most 9999.99 DKK (e.g. 1234.00)."));
       return;
@@ -170,8 +182,8 @@ export default function CategoriesPage() {
         valid.map((r) => ({
           barcode: r.barcode.trim(),
           name: r.name.trim(),
-          salePrice: r.salePrice,
-          purchasePrice: r.purchasePrice,
+          salePrice: parseMoneyInput(r.salePrice) ?? 0,
+          purchasePrice: parseMoneyInput(r.purchasePrice) ?? 0,
           isStarred: r.isStarred,
           isTaxInclusive: true,
           isActive: true,
@@ -235,7 +247,7 @@ export default function CategoriesPage() {
 
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h2 className="text-lg font-extrabold text-foreground">Category Menus &amp; Multi-Product Groups</h2>
+          <h2 className="text-lg font-extrabold text-foreground">{t("Product categories")}</h2>
           <p className="text-xs text-foreground-muted">
             {t("Organize multiple POS products under each category and batch-create SKUs together.")}
           </p>
@@ -253,6 +265,7 @@ export default function CategoriesPage() {
           </label>
           <button
             type="button"
+            hidden={!can.catalog}
             onClick={openCreateCategory}
             className="rounded-xl bg-accent px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-accent/90"
           >
@@ -269,6 +282,7 @@ export default function CategoriesPage() {
           <p className="text-xs text-foreground-muted">{t("Create your first category (e.g. Drinks, Bakery) or seed demo data from Overview.")}</p>
           <button
             type="button"
+            hidden={!can.catalog}
             onClick={openCreateCategory}
             className="rounded-xl bg-accent px-4 py-2 text-xs font-semibold text-white"
           >
@@ -289,7 +303,7 @@ export default function CategoriesPage() {
                       </span>
                     )}
                     <span className="rounded-full bg-accent-subtle px-2 py-0.5 text-[10px] font-bold text-accent">
-                      {(cat.products || []).length} product(s)
+                      {t("{count} products", { count: (cat.products || []).length })}
                     </span>
                   </div>
                   <div className="text-[11px] text-foreground-subtle mt-0.5">
@@ -297,15 +311,15 @@ export default function CategoriesPage() {
                   </div>
                 </div>
 
-                <div className="flex items-center gap-1.5 shrink-0">
+                <div className={can.catalog ? "flex items-center gap-1.5 shrink-0" : "hidden"}>
                   <button
                     type="button"
                     onClick={() => {
                       setBatchError(null);
                       setBatchCategory(cat);
                       setBatchRows([
-                        { barcode: "", name: "", salePrice: "25.00", purchasePrice: "8.00", isStarred: false },
-                        { barcode: "", name: "", salePrice: "35.00", purchasePrice: "10.00", isStarred: false },
+                        emptyRow(),
+                        emptyRow(),
                       ]);
                     }}
                     className="rounded-lg bg-accent px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-accent/90"
@@ -482,6 +496,7 @@ export default function CategoriesPage() {
         title={t("Batch Add Products → {name}", { name: batchCategory?.name || "" })}
         subtitle={t("Add multiple products to this category at once")}
         variant="modal"
+        guardUnsaved
         size="xl"
         footer={
           <div className="flex items-center justify-between gap-2">
@@ -490,7 +505,7 @@ export default function CategoriesPage() {
               onClick={() =>
                 setBatchRows((prev) => [
                   ...prev,
-                  { barcode: "", name: "", salePrice: "25.00", purchasePrice: "8.00", isStarred: false },
+                  emptyRow(),
                 ])
               }
               className="rounded-xl border border-border bg-card px-3.5 py-2 text-xs font-semibold text-foreground hover:bg-card-hover"

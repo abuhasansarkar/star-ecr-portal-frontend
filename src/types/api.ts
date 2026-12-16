@@ -73,6 +73,8 @@ export interface MerchantSignupRequest {
   countryCode?: string;
   /** The terms box was ticked; the server stores when and which version. */
   acceptedTerms: true;
+  /** An earlier sign-up in the same visit that this one corrects. */
+  replaces?: { email: string; password: string };
 }
 
 export type OtpType = 'sign-in' | 'email-verification' | 'forget-password' | 'change-email';
@@ -524,6 +526,8 @@ export interface CashDrawerShift {
   openingFloat: number;
   closingCashCounted?: number | null;
   cashDifference?: number | null;
+  /** Open shifts only: the cash that should be in the drawer now (float + cash sales - cash refunds). */
+  expectedCash?: number | null;
 }
 
 export interface PosTransactionLine {
@@ -874,8 +878,9 @@ export interface SalesAnalyticsRow {
   /** Not present for the payment grouping. */
   netAmount?: number;
   vatAmount?: number;
-  /** Payment grouping only: sales and refunds paid with this method (refunds negative). */
+  /** Payment grouping only. */
   code?: string;
+  /** Not for products and categories: sales and refunds apart (refunds negative). */
   saleCount?: number;
   refundCount?: number;
   saleAmount?: number;
@@ -887,6 +892,8 @@ export interface SalesAnalyticsReport {
   groupBy: SalesGroupBy;
   period: { from: string; to: string; timeZone: string };
   rows: SalesAnalyticsRow[];
+  /** All groups in the period; larger than rows.length when only the largest ones are listed. */
+  rowCount?: number;
   totals: { saleCount: number; refundCount: number; netAmount: number; vatAmount: number; grossAmount: number; averageSale: number };
 }
 

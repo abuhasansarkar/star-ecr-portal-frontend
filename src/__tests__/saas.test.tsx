@@ -153,6 +153,8 @@ describe("Customers & loyalty", () => {
     const dialog = await screen.findByRole("dialog", { name: "Customer no. 1" });
     expect(await within(dialog).findByTestId("points-balance")).toHaveTextContent("120");
     fireEvent.click(within(dialog).getByRole("button", { name: /give reward: gratis kaffe/i }));
+    expect(m.customers.changePoints).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole("button", { name: "Give reward" }));
     await waitFor(() => expect(m.customers.changePoints).toHaveBeenCalledWith("cu1", { kind: "redeem", points: 100, reason: "Gratis kaffe" }));
     expect(await screen.findByText(/anna jensen now has 20 points/i)).toBeInTheDocument();
   });

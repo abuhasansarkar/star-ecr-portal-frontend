@@ -26,6 +26,7 @@ import type {
 } from "@/types/api";
 
 import { useT } from "@/i18n";
+import { danishDay } from "@/utils/danishDate";
 
 /** Till display limits, same as the API: prices up to 9999.99, 4-digit sequence, 8-character unit, 20-character barcode. */
 export const MAX_PRICE_DKK = 9999.99;
@@ -112,7 +113,10 @@ function ProductFormBody({
   const { t } = useT();
   const isEdit = Boolean(product);
   // Inactive VAT rates / accounts cannot be picked again, but a product keeps the one it already has.
-  const pickableTaxes = taxes.filter((tax) => tax.isActive !== false || tax.id === product?.taxId);
+  const today = danishDay();
+  const pickableTaxes = taxes.filter(
+    (tax) => tax.id === product?.taxId || (tax.isActive !== false && (!tax.validFrom || tax.validFrom <= today) && (!tax.validTo || tax.validTo >= today))
+  );
   const pickableAccounts = revenueAccounts.filter((a) => a.isActive !== false || a.id === product?.revenueAccountId);
   const defaultTax = pickableTaxes.find((tax) => tax.isDefault) || pickableTaxes[0];
   const defaultAcct = pickableAccounts.find((a) => a.isDefault) || pickableAccounts[0];
@@ -147,6 +151,9 @@ function ProductFormBody({
 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Set once the product is saved but its links were not: saving again then updates that product
+  // instead of creating it a second time.
+  const [savedProduct, setSavedProduct] = useState<Product | null>(null);
   const [history, setHistory] = useState<ProductPriceHistoryItem[]>([]);
   const [loadingHistory, setLoadingHistory] = useState(false);
 
@@ -256,6 +263,7 @@ function ProductFormBody({
       return;
     }
 
+    const target = savedProduct ?? product;
     setSaving(true);
     try {
       const payload: ProductPayload = {
@@ -274,11 +282,11 @@ function ProductFormBody({
         isTaxInclusive,
         isStarred,
         isActive,
-        ...(product ? { version: product.version } : {}),
+        ...(target ? { version: target.version } : {}),
       };
 
-      const res = product
-        ? await api.products.update(product.id, payload)
+      const res = target
+        ? await api.products.update(target.id, payload)
         : await api.products.create(payload);
 
       let saved = res.data;
@@ -288,13 +296,14 @@ function ProductFormBody({
           saved = (await api.products.setLinks(saved.id, linkIds)).data;
         } catch (err: unknown) {
           // The product itself is saved; say clearly that only the links failed.
-          onSaved(saved, !isEdit);
+          setSavedProduct(saved);
+          onSaved(saved, !target);
           setError(getErrorMessage(err, t("The product was saved, but the linked products could not be saved.")));
           return;
         }
       }
 
-      onSaved(saved, !isEdit);
+      onSaved(saved, !target);
       onClose();
     } catch (err: unknown) {
       const block = taxChangeBlockOf(err);
@@ -317,6 +326,7 @@ function ProductFormBody({
             : t("Configure POS item fields, Moms VAT & margin")
         }
         variant="drawer"
+        guardUnsaved
         size="lg"
         footer={
           tab === "details" ? (

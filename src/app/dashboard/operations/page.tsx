@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { api } from "@/lib/api";
 import { formatDateTime, formatDkk, getErrorMessage, parseMoneyInput } from "@/utils/format";
 import ModalDrawer from "@/components/ui/ModalDrawer";
@@ -16,8 +17,14 @@ import type {
 
 import { useT } from "@/i18n";
 import { CardSkeleton } from "@/components/ui/primitives";
+import { createLoader } from "@/utils/loadEach";
+import { usePermissions } from "@/context/AuthContext";
+import { useRefreshKey } from "@/components/dashboard/RefreshContext";
+import { DEMO_TOOLS_ENABLED } from "@/lib/features";
 export default function OperationsPage() {
   const { t } = useT();
+  const can = usePermissions();
+  const refreshKey = useRefreshKey();
   const [tab, setTab] = useState<"branches" | "shifts" | "registers">("branches");
   const [branches, setBranches] = useState<Branch[]>([]);
   const [shifts, setShifts] = useState<CashDrawerShift[]>([]);
@@ -47,7 +54,7 @@ export default function OperationsPage() {
   const [shDeviceId, setShDeviceId] = useState("");
   const [shOpeningFloat, setShOpeningFloat] = useState("500.00");
   const [closingShiftTarget, setClosingShiftTarget] = useState<CashDrawerShift | null>(null);
-  const [closingCashCounted, setClosingCashCounted] = useState("500.00");
+  const [closingCashCounted, setClosingCashCounted] = useState("");
   const [shiftBusy, setShiftBusy] = useState(false);
 
   // Register Heartbeat Modal
@@ -71,66 +78,38 @@ export default function OperationsPage() {
   const [savingReg, setSavingReg] = useState(false);
   const [deleteRegTarget, setDeleteRegTarget] = useState<PosRegister | null>(null);
 
-  const loadAll = useCallback(async () => {
-    try {
-      const [brRes, shRes, regRes, stRes] = await Promise.all([
-        api.branches.list(),
-        api.shifts.list(),
-        api.registers.syncStatus(),
-        api.staff.list(),
+  const loadAll = useCallback(
+    (isActive: () => boolean = () => true) => {
+      const load = createLoader(isActive, (err) => setToast({ type: "error", message: getErrorMessage(err, t("Failed to load operations data.")) }));
+      return Promise.all([
+        load(api.branches.list(), (res) => {
+          setBranches(res.data || []);
+          const first = res.data?.find((b) => b.active)?.id;
+          if (first) {
+            setShBranchId((prev) => prev || first);
+            setHbBranchId((prev) => prev || first);
+          }
+        }),
+        load(api.shifts.list(), (res) => setShifts(res.data || [])),
+        load(api.registers.syncStatus(), (res) => {
+          setRegStatus(res.data || null);
+          if (res.data?.latestCatalogVersion !== undefined) setHbVersion(String(res.data.latestCatalogVersion));
+        }),
+        load(api.staff.list(), (res) => setStaff(res.data || [])),
       ]);
-      setBranches(brRes.data || []);
-      setShifts(shRes.data || []);
-      setRegStatus(regRes.data || null);
-      setStaff(stRes.data || []);
-      if (brRes.data?.[0]?.id) {
-        setShBranchId((prev) => prev || brRes.data[0].id);
-        setHbBranchId((prev) => prev || brRes.data[0].id);
-      }
-      if (regRes.data?.latestCatalogVersion !== undefined) {
-        setHbVersion(String(regRes.data.latestCatalogVersion));
-      }
-    } catch (err: unknown) {
-      setToast({ type: "error", message: getErrorMessage(err, t("Failed to load operations data.")) });
-    } finally {
-      setLoading(false);
-    }
-  }, [t]);
+    },
+    [t]
+  );
 
   useEffect(() => {
     let active = true;
-    Promise.all([
-      api.branches.list(),
-      api.shifts.list(),
-      api.registers.syncStatus(),
-      api.staff.list(),
-    ])
-      .then(([brRes, shRes, regRes, stRes]) => {
-        if (!active) return;
-        setBranches(brRes.data || []);
-        setShifts(shRes.data || []);
-        setRegStatus(regRes.data || null);
-        setStaff(stRes.data || []);
-        if (brRes.data?.[0]?.id) {
-          setShBranchId((prev) => prev || brRes.data[0].id);
-          setHbBranchId((prev) => prev || brRes.data[0].id);
-        }
-        if (regRes.data?.latestCatalogVersion !== undefined) {
-          setHbVersion(String(regRes.data.latestCatalogVersion));
-        }
-      })
-      .catch((err: unknown) => {
-        if (active) {
-          setToast({ type: "error", message: getErrorMessage(err, t("Failed to load operations data.")) });
-        }
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+    loadAll(() => active).finally(() => {
+      if (active) setLoading(false);
+    });
     return () => {
       active = false;
     };
-  }, [t]);
+  }, [loadAll, refreshKey]);
 
   const handleSaveBranch = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -138,19 +117,20 @@ export default function OperationsPage() {
     try {
       const payload = {
         name: brName.trim(),
-        addressStreet: brStreet.trim() || undefined,
-        addressPostal: brPostal.trim() || undefined,
-        addressCity: brCity.trim() || undefined,
-        phone: brPhone.trim() || undefined,
+        // Empty fields are sent too: that is how an old address or phone number is removed.
+        addressStreet: brStreet.trim(),
+        addressPostal: brPostal.trim(),
+        addressCity: brCity.trim(),
+        phone: brPhone.trim(),
         timeZone: brTimezone.trim() || "Europe/Copenhagen",
         active: brActive,
       };
       if (editingBranch) {
         await api.branches.update(editingBranch.id, payload);
-        setToast({ type: "success", message: `Branch "${brName}" updated.` });
+        setToast({ type: "success", message: t("Branch \"{name}\" updated.", { name: payload.name }) });
       } else {
         await api.branches.create(payload);
-        setToast({ type: "success", message: `Branch "${brName}" created.` });
+        setToast({ type: "success", message: t("Branch \"{name}\" created.", { name: payload.name }) });
       }
       setBranchModalOpen(false);
       await loadAll();
@@ -226,6 +206,12 @@ export default function OperationsPage() {
       setShiftBusy(false);
     }
   };
+
+  const registerName = (s: CashDrawerShift) => regStatus?.registers.find((r) => r.id === s.deviceId)?.name;
+  // The expected amount appears once a counted amount is entered, so it does not steer the count.
+  const countedCash = parseMoneyInput(closingCashCounted);
+  const closingPreview =
+    countedCash !== null && typeof closingShiftTarget?.expectedCash === "number" ? Math.round((countedCash - closingShiftTarget.expectedCash) * 100) / 100 : null;
 
   const handleSendHeartbeat = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -326,7 +312,7 @@ export default function OperationsPage() {
         </div>
 
         <div className="flex gap-2">
-          {tab === "branches" && (
+          {tab === "branches" && can.shop && (
             <button
               type="button"
               onClick={() => {
@@ -345,7 +331,7 @@ export default function OperationsPage() {
               {t("+ New Branch")}
             </button>
           )}
-          {tab === "shifts" && (
+          {tab === "shifts" && can.sales && (
             <button
               type="button"
               onClick={() => setOpenShiftModal(true)}
@@ -354,14 +340,22 @@ export default function OperationsPage() {
               {t("+ Open Cash Shift")}
             </button>
           )}
-          {tab === "registers" && (
-            <button
-              type="button"
-              onClick={() => setHbModalOpen(true)}
-              className="rounded-xl bg-accent px-4 py-2 text-xs font-semibold text-white"
-            >
-              {t("+ Register / Heartbeat")}
-            </button>
+          {tab === "registers" && can.shop && (
+            <>
+              {/* A test tool: on a real server only a paired register may report its status. */}
+              {DEMO_TOOLS_ENABLED && (
+                <button
+                  type="button"
+                  onClick={() => setHbModalOpen(true)}
+                  className="rounded-xl border border-border bg-card px-4 py-2 text-xs font-semibold text-foreground"
+                >
+                  {t("+ Register / Heartbeat")}
+                </button>
+              )}
+              <Link href="/dashboard/devices" className="rounded-xl bg-accent px-4 py-2 text-xs font-semibold text-white">
+                {t("+ Add register")}
+              </Link>
+            </>
           )}
         </div>
       </div>
@@ -389,8 +383,8 @@ export default function OperationsPage() {
                 </span>
               </div>
               <div className="flex items-center justify-between border-t border-border pt-3 text-xs text-foreground-muted">
-                <span className="font-mono">{b.timeZone} • {b.phone || "No phone"}</span>
-                <div className="flex gap-2">
+                <span className="font-mono">{b.timeZone} • {b.phone || t("No phone")}</span>
+                <div className={can.shop ? "flex gap-2" : "hidden"}>
                   <button
                     type="button"
                     onClick={() => {
@@ -427,6 +421,7 @@ export default function OperationsPage() {
               <thead>
                 <tr className="border-b border-border bg-background-subtle text-[11px] font-bold uppercase tracking-wider text-foreground-muted">
                   <th className="p-3.5">{t("Status")}</th>
+                  <th className="p-3.5">{t("Register / Staff")}</th>
                   <th className="p-3.5">{t("Started")}</th>
                   <th className="p-3.5">{t("Closed")}</th>
                   <th className="p-3.5">{t("Opening Float")}</th>
@@ -438,7 +433,7 @@ export default function OperationsPage() {
               <tbody className="divide-y divide-border">
                 {shifts.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="p-10 text-center text-foreground-muted">
+                    <td colSpan={8} className="p-10 text-center text-foreground-muted">
                       {t("No cash drawer shifts recorded yet.")}
                     </td>
                   </tr>
@@ -455,6 +450,12 @@ export default function OperationsPage() {
                         >
                           {s.endTime ? t("Closed") : t("Open")}
                         </span>
+                      </td>
+                      <td className="p-3.5">
+                        <div className="font-semibold text-foreground">{registerName(s) ?? t("No register")}</div>
+                        <div className="text-foreground-muted">
+                          {[staff.find((st) => st.id === s.staffUserId)?.username, branches.find((b) => b.id === s.branchId)?.name].filter(Boolean).join(" · ") || "—"}
+                        </div>
                       </td>
                       <td className="p-3.5 text-foreground-muted">{formatDateTime(s.startTime)}</td>
                       <td className="p-3.5 text-foreground-muted">{formatDateTime(s.endTime)}</td>
@@ -474,16 +475,17 @@ export default function OperationsPage() {
                         )}
                       </td>
                       <td className="p-3.5 text-right">
-                        {!s.endTime && (
+                        {!s.endTime && can.sales && (
                           <button
                             type="button"
                             onClick={() => {
                               setClosingShiftTarget(s);
-                              setClosingCashCounted(s.openingFloat.toFixed(2));
+                              // Never suggest an amount: the figure must come from counting the drawer.
+                              setClosingCashCounted("");
                             }}
                             className="rounded-lg bg-accent px-3 py-1.5 text-[11px] font-semibold text-white"
                           >
-                            Close &amp; Reconcile
+                            {t("Close & Reconcile")}
                           </button>
                         )}
                       </td>
@@ -531,7 +533,7 @@ export default function OperationsPage() {
                         : "bg-warning-subtle text-warning-foreground"
                     }`}
                   >
-                    {reg.status}
+                    {t(reg.status)}
                   </span>
                 </div>
                 <div className="font-mono text-foreground-muted">{t("Terminal:")} {reg.terminalId}</div>
@@ -542,7 +544,7 @@ export default function OperationsPage() {
                   <span className="font-mono">v{reg.lastSyncedVersion} • SAF-T {reg.saftVersion}</span>
                   <span>{formatDateTime(reg.lastHeartbeatAt)}</span>
                 </div>
-                <div className="flex justify-end gap-2 pt-1">
+                <div className={can.shop ? "flex justify-end gap-2 pt-1" : "hidden"}>
                   <button
                     type="button"
                     onClick={() => openEditRegister(reg)}
@@ -699,7 +701,7 @@ export default function OperationsPage() {
               className="w-full rounded-xl border border-border bg-background px-3 py-2"
             >
               <option value="">{t("Default")}</option>
-              {branches.map((b) => (
+              {branches.filter((b) => b.active).map((b) => (
                 <option key={b.id} value={b.id}>
                   {b.name}
                 </option>
@@ -714,7 +716,7 @@ export default function OperationsPage() {
               className="w-full rounded-xl border border-border bg-background px-3 py-2"
             >
               <option value="">{t("Unassigned")}</option>
-              {staff.map((st) => (
+              {staff.filter((st) => st.active).map((st) => (
                 <option key={st.id} value={st.id}>
                   {st.username}
                 </option>
@@ -780,8 +782,20 @@ export default function OperationsPage() {
       >
         <form id="close-shift-form" onSubmit={handleCloseShift} className="space-y-3 text-xs">
           <p className="text-foreground-muted">
-            Enter physical DKK counted in the drawer. The backend compares it against the opening float plus live cash receipts and logs `SHIFT_CLOSE` to the Electronic Journal.
+            {t("Count the cash in the drawer and enter the total. It is compared with the opening float plus cash sales and minus cash refunds, and saved in the electronic journal.")}
           </p>
+          {closingPreview !== null && closingShiftTarget ? (
+            <dl className="grid grid-cols-2 gap-2 rounded-xl border border-border bg-background-subtle p-3" role="status">
+              <div>
+                <dt className="text-foreground-muted">{t("Expected in the drawer")}</dt>
+                <dd className="font-mono font-bold text-foreground">{formatDkk(closingShiftTarget.expectedCash)}</dd>
+              </div>
+              <div>
+                <dt className="text-foreground-muted">{t("Variance")}</dt>
+                <dd className={`font-mono font-bold ${closingPreview === 0 ? "text-success" : "text-warning"}`}>{formatDkk(closingPreview)}</dd>
+              </div>
+            </dl>
+          ) : null}
           <div>
             <label htmlFor="operations-closing-cash-counted-dkk" className="block font-semibold text-foreground mb-1">{t("Closing Cash Counted (DKK) *")}</label>
             <input id="operations-closing-cash-counted-dkk"
@@ -889,9 +903,9 @@ export default function OperationsPage() {
                 onChange={(e) => setHbStatus(e.target.value as "online" | "offline" | "syncing")}
                 className="w-full rounded-xl border border-border bg-background px-3 py-2"
               >
-                <option value="online">online</option>
-                <option value="syncing">syncing</option>
-                <option value="offline">offline</option>
+                <option value="online">{t("online")}</option>
+                <option value="syncing">{t("syncing")}</option>
+                <option value="offline">{t("offline")}</option>
               </select>
             </div>
             <div>
@@ -990,9 +1004,9 @@ export default function OperationsPage() {
                 }
                 className="w-full rounded-xl border border-border bg-background px-3 py-2"
               >
-                <option value="online">online</option>
-                <option value="syncing">syncing</option>
-                <option value="offline">offline</option>
+                <option value="online">{t("online")}</option>
+                <option value="syncing">{t("syncing")}</option>
+                <option value="offline">{t("offline")}</option>
               </select>
             </div>
           </div>

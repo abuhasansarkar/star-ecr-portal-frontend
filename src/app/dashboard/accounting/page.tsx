@@ -7,6 +7,7 @@ import ModalDrawer from "@/components/ui/ModalDrawer";
 import ToastBanner, { type ToastMessage } from "@/components/ui/ToastBanner";
 import type { RevenueAccount, TaxRate } from "@/types/api";
 
+import { usePermissions } from "@/context/AuthContext";
 import { useT } from "@/i18n";
 import { CardSkeleton } from "@/components/ui/primitives";
 
@@ -37,6 +38,7 @@ function MetaRow({
   onToggleActive: () => void;
 }) {
   const { t } = useT();
+  const can = usePermissions();
   return (
     <div className={`flex items-center justify-between gap-3 px-5 py-3.5 text-xs ${isActive ? "" : "opacity-60"}`}>
       <div className="min-w-0">
@@ -51,7 +53,7 @@ function MetaRow({
         <div className="mt-0.5 text-[11px] text-foreground-muted">{detail}</div>
       </div>
       <div className="flex shrink-0 items-center gap-3">
-        {!isDefault && isActive ? (
+        {!isDefault && isActive && can.catalog ? (
           <button type="button" disabled={busy} onClick={onSetDefault} className="font-semibold text-accent hover:underline disabled:opacity-50">
             {t("Set as default")}
           </button>
@@ -62,7 +64,7 @@ function MetaRow({
           aria-checked={isActive}
           aria-label={t("{name} is active", { name })}
           title={isDefault ? t("Set another one as default before deactivating this one.") : undefined}
-          disabled={busy || isDefault}
+          disabled={busy || isDefault || !can.catalog}
           onClick={onToggleActive}
           className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors disabled:cursor-not-allowed ${isActive ? "bg-success" : "bg-border"}`}
         >
@@ -75,6 +77,7 @@ function MetaRow({
 
 export default function AccountingPage() {
   const { t } = useT();
+  const can = usePermissions();
   const [taxes, setTaxes] = useState<TaxRate[]>([]);
   const [accounts, setAccounts] = useState<RevenueAccount[]>([]);
   const [loading, setLoading] = useState(true);
@@ -199,6 +202,7 @@ export default function AccountingPage() {
             </div>
             <button
               type="button"
+              hidden={!can.catalog}
               onClick={() => {
                 setTaxName("");
                 setTaxCode("");
@@ -256,6 +260,7 @@ export default function AccountingPage() {
             </div>
             <button
               type="button"
+              hidden={!can.catalog}
               onClick={() => {
                 setAcctCode("");
                 setAcctName("");

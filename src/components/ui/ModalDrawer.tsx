@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useId, useRef } from "react";
+import React, { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useT } from "@/i18n";
 import { usePresence } from "./presence";
 
@@ -13,6 +13,8 @@ interface ModalDrawerProps {
   size?: "md" | "lg" | "xl";
   children: React.ReactNode;
   footer?: React.ReactNode;
+  /** Ask before Escape, the cross or a click outside throws away what was typed (Cancel does not ask). */
+  guardUnsaved?: boolean;
 }
 
 const FOCUSABLE =
@@ -25,7 +27,7 @@ const dialogStack: symbol[] = [];
  * Accessible dialog: labelled by its title, moves focus inside on open, keeps Tab inside, closes on
  * Escape, returns focus to the element that opened it, and stops the page behind from scrolling.
  */
-export default function ModalDrawer({ open, onClose, ...props }: ModalDrawerProps) {
+export default function ModalDrawer({ open, onClose: closeNow, guardUnsaved = false, ...props }: ModalDrawerProps) {
   const { t } = useT();
   // While it slides out, the dialog keeps showing what it showed while open (the page may already
   // have cleared the selected record).
@@ -36,6 +38,17 @@ export default function ModalDrawer({ open, onClose, ...props }: ModalDrawerProp
   const titleId = useId();
   const subtitleId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
+  const edited = useRef(false);
+  const [asking, setAsking] = useState(false);
+  const onClose = useCallback(() => {
+    if (guardUnsaved && edited.current) setAsking(true);
+    else closeNow();
+  }, [guardUnsaved, closeNow]);
+  const discard = () => {
+    edited.current = false;
+    setAsking(false);
+    closeNow();
+  };
   const onCloseRef = useRef(onClose);
 
   useEffect(() => {
@@ -44,6 +57,7 @@ export default function ModalDrawer({ open, onClose, ...props }: ModalDrawerProp
 
   useEffect(() => {
     if (!open) return;
+    edited.current = false;
     const token = Symbol("dialog");
     dialogStack.push(token);
     const opener = document.activeElement as HTMLElement | null;
@@ -86,6 +100,7 @@ export default function ModalDrawer({ open, onClose, ...props }: ModalDrawerProp
       document.removeEventListener("keydown", onKeyDown);
       dialogStack.splice(dialogStack.indexOf(token), 1);
       if (dialogStack.length === 0) document.body.style.overflow = previousOverflow;
+      setAsking(false);
       if (opener && document.contains(opener)) opener.focus();
     };
   }, [open]);
@@ -123,9 +138,22 @@ export default function ModalDrawer({ open, onClose, ...props }: ModalDrawerProp
   const content = (
     <>
       {header}
-      <div data-dialog-body className="flex-1 overflow-y-auto px-5 py-5 sm:px-6">
+      <div data-dialog-body className="flex-1 overflow-y-auto px-5 py-5 sm:px-6" onInput={() => (edited.current = true)}>
         {children}
       </div>
+      {asking ? (
+        <div role="alertdialog" aria-label={t("Discard your changes?")} className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-warning/40 bg-warning-subtle px-5 py-3 text-xs sm:px-6">
+          <span className="font-semibold text-warning-foreground">{t("You have changes that are not saved.")}</span>
+          <div className="flex gap-2">
+            <button type="button" onClick={discard} className="rounded-xl border border-border bg-card px-3 py-1.5 font-semibold text-foreground hover:bg-card-hover">
+              {t("Discard changes")}
+            </button>
+            <button type="button" autoFocus onClick={() => setAsking(false)} className="rounded-xl bg-accent px-3 py-1.5 font-semibold text-white hover:bg-accent/90">
+              {t("Keep editing")}
+            </button>
+          </div>
+        </div>
+      ) : null}
       {footer ? <div className="shrink-0 border-t border-border bg-background-subtle px-5 py-4 sm:px-6">{footer}</div> : null}
     </>
   );

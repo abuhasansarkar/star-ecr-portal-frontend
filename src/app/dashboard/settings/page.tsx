@@ -30,7 +30,7 @@ export default function SettingsPage() {
       {/* Security & Authentication */}
       <div className="rounded-2xl border border-border bg-card p-6 shadow-xs space-y-5">
         <div>
-          <h2 className="text-base font-bold text-foreground">Security &amp; Session Credentials</h2>
+          <h2 className="text-base font-bold text-foreground">{t("Security & sign-in")}</h2>
           <p className="text-xs text-foreground-muted mt-0.5">
             {t("Manage your authenticated session, password controls, and account security.")}
           </p>

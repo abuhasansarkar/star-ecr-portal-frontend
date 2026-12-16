@@ -1,62 +1,49 @@
 import React from "react";
-import { describe, it, expect } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
-import PerformanceOverviewChart from "@/components/dashboard/PerformanceOverviewChart";
-import type { TransactionListResponse } from "@/types/api";
 
-const sampleTxData: TransactionListResponse = {
-  items: [
-    {
-      id: "tx-1",
-      receiptNumber: 1001,
-      transactionDatetime: new Date().toISOString(),
-      netAmount: 800,
-      totalVatAmount: 200,
-      grossAmount: 1000,
-      rounding: 0,
-      amountDue: 1000,
-      status: "completed",
-      isTraining: false,
-      createdAt: new Date().toISOString(),
-    },
-    {
-      id: "tx-2",
-      receiptNumber: 1002,
-      transactionDatetime: new Date().toISOString(),
-      netAmount: 160,
-      totalVatAmount: 40,
-      grossAmount: 200,
-      rounding: 0,
-      amountDue: 200,
-      status: "refunded",
-      isTraining: false,
-      createdAt: new Date().toISOString(),
-    },
-  ],
-  pagination: { page: 1, limit: 200, total: 2, totalPages: 1 },
-  summary: {
-    transactionCount: 2,
-    totalNetAmount: 960,
-    totalVatAmount: 240,
-    totalGrossAmount: 1200,
-  },
-};
+vi.mock("@/lib/api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/api")>();
+  return { ...actual, api: { reports: { sales: vi.fn() } } };
+});
+
+import { api } from "@/lib/api";
+import PerformanceOverviewChart from "@/components/dashboard/PerformanceOverviewChart";
+import { addDays, danishDay } from "@/utils/danishDate";
+
+const sales = vi.mocked(api.reports.sales);
+const answer = (rows: unknown[]) => ({ statusCode: 200, success: true, message: "ok", data: { rows } }) as never;
+const row = (key: string, saleAmount: number, saleCount: number, refundAmount = 0, refundCount = 0) => ({ key, label: key, grossAmount: saleAmount + refundAmount, saleAmount, saleCount, refundAmount, refundCount });
 
 describe("PerformanceOverviewChart", () => {
-  it("renders title, legend totals, and switches metric & timeframe tabs", () => {
-    render(<PerformanceOverviewChart txData={sampleTxData} loading={false} />);
+  const today = danishDay();
 
-    expect(screen.getByText("Performance Overview")).toBeInTheDocument();
-    expect(screen.getByText(/DKK 1.200/)).toBeInTheDocument();
-    expect(screen.getByText(/2 receipts/)).toBeInTheDocument();
+  beforeEach(() => {
+    sales.mockReset();
+    sales.mockImplementation((q) => Promise.resolve(answer(q.to === today ? [row(today, 1200, 2, -200, 1)] : [row(addDays(today, -7), 800, 4)])));
+  });
 
-    const txTab = screen.getByRole("tab", { name: "Transactions" });
-    fireEvent.click(txTab);
-    expect(txTab).toHaveAttribute("aria-selected", "true");
+  it("adds up the server's figures and asks for the period before as well", async () => {
+    render(<PerformanceOverviewChart />);
+    expect(await screen.findByText(/^1\.200 DKK$/, { selector: "strong" })).toBeInTheDocument();
+    expect(screen.getByText(/200 DKK \(50%\)/)).toBeInTheDocument();
+    expect(sales).toHaveBeenCalledWith({ from: addDays(today, -6), to: today, groupBy: "day" });
+    expect(sales).toHaveBeenCalledWith({ from: addDays(today, -13), to: addDays(today, -7), groupBy: "day" });
+  });
 
-    const weeklyTab = screen.getByRole("tab", { name: "weekly" });
-    fireEvent.click(weeklyTab);
-    expect(weeklyTab).toHaveAttribute("aria-selected", "true");
+  it("switches metric and timeframe", async () => {
+    render(<PerformanceOverviewChart />);
+    await screen.findByText(/^1\.200 DKK$/, { selector: "strong" });
+    fireEvent.click(screen.getByRole("tab", { name: "Refunds" }));
+    expect(screen.getByRole("tab", { name: "Refunds" })).toHaveAttribute("aria-selected", "true");
+    fireEvent.click(screen.getByRole("tab", { name: "Today" }));
+    await waitFor(() => expect(sales).toHaveBeenCalledWith({ from: today, to: today, groupBy: "hour" }));
+  });
+
+  it("shows an error instead of an empty chart", async () => {
+    sales.mockRejectedValue(new Error("No connection"));
+    render(<PerformanceOverviewChart />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("No connection");
   });
 });

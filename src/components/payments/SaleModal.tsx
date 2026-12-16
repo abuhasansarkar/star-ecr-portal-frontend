@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { api, createClientTransactionId } from "@/lib/api";
-import { formatDkk, getErrorMessage, parseMoneyInput, roundToCash } from "@/utils/format";
+import { formatDateTime, formatDkk, getErrorMessage, getErrorStatus, parseMoneyInput, roundToCash } from "@/utils/format";
 import ModalDrawer from "@/components/ui/ModalDrawer";
 import { Button, Field, Input, MoneyInput, Select } from "@/components/ui/primitives";
 import type { ToastMessage } from "@/components/ui/ToastBanner";
@@ -10,6 +10,21 @@ import { useT } from "@/i18n";
 import type { Branch, CashDrawerShift, Customer, PaymentConfig, PaymentIntent, PaymentMethod, PosRegister, PosStaffAccount, Product } from "@/types/api";
 
 type CartLine = { productId: string; quantity: number };
+
+/** What the customer pays for one product line, incl. VAT and automatically added products (deposit), in øre. */
+function lineGrossOre(product: Product, quantity: number): number {
+  const own = product.isTaxInclusive
+    ? Math.round(product.salePrice * 100 * quantity)
+    : Math.round(product.salePrice * 100 * quantity * (1 + product.taxRate / 100));
+  const linked = (product.links ?? []).filter((l) => l.isActive).reduce((sum, l) => sum + Math.round(l.salePrice * 100 * quantity), 0);
+  return own + linked;
+}
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+/** No answer, or a server error: it is unknown whether the request was carried out. */
+const isUnclear = (err: unknown) => getErrorStatus(err) === 0 || getErrorStatus(err) >= 500;
+/** Failed status checks in a row before the window stops waiting for the card terminal. */
+const MAX_POLL_FAILURES = 8;
 
 export interface SaleModalProps {
   /** False while the panel slides out (the page keeps it rendered until then). Default true. */
@@ -40,7 +55,10 @@ export default function SaleModal({ open = true, onClose, onRecorded, notify, me
   const [linesState, setLinesState] = useState<CartLine[] | null>(null);
   const [branchState, setBranchState] = useState<string | null>(null);
   const [tenderState, setTenderState] = useState<string | null>(null);
-  const [paymentCode, setPaymentCode] = useState("CASH");
+  const activeMethods = methods.filter((m) => m.isActive);
+  const [paymentState, setPaymentCode] = useState("CASH");
+  // Cash can be switched off: then start with the first method that is on.
+  const paymentCode = activeMethods.some((m) => m.code === paymentState) ? paymentState : (activeMethods[0]?.code ?? paymentState);
   const [shiftId, setShiftId] = useState("");
   const [staffId, setStaffId] = useState("");
   const [deviceId, setDeviceId] = useState("");
@@ -69,36 +87,76 @@ export default function SaleModal({ open = true, onClose, onRecorded, notify, me
       clearTimeout(timer);
     };
   }, [customerQuery]);
-  // Idempotency key, kept across retries so a timed-out submit that reached the server is never
-  // recorded twice. Generated once per mounted sale.
-  const [clientTxId] = useState(() => createClientTransactionId());
+  // Product search covers the whole catalog; the list in the form holds the first products only.
+  const [productQuery, setProductQuery] = useState("");
+  const [productResults, setProductResults] = useState<Product[]>([]);
+  const [foundProducts, setFoundProducts] = useState<Product[]>([]);
+  useEffect(() => {
+    const q = productQuery.trim();
+    if (q.length < 2) return;
+    let active = true;
+    const timer = setTimeout(() => {
+      api.products
+        .list({ q, status: "active", limit: 8 })
+        .then((res) => active && setProductResults(res.data.items))
+        .catch(() => active && setProductResults([]));
+    }, 250);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [productQuery]);
+  const catalog = [...products.filter((p) => p.isActive), ...foundProducts.filter((f) => !products.some((p) => p.id === f.id && p.isActive))];
 
-  const lines = linesState ?? (products[0] ? [{ productId: products[0].id, quantity: 1 }] : []);
-  const setLines = (update: (prev: CartLine[]) => CartLine[]) => setLinesState(update(lines));
+  // Idempotency key, kept across retries so a timed-out submit that reached the server is never
+  // recorded twice. Another cart is another sale and gets a new key.
+  const saleKey = useRef<{ cart: string; key: string } | null>(null);
+  const keyFor = (cart: string) => {
+    if (saleKey.current?.cart !== cart) saleKey.current = { cart, key: createClientTransactionId() };
+    return saleKey.current.key;
+  };
+
+  const lines = linesState ?? (catalog[0] ? [{ productId: catalog[0].id, quantity: 1 }] : []);
+  const setLines = (update: (prev: CartLine[]) => CartLine[]) => {
+    setLinesState(update(lines));
+    setTenderState(null);
+  };
   const branchId = branchState ?? branches[0]?.id ?? "";
 
-  const estimatedTotal = lines.reduce((sum, line) => {
-    const prod = products.find((p) => p.id === line.productId);
-    return sum + (prod ? prod.grossPrice * line.quantity : 0);
-  }, 0);
-  const tenderAmount = tenderState ?? Math.max(10, Math.ceil(estimatedTotal)).toFixed(2);
+  const estimatedTotal =
+    lines.reduce((sum, line) => {
+      const prod = catalog.find((p) => p.id === line.productId);
+      return sum + (prod ? lineGrossOre(prod, line.quantity) : 0);
+    }, 0) / 100;
   const selectedMethod = methods.find((m) => m.code === paymentCode);
   const isCash = Boolean(selectedMethod && !selectedMethod.isDigital);
   // The CARD method goes through the payment terminal; the card is charged the exact amount.
   const usesTerminal = Boolean(cardConfig && paymentCode === cardConfig.cardMethodCode);
   const trainingEffective = training || !cvrVerified || Boolean(usesTerminal && cardConfig && !cardConfig.liveAllowed);
-  const cardWaiting = cardIntent?.status === "pending";
+  const cardWaiting = creating && cardIntent?.status === "pending";
   // Danish rule: all-cash sales are rounded to the nearest 0.50 DKK.
   const estimatedDue = isCash ? roundToCash(estimatedTotal) : estimatedTotal;
+  // Only cash gives change. MobilePay, cards and other digital methods are charged exactly what is due.
+  const tenderAmount = tenderState ?? (isCash ? Math.ceil(estimatedDue) : estimatedDue).toFixed(2);
+
+  /** Any change to the cart or the payment method makes a typed amount outdated. */
+  const resetTender = () => setTenderState(null);
 
   /** Polls the terminal until the customer has paid, the card was declined, or the cashier cancels. */
   const waitForCard = async (intent: PaymentIntent): Promise<PaymentIntent> => {
     let current = intent;
+    let failures = 0;
     while (current.status === "pending") {
-      await new Promise((resolve) => setTimeout(resolve, 1000));
-      const res = cardCancelRef.current ? await api.payments.cancelIntent(current.id) : await api.payments.getIntent(current.id);
-      current = res.data;
-      setCardIntent(current);
+      await wait(1000);
+      try {
+        const res = cardCancelRef.current ? await api.payments.cancelIntent(current.id) : await api.payments.getIntent(current.id);
+        current = res.data;
+        failures = 0;
+        setCardIntent(current);
+      } catch (err: unknown) {
+        // A short connection drop must not lose track of a payment the customer may be approving now.
+        if (!isUnclear(err) || ++failures >= MAX_POLL_FAILURES) throw err;
+      }
     }
     return current;
   };
@@ -118,22 +176,32 @@ export default function SaleModal({ open = true, onClose, onRecorded, notify, me
       return;
     }
 
+    if (!isCash && tender > estimatedDue + 0.5) {
+      notify({ type: "error", message: t("Only cash gives change. Charge the exact amount: {amount}.", { amount: formatDkk(estimatedDue) }) });
+      return;
+    }
+
     setCreating(true);
+    setCardIntent(null);
+    let startedIntent: PaymentIntent | null = null;
     let approvedIntent: PaymentIntent | null = null;
     try {
       if (usesTerminal) {
         cardCancelRef.current = false;
         const started = await api.payments.createIntent({ amount: tender, isTraining: trainingEffective, deviceId: deviceId || null });
+        startedIntent = started.data;
         setCardIntent(started.data);
         const finished = await waitForCard(started.data);
         if (finished.status !== "approved") {
-          notify({ type: "error", message: finished.failureReason || t("Card payment {status}.", { status: t(finished.status) }) });
+          startedIntent = null;
+          notify({ type: "error", message: (finished.failureReason && t(finished.failureReason)) || t("Card payment {status}.", { status: t(finished.status) }) });
           return;
         }
         approvedIntent = finished;
       }
-      const res = await api.transactions.create({
-        clientTransactionId: clientTxId,
+      const saleLines = lines.map((l) => ({ productId: l.productId, quantity: l.quantity }));
+      const payload = {
+        clientTransactionId: keyFor(JSON.stringify([saleLines, trainingEffective])),
         branchId: branchId || null,
         shiftId: shiftId || null,
         staffUserId: staffId || null,
@@ -141,13 +209,25 @@ export default function SaleModal({ open = true, onClose, onRecorded, notify, me
         customerReference: customerRef.trim() || null,
         ...(customer ? { customerId: customer.id } : {}),
         isTraining: trainingEffective,
-        lines: lines.map((l) => ({ productId: l.productId, quantity: l.quantity })),
+        lines: saleLines,
         payments: [
           approvedIntent
             ? { paymentMethodCode: paymentCode, amount: tender, paymentIntentId: approvedIntent.id }
             : { paymentMethodCode: paymentCode, amount: tender },
         ],
-      });
+      };
+      let res;
+      try {
+        res = await api.transactions.create(payload);
+      } catch (err: unknown) {
+        // The card has been charged: try once more before giving up. The key makes that safe.
+        if (!approvedIntent || !isUnclear(err)) throw err;
+        await wait(1000);
+        res = await api.transactions.create(payload);
+      }
+      // The sale was already recorded by an earlier try, so this second card payment is not needed.
+      // (The server refuses to cancel the payment that belongs to the sale.)
+      if (approvedIntent && res.data.idempotentReplay) await api.payments.cancelIntent(approvedIntent.id).catch(() => undefined);
       const roundingNote = res.data.rounding ? t(", cash rounding {amount}", { amount: formatDkk(res.data.rounding) }) : "";
       const pointsNote = res.data.loyalty?.pointsEarned && customer ? t(" {name} earned {points} points.", { name: customer.name, points: res.data.loyalty.pointsEarned }) : "";
       notify({
@@ -159,9 +239,22 @@ export default function SaleModal({ open = true, onClose, onRecorded, notify, me
       onClose();
       await onRecorded();
     } catch (err: unknown) {
-      // Never leave an approved card payment hanging when the sale could not be recorded.
-      if (approvedIntent) await api.payments.cancelIntent(approvedIntent.id).catch(() => undefined);
-      notify({ type: "error", message: getErrorMessage(err, t("Failed to create POS transaction.")) });
+      // Never leave a card payment hanging when the sale could not be recorded.
+      let cardUnclear = false;
+      if (startedIntent) {
+        try {
+          await api.payments.cancelIntent(startedIntent.id);
+        } catch {
+          cardUnclear = true;
+        }
+      }
+      setCardIntent(null);
+      const reason = getErrorMessage(err, t("Failed to create POS transaction."));
+      notify({
+        type: "error",
+        message: cardUnclear ? `${reason} ${t("Check the receipt list and the card payments below before you charge the card again.")}` : reason,
+      });
+      if (cardUnclear) await onRecorded();
     } finally {
       setCreating(false);
     }
@@ -187,8 +280,8 @@ export default function SaleModal({ open = true, onClose, onRecorded, notify, me
     <ModalDrawer
       open={open}
       onClose={close}
-      title={t("New POS Sale (Live Checkout Simulator)")}
-      subtitle={t("Creates a SAF-T sequential receipt via POST /api/v1/transactions")}
+      title={t("New sale")}
+      subtitle={t("The sale gets the next receipt number and is saved in the electronic journal.")}
       variant="modal"
       size="xl"
       footer={
@@ -197,7 +290,7 @@ export default function SaleModal({ open = true, onClose, onRecorded, notify, me
             {t("Estimated total:")} {formatDkk(estimatedTotal)}
             {isCash && estimatedDue !== estimatedTotal && (
               <span className="ml-2 font-normal text-foreground-muted">
-                {t("(cash due")} {formatDkk(estimatedDue)})
+                {t("(cash due {amount})", { amount: formatDkk(estimatedDue) })}
               </span>
             )}
           </div>
@@ -224,23 +317,28 @@ export default function SaleModal({ open = true, onClose, onRecorded, notify, me
               ))}
             </Select>
           </Field>
-          <Field label={t("Open Shift")}>
+          <Field label={t("Shift")}>
             <Select value={shiftId} onChange={(e) => setShiftId(e.target.value)}>
               <option value="">{t("No shift linked")}</option>
               {shifts
                 .filter((s) => !s.endTime)
                 .map((s) => (
                   <option key={s.id} value={s.id}>
-                    {t("Open Shift (")}
-                    {formatDkk(s.openingFloat)} float)
+                    {[
+                      registers.find((r) => r.id === s.deviceId)?.name ?? branches.find((b) => b.id === s.branchId)?.name,
+                      staff.find((st) => st.id === s.staffUserId)?.username,
+                      formatDateTime(s.startTime),
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
                   </option>
                 ))}
             </Select>
           </Field>
-          <Field label={t("Staff")}>
+          <Field label={t("Staff member")}>
             <Select value={staffId} onChange={(e) => setStaffId(e.target.value)}>
               <option value="">{t("Merchant Admin")}</option>
-              {staff.map((st) => (
+              {staff.filter((st) => st.active).map((st) => (
                 <option key={st.id} value={st.id}>
                   {st.username}
                 </option>
@@ -265,12 +363,52 @@ export default function SaleModal({ open = true, onClose, onRecorded, notify, me
             <button
               type="button"
               onClick={() => {
-                if (products[0]?.id) setLines((prev) => [...prev, { productId: products[0].id, quantity: 1 }]);
+                if (catalog[0]) setLines((prev) => [...prev, { productId: catalog[0].id, quantity: 1 }]);
               }}
               className="font-semibold text-accent hover:underline"
             >
               {t("+ Add Item")}
             </button>
+          </div>
+
+          <div className="relative">
+            <Input
+              type="search"
+              aria-label={t("Search products to add")}
+              value={productQuery}
+              onChange={(e) => {
+                setProductQuery(e.target.value);
+                if (e.target.value.trim().length < 2) setProductResults([]);
+              }}
+              onKeyDown={(e) => e.key === "Enter" && e.preventDefault()}
+              placeholder={t("Search all products by name or barcode")}
+              autoComplete="off"
+            />
+            {productResults.length > 0 ? (
+              <ul aria-label={t("Matching products")} className="mt-1 divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
+                {productResults.map((p) => (
+                  <li key={p.id}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFoundProducts((prev) => [...prev.filter((f) => f.id !== p.id), p]);
+                        // Until something was chosen the cart only holds a suggested first line: replace it.
+                        const current = linesState ?? [];
+                        const known = current.some((l) => l.productId === p.id);
+                        setLinesState(known ? current.map((l) => (l.productId === p.id ? { ...l, quantity: l.quantity + 1 } : l)) : [...current, { productId: p.id, quantity: 1 }]);
+                        resetTender();
+                        setProductQuery("");
+                        setProductResults([]);
+                      }}
+                      className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left hover:bg-card-hover"
+                    >
+                      <span className="font-semibold text-foreground">{p.name}</span>
+                      <span className="text-[11px] text-foreground-muted">{formatDkk(p.grossPrice)}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
           </div>
 
           {lines.map((line, idx) => (
@@ -281,7 +419,7 @@ export default function SaleModal({ open = true, onClose, onRecorded, notify, me
                 onChange={(e) => setLines((prev) => prev.map((l, i) => (i === idx ? { ...l, productId: e.target.value } : l)))}
                 className="flex-1"
               >
-                {products.map((p) => (
+                {catalog.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.name} ({formatDkk(p.grossPrice)})
                   </option>
@@ -314,21 +452,25 @@ export default function SaleModal({ open = true, onClose, onRecorded, notify, me
               value={paymentCode}
               onChange={(e) => {
                 setPaymentCode(e.target.value);
-                if (cardConfig && e.target.value === cardConfig.cardMethodCode) setTenderState(estimatedTotal.toFixed(2));
+                resetTender();
               }}
             >
-              {methods
-                .filter((m) => m.isActive)
-                .map((m) => (
-                  <option key={m.id} value={m.code}>
-                    {m.code} — {m.description}
-                  </option>
-                ))}
+              {activeMethods.map((m) => (
+                <option key={m.id} value={m.code}>
+                  {m.code} — {m.description}
+                </option>
+              ))}
             </Select>
           </Field>
           <Field
-            label={usesTerminal ? t("Card amount (DKK)") : t("Tendered Amount (DKK)")}
-            hint={usesTerminal ? t("The card is charged exactly this amount; it must equal the total.") : t("Change is calculated by the server.")}
+            label={usesTerminal ? t("Card amount (DKK)") : isCash ? t("Cash received (DKK)") : t("Amount (DKK)")}
+            hint={
+              usesTerminal
+                ? t("The card is charged exactly this amount; it must equal the total.")
+                : isCash
+                  ? t("Change: {amount}", { amount: formatDkk(Math.max(0, (parseMoneyInput(tenderAmount) ?? 0) - estimatedDue)) })
+                  : t("The customer pays exactly this amount; it must equal the total.")
+            }
           >
             <MoneyInput id="sale-tender" value={tenderAmount} onChange={(e) => setTenderState(e.target.value)} placeholder="125,50" />
           </Field>

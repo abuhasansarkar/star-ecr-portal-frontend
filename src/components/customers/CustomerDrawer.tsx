@@ -1,12 +1,13 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import { downloadJson, formatDateTime, formatDkk, getErrorMessage } from "@/utils/format";
 import ModalDrawer from "@/components/ui/ModalDrawer";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import { Badge, Button, Field, Input, Skeleton } from "@/components/ui/primitives";
 import type { ToastMessage } from "@/components/ui/ToastBanner";
+import { usePermissions } from "@/context/AuthContext";
 import { useT } from "@/i18n";
 import type { Customer, CustomerDetail, LoyaltySettings } from "@/types/api";
 
@@ -26,9 +27,14 @@ interface CustomerDrawerProps {
 /** Create or edit a customer; for existing ones also points, rewards, history and GDPR erasure. */
 export default function CustomerDrawer({ open = true, customerId, loyalty, onClose, onSaved, notify }: CustomerDrawerProps) {
   const { t } = useT();
+  const can = usePermissions();
   const [detail, setDetail] = useState<CustomerDetail | null>(null);
   const [loaded, setLoaded] = useState(customerId === null);
   const [detailKey, setDetailKey] = useState(0);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  // The profile fields are filled once: a reload after a change of points must not undo typing.
+  const filled = useRef(false);
+  const [saved, setSaved] = useState({ name: "", email: "", phone: "", notes: "", consent: false });
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -39,6 +45,7 @@ export default function CustomerDrawer({ open = true, customerId, loyalty, onClo
   const [pointsDelta, setPointsDelta] = useState("");
   const [pointsReason, setPointsReason] = useState("");
   const [pointsBusy, setPointsBusy] = useState(false);
+  const [confirmReward, setConfirmReward] = useState(false);
   const [confirmErase, setConfirmErase] = useState(false);
   const [erasing, setErasing] = useState(false);
 
@@ -51,18 +58,24 @@ export default function CustomerDrawer({ open = true, customerId, loyalty, onClo
         if (!active) return;
         const c = res.data;
         setDetail(c);
+        setLoadError(null);
+        if (filled.current) return;
+        filled.current = true;
         setName(c.name);
         setEmail(c.email ?? "");
         setPhone(c.phone ?? "");
         setNotes(c.notes);
         setConsent(c.marketingConsent);
+        setSaved({ name: c.name, email: c.email ?? "", phone: c.phone ?? "", notes: c.notes, consent: c.marketingConsent });
       })
-      .catch((err: unknown) => active && notify({ type: "error", message: getErrorMessage(err, t("Could not load the customer.")) }))
+      .catch((err: unknown) => active && setLoadError(getErrorMessage(err, t("Could not load the customer."))))
       .finally(() => active && setLoaded(true));
     return () => {
       active = false;
     };
-  }, [customerId, detailKey, notify, t]);
+  }, [customerId, detailKey, t]);
+
+  const dirty = name !== saved.name || email !== saved.email || phone !== saved.phone || notes !== saved.notes || consent !== saved.consent;
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -75,6 +88,7 @@ export default function CustomerDrawer({ open = true, customerId, loyalty, onClo
     try {
       const res = customerId ? await api.customers.update(customerId, body) : await api.customers.create(body);
       notify({ type: "success", message: customerId ? t("Saved {name}.", { name: res.data.name }) : t("Added {name} as customer no. {number}.", { name: res.data.name, number: res.data.customerNumber }) });
+      setSaved({ name, email, phone, notes, consent });
       onSaved(res.data);
       if (customerId) setDetailKey((k) => k + 1);
     } catch (err: unknown) {
@@ -98,6 +112,7 @@ export default function CustomerDrawer({ open = true, customerId, loyalty, onClo
       notify({ type: "error", message: getErrorMessage(err, t("Could not change the points.")) });
     } finally {
       setPointsBusy(false);
+      setConfirmReward(false);
     }
   };
 
@@ -150,6 +165,7 @@ export default function CustomerDrawer({ open = true, customerId, loyalty, onClo
 
   return (
     <ModalDrawer
+      guardUnsaved={dirty && can.customers}
       open={open}
       onClose={onClose}
       title={customerId ? (detail ? t("Customer no. {number}", { number: detail.customerNumber }) : t("Customer")) : t("New customer")}
@@ -161,6 +177,20 @@ export default function CustomerDrawer({ open = true, customerId, loyalty, onClo
           <Skeleton className="h-10" />
           <Skeleton className="h-10" />
           <Skeleton className="h-24" />
+        </div>
+      ) : customerId && !detail ? (
+        <div role="alert" className="space-y-3 rounded-xl border border-error/30 bg-error-subtle p-4 text-xs text-error">
+          <p>{loadError ?? t("Could not load the customer.")}</p>
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => {
+              setLoaded(false);
+              setDetailKey((k) => k + 1);
+            }}
+          >
+            {t("Try again")}
+          </Button>
         </div>
       ) : (
         <div className="space-y-5 text-xs">
@@ -183,7 +213,10 @@ export default function CustomerDrawer({ open = true, customerId, loyalty, onClo
             </dl>
           ) : null}
 
-          <form onSubmit={save} className="space-y-3">
+          {loadError ? <p role="alert" className="rounded-xl border border-error/30 bg-error-subtle p-3 text-error">{loadError}</p> : null}
+
+          <form onSubmit={save}>
+            <fieldset disabled={!can.customers} className="space-y-3">
             <Field label={t("Name")} required>
               <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={120} autoComplete="off" />
             </Field>
@@ -205,9 +238,12 @@ export default function CustomerDrawer({ open = true, customerId, loyalty, onClo
                 <span className="block text-[11px] text-foreground-muted">{t("Only tick this when the customer has actively said yes. The time of consent is recorded.")}</span>
               </span>
             </label>
-            <Button type="submit" busy={saving} busyLabel={t("Saving...")}>
-              {customerId ? t("Save changes") : t("Add customer")}
-            </Button>
+            {can.customers ? (
+              <Button type="submit" busy={saving} busyLabel={t("Saving...")}>
+                {customerId ? t("Save changes") : t("Add customer")}
+              </Button>
+            ) : null}
+            </fieldset>
           </form>
 
           {detail ? (
@@ -218,8 +254,8 @@ export default function CustomerDrawer({ open = true, customerId, loyalty, onClo
                     {t("Loyalty points")}
                     {canRedeem ? <Badge tone="success">{t("Reward available")}</Badge> : null}
                   </h3>
-                  {loyalty?.enabled ? (
-                    <Button size="sm" disabled={!canRedeem || pointsBusy} onClick={() => changePoints("redeem", loyalty.rewardThresholdPoints, loyalty.rewardDescription || undefined)}>
+                  {loyalty?.enabled && can.customers ? (
+                    <Button size="sm" disabled={!canRedeem || pointsBusy} onClick={() => setConfirmReward(true)}>
                       {loyalty.rewardDescription
                         ? t("Give reward: {reward} (−{points})", { reward: loyalty.rewardDescription, points: loyalty.rewardThresholdPoints })
                         : t("Give reward (−{points})", { points: loyalty.rewardThresholdPoints })}
@@ -231,13 +267,13 @@ export default function CustomerDrawer({ open = true, customerId, loyalty, onClo
                     {t("{points} more points to the next reward.", { points: Math.max(0, loyalty.rewardThresholdPoints - detail.pointsBalance) })}
                   </p>
                 ) : null}
-                <form onSubmit={submitAdjust} className="grid gap-2 sm:grid-cols-[8rem_1fr_auto]">
+                {can.customers ? <form onSubmit={submitAdjust} className="grid gap-2 sm:grid-cols-[8rem_1fr_auto]">
                   <Input aria-label={t("Points to add or remove")} inputMode="numeric" value={pointsDelta} onChange={(e) => setPointsDelta(e.target.value)} placeholder="+50 / -20" />
                   <Input aria-label={t("Reason for the correction")} value={pointsReason} onChange={(e) => setPointsReason(e.target.value)} placeholder={t("Reason for the correction")} maxLength={200} />
                   <Button type="submit" variant="secondary" disabled={pointsBusy}>
                     {t("Correct")}
                   </Button>
-                </form>
+                </form> : null}
                 {detail.ledger.length ? (
                   <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border">
                     {detail.ledger.map((e) => (
@@ -281,7 +317,7 @@ export default function CustomerDrawer({ open = true, customerId, loyalty, onClo
                 )}
               </section>
 
-              <section className="space-y-2 rounded-xl border border-border p-4">
+              {can.customerData ? <section className="space-y-2 rounded-xl border border-border p-4">
                 <h3 className="font-bold text-foreground">{t("Customer's data (GDPR)")}</h3>
                 <p className="text-[11px] text-foreground-muted">
                   {t("When a customer asks what you store about them, download everything here (profile, consent, points and purchases) and send it to them.")}
@@ -289,9 +325,9 @@ export default function CustomerDrawer({ open = true, customerId, loyalty, onClo
                 <Button variant="secondary" onClick={() => void exportData()} busy={exporting} busyLabel={t("Downloading...")}>
                   {t("Download customer data")}
                 </Button>
-              </section>
+              </section> : null}
 
-              <section className="space-y-2 rounded-xl border border-error/30 p-4">
+              {can.eraseCustomers ? <section className="space-y-2 rounded-xl border border-error/30 p-4">
                 <h3 className="font-bold text-error">{t("Erase personal data (GDPR)")}</h3>
                 <p className="text-[11px] text-foreground-muted">
                   {t("Removes name, email, phone and notes for good and writes off remaining points. Receipts are kept, as bookkeeping law requires, but no longer show who the customer was.")}
@@ -299,11 +335,21 @@ export default function CustomerDrawer({ open = true, customerId, loyalty, onClo
                 <Button variant="danger" onClick={() => setConfirmErase(true)}>
                   {t("Erase customer data")}
                 </Button>
-              </section>
+              </section> : null}
             </>
           ) : null}
         </div>
       )}
+
+      <ConfirmDialog
+        open={confirmReward}
+        onClose={() => setConfirmReward(false)}
+        onConfirm={() => loyalty && void changePoints("redeem", loyalty.rewardThresholdPoints, loyalty.rewardDescription || undefined)}
+        title={t("Give the reward?")}
+        description={t("{points} points are taken from {name}.", { points: loyalty?.rewardThresholdPoints ?? 0, name: detail?.name ?? "" })}
+        confirmLabel={t("Give reward")}
+        isBusy={pointsBusy}
+      />
 
       <ConfirmDialog
         open={confirmErase}

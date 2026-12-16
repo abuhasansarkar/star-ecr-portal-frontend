@@ -93,4 +93,34 @@ describe("session expiry handling", () => {
     await waitFor(() => expect(screen.getByText("signed out")).toBeInTheDocument());
     expect(screen.getByRole("alert")).toHaveTextContent(/session has expired/i);
   });
+
+  it("keeps the user signed in while the server cannot be reached", async () => {
+    const user = { id: "u1", email: "m@shop.dk", emailVerified: true, cvr: "12345678" };
+    let down = false;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) =>
+        down
+          ? Promise.reject(new TypeError("Failed to fetch"))
+          : Promise.resolve(url.includes("/api/auth/get-session") ? jsonResponse(200, { user, session: { id: "s1", userId: "u1", expiresAt: "2099-01-01" } }) : jsonResponse(200, { data: { user } }))
+      )
+    );
+    function Probe() {
+      const { user: current, unreachable, refreshUser } = useAuth();
+      return (
+        <button type="button" onClick={() => void refreshUser()}>
+          {current?.email ?? "signed out"} {unreachable ? "offline" : "connected"}
+        </button>
+      );
+    }
+    render(
+      <AuthProvider>
+        <Probe />
+      </AuthProvider>
+    );
+    expect(await screen.findByText("m@shop.dk connected")).toBeInTheDocument();
+    down = true;
+    act(() => screen.getByRole("button").click());
+    expect(await screen.findByText("m@shop.dk offline", undefined, { timeout: 5000 })).toBeInTheDocument();
+  });
 });

@@ -6,7 +6,7 @@ import { formatDateTime, formatDkk, getErrorMessage, parseMoneyInput } from "@/u
 import ModalDrawer from "@/components/ui/ModalDrawer";
 import { Badge, Button, Field, Input, MoneyInput, Select, Skeleton } from "@/components/ui/primitives";
 import { useT } from "@/i18n";
-import { useCanEditStockSettings } from "@/context/AuthContext";
+import { useCanEditStockSettings, usePermissions } from "@/context/AuthContext";
 import type { InventoryItem, StockMovement, StockMovementKind } from "@/types/api";
 
 type ManualKind = "receive" | "count" | "waste" | "adjust";
@@ -41,6 +41,7 @@ const levelInput = (v: number | null) => (v === null || v === undefined ? "" : S
 export default function StockDrawer({ open = true, item, onClose, onChanged }: StockDrawerProps) {
   const { t } = useT();
   const canEditSettings = useCanEditStockSettings();
+  const can = usePermissions();
   const [current, setCurrent] = useState(item);
   const [threshold, setThreshold] = useState(levelInput(item.lowStockThreshold));
   const [critical, setCritical] = useState(levelInput(item.criticalStockThreshold ?? null));
@@ -294,7 +295,7 @@ export default function StockDrawer({ open = true, item, onClose, onChanged }: S
           <p className="rounded-xl border border-border p-4 text-sm text-foreground-muted">{t("Stock is not tracked for this product. A manager can turn tracking on.")}</p>
         ) : null}
 
-        {current.trackStock ? (
+        {current.trackStock && can.sales ? (
           <form onSubmit={submitMovement} className="space-y-3 rounded-xl border border-border p-4">
             <h3 className="font-bold text-foreground">{t("Stock entry")}</h3>
             <div className="grid gap-3 sm:grid-cols-2">

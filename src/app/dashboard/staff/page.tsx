@@ -9,6 +9,9 @@ import ToastBanner, { type ToastMessage } from "@/components/ui/ToastBanner";
 import type { Branch, PosRegister, PosRole, PosStaffAccount, PosStaffSession, StaffLoginRefusal, StaffLoginResult, StaffLoginWarning } from "@/types/api";
 
 import { useT } from "@/i18n";
+import { usePermissions } from "@/context/AuthContext";
+import { createLoader } from "@/utils/loadEach";
+import { useRefreshKey } from "@/components/dashboard/RefreshContext";
 import { TableSkeleton } from "@/components/ui/primitives";
 import { ALL_DAYS, WEEKDAYS, dayOn, describeHours, expiryDayInput, isStaffExpired, timeAgo, toggleDay } from "@/utils/staffAccess";
 const PERMISSION_KEYS = [
@@ -63,6 +66,8 @@ function isLocked(account: PosStaffAccount): boolean {
 
 export default function StaffPage() {
   const { t } = useT();
+  const can = usePermissions();
+  const refreshKey = useRefreshKey();
   const [roles, setRoles] = useState<PosRole[]>([]);
   const [staff, setStaff] = useState<PosStaffAccount[]>([]);
   const [branches, setBranches] = useState<Branch[]>([]);
@@ -104,56 +109,29 @@ export default function StaffPage() {
   const [openSessions, setOpenSessions] = useState<PosStaffSession[]>([]);
   const [sessionBusy, setSessionBusy] = useState(false);
 
-  const loadAll = useCallback(async () => {
-    try {
-      const [rolesRes, staffRes, brRes, regRes, sessRes] = await Promise.all([
-        api.staff.listRoles(),
-        api.staff.list(),
-        api.branches.list(),
-        api.registers.syncStatus(),
-        api.staff.listSessions(true),
+  const loadAll = useCallback(
+    (isActive: () => boolean = () => true) => {
+      const load = createLoader(isActive, (err) => setToast({ type: "error", message: getErrorMessage(err, t("Some staff information could not be loaded.")) }));
+      return Promise.all([
+        load(api.staff.listRoles(), (res) => setRoles(res.data || [])),
+        load(api.staff.list(), (res) => setStaff(res.data || [])),
+        load(api.branches.list(), (res) => setBranches(res.data || [])),
+        load(api.registers.syncStatus(), (res) => setRegisters(res.data?.registers || [])),
+        load(api.staff.listSessions(true), (res) => setOpenSessions(res.data || [])),
       ]);
-      setRoles(rolesRes.data || []);
-      setStaff(staffRes.data || []);
-      setBranches(brRes.data || []);
-      setRegisters(regRes.data?.registers || []);
-      setOpenSessions(sessRes.data || []);
-    } catch (err: unknown) {
-      setToast({ type: "error", message: getErrorMessage(err, t("Failed to load POS staff & roles.")) });
-    } finally {
-      setLoading(false);
-    }
-  }, [t]);
+    },
+    [t]
+  );
 
   useEffect(() => {
     let active = true;
-    Promise.all([
-      api.staff.listRoles(),
-      api.staff.list(),
-      api.branches.list(),
-      api.registers.syncStatus(),
-      api.staff.listSessions(true),
-    ])
-      .then(([rolesRes, staffRes, brRes, regRes, sessRes]) => {
-        if (!active) return;
-        setRoles(rolesRes.data || []);
-        setStaff(staffRes.data || []);
-        setBranches(brRes.data || []);
-        setRegisters(regRes.data?.registers || []);
-        setOpenSessions(sessRes.data || []);
-      })
-      .catch((err: unknown) => {
-        if (active) {
-          setToast({ type: "error", message: getErrorMessage(err, t("Failed to load POS staff & roles.")) });
-        }
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+    loadAll(() => active).finally(() => {
+      if (active) setLoading(false);
+    });
     return () => {
       active = false;
     };
-  }, [t]);
+  }, [loadAll, refreshKey]);
 
   const handleSaveStaff = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -345,7 +323,7 @@ export default function StaffPage() {
               {t("Each cashier logs in at the till with a username and PIN. Their role decides what they may do.")}
             </p>
           </div>
-          <button
+          {can.shop ? <button
             type="button"
             onClick={() => {
               setEditingStaff(null);
@@ -365,7 +343,7 @@ export default function StaffPage() {
             className="rounded-xl bg-accent px-4 py-2 text-xs font-semibold text-white"
           >
             {t("+ Add Staff Account")}
-          </button>
+          </button> : null}
         </div>
 
         <div className="overflow-x-auto">
@@ -387,7 +365,7 @@ export default function StaffPage() {
               ) : staff.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="p-8 text-center text-foreground-muted">
-                    No staff accounts yet. Create one or seed demo data (`cashier1` / `pin1234`).
+                    {t("No staff accounts yet. Add one for each cashier.")}
                   </td>
                 </tr>
               ) : (
@@ -405,7 +383,7 @@ export default function StaffPage() {
                         )}
                       </td>
                       <td className="p-3.5 text-foreground-muted uppercase">{role?.name || "—"}</td>
-                      <td className="p-3.5 text-foreground-muted">{br?.name || "All Branches"}</td>
+                      <td className="p-3.5 text-foreground-muted">{br?.name || t("All Branches")}</td>
                       <td className="p-3.5">
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span
@@ -451,7 +429,7 @@ export default function StaffPage() {
                       </td>
                       <td className="p-3.5 text-foreground-muted">{formatDateTime(st.createdAt)}</td>
                       <td className="p-3.5 text-right">
-                        <button
+                        {can.shop ? <button
                           type="button"
                           onClick={() => {
                             setEditingStaff(st);
@@ -471,7 +449,7 @@ export default function StaffPage() {
                           className="font-semibold text-accent hover:underline"
                         >
                           {t("Edit")}
-                        </button>
+                        </button> : null}
                       </td>
                     </tr>
                   );
@@ -492,7 +470,7 @@ export default function StaffPage() {
                 {t("Deny by default: staff can only do what their role explicitly allows.")}
               </p>
             </div>
-            <button
+            {can.shop ? <button
               type="button"
               onClick={() => {
                 setEditingRole(null);
@@ -503,7 +481,7 @@ export default function StaffPage() {
               className="rounded-xl border border-border bg-background px-3 py-1.5 text-xs font-semibold hover:bg-card-hover"
             >
               {t("+ New Role")}
-            </button>
+            </button> : null}
           </div>
 
           <div className="space-y-3">
@@ -518,7 +496,7 @@ export default function StaffPage() {
                 <div key={r.id} className="rounded-xl border border-border bg-background-subtle p-4 space-y-2 text-xs">
                   <div className="flex items-center justify-between">
                     <span className="font-bold uppercase text-foreground">{r.name}</span>
-                    <button
+                    {can.shop ? <button
                       type="button"
                       onClick={() => {
                         setEditingRole(r);
@@ -529,7 +507,7 @@ export default function StaffPage() {
                       className="font-semibold text-accent hover:underline"
                     >
                       {t("Edit Permissions")}
-                    </button>
+                    </button> : null}
                   </div>
                   <div className="flex flex-wrap gap-1.5">
                     {PERMISSION_KEYS.map((k) => (
@@ -549,7 +527,7 @@ export default function StaffPage() {
           </div>
         </div>
 
-        <div className="rounded-2xl border border-border bg-card p-5 shadow-xs space-y-4">
+        {can.shop ? <div className="rounded-2xl border border-border bg-card p-5 shadow-xs space-y-4">
           <div>
             <h3 className="text-base font-bold text-foreground">{t("Test cashier login")}</h3>
             <p className="text-xs text-foreground-muted">
@@ -662,7 +640,7 @@ export default function StaffPage() {
           {openSessions.length > 0 && (
             <div className="pt-3 border-t border-border space-y-2">
               <div className="text-xs font-bold uppercase tracking-wider text-foreground-muted">
-                {t("Active Terminal Sessions (")}{openSessions.length})
+                {t("Logged in at the till ({count})", { count: openSessions.length })}
               </div>
               <div className="divide-y divide-border rounded-xl border border-border bg-background-subtle">
                 {openSessions.map((sess) => (
@@ -700,11 +678,12 @@ export default function StaffPage() {
               </div>
             </div>
           )}
-        </div>
+        </div> : null}
       </div>
 
       {/* Staff Account Modal */}
       <ModalDrawer
+        guardUnsaved
         open={staffModalOpen}
         onClose={() => setStaffModalOpen(false)}
         title={editingStaff ? t("Edit Staff — {username}", { username: editingStaff.username }) : t("New POS Staff Account")}
@@ -887,6 +866,7 @@ export default function StaffPage() {
 
       {/* Role Modal */}
       <ModalDrawer
+        guardUnsaved
         open={roleModalOpen}
         onClose={() => setRoleModalOpen(false)}
         title={editingRole ? t("Edit Role — {name}", { name: editingRole.name }) : t("New POS Role")}

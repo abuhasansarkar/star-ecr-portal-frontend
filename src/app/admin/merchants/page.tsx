@@ -16,6 +16,7 @@ export default function MerchantVerificationPage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [target, setTarget] = useState<UnverifiedMerchant | null>(null);
+  const [releaseTarget, setReleaseTarget] = useState<UnverifiedMerchant | null>(null);
   const [busy, setBusy] = useState(false);
 
   const [reloadKey, setReloadKey] = useState(0);
@@ -54,6 +55,21 @@ export default function MerchantVerificationPage() {
     } catch (err: unknown) {
       setError(getErrorMessage(err, t("Could not verify the merchant.")));
     } finally {
+      setBusy(false);
+    }
+  };
+
+  const confirmRelease = async () => {
+    if (!releaseTarget) return;
+    setBusy(true);
+    try {
+      await api.cvrOwnership.adminRelease(releaseTarget.id);
+      setNotice(t("CVR {cvr} is free again. The company can now sign up with it.", { cvr: releaseTarget.cvr }));
+      load();
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, t("Could not release the CVR.")));
+    } finally {
+      setReleaseTarget(null);
       setBusy(false);
     }
   };
@@ -122,6 +138,13 @@ export default function MerchantVerificationPage() {
                       >
                         {t("Mark verified")}
                       </button>
+                      <button
+                        type="button"
+                        onClick={() => setReleaseTarget(m)}
+                        className="ml-2 rounded-lg border border-border px-3 py-1 font-semibold text-error hover:bg-card-hover"
+                      >
+                        {t("Release CVR")}
+                      </button>
                     </td>
                   </tr>
                 ))}
@@ -143,6 +166,21 @@ export default function MerchantVerificationPage() {
         isBusy={busy}
         onClose={() => !busy && setTarget(null)}
         onConfirm={confirmVerify}
+      />
+
+      <ConfirmDialog
+        open={Boolean(releaseTarget)}
+        title={t("Release this CVR?")}
+        description={
+          releaseTarget
+            ? t("Use this when {email} signed up with a company that is not theirs. CVR {cvr} is removed from that account, so the real company can register.", { email: releaseTarget.email, cvr: releaseTarget.cvr })
+            : ""
+        }
+        confirmLabel={t("Release CVR")}
+        destructive
+        isBusy={busy}
+        onClose={() => !busy && setReleaseTarget(null)}
+        onConfirm={confirmRelease}
       />
     </div>
   );

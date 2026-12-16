@@ -7,6 +7,7 @@ import ToastBanner, { type ToastMessage } from "@/components/ui/ToastBanner";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import type { Branch, PairedDevice, PairingCode, PendingPairingCode } from "@/types/api";
 
+import { usePermissions } from "@/context/AuthContext";
 import { useT, type Translate } from "@/i18n";
 import { TableSkeleton } from "@/components/ui/primitives";
 function useSecondsLeft(expiresAt: string | null): number {
@@ -29,6 +30,7 @@ function formatTimeLeft(seconds: number, t: Translate): string {
 
 export default function DevicesPage() {
   const { t } = useT();
+  const can = usePermissions();
   const [devices, setDevices] = useState<PairedDevice[]>([]);
   const [pendingCodes, setPendingCodes] = useState<PendingPairingCode[]>([]);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
@@ -128,7 +130,7 @@ export default function DevicesPage() {
     <div className="p-4 sm:p-6 lg:p-8 space-y-6 max-w-7xl mx-auto">
       <ToastBanner toast={toast} onDismiss={() => setToast(null)} />
 
-      <div className="grid gap-6 lg:grid-cols-5">
+      <div className={can.shop ? "grid gap-6 lg:grid-cols-5" : "hidden"}>
         <form onSubmit={handleCreateCode} className="lg:col-span-2 rounded-2xl border border-border bg-card p-5 shadow-xs space-y-4 text-xs">
           <div>
             <h2 className="text-base font-bold text-foreground">{t("Pair a new POS device")}</h2>
@@ -230,6 +232,7 @@ export default function DevicesPage() {
                   <span className="text-foreground-muted">{t("Valid until {date}", { date: formatDateTime(c.expiresAt) })}</span>
                   <button
                     type="button"
+                    hidden={!can.shop}
                     disabled={cancellingId === c.id}
                     onClick={() => void handleCancelCode(c)}
                     className="rounded-lg border border-error/30 px-3 py-1 font-semibold text-error hover:bg-error-subtle disabled:opacity-50"
@@ -245,7 +248,7 @@ export default function DevicesPage() {
 
       <section className="rounded-2xl border border-border bg-card shadow-xs overflow-hidden" aria-labelledby="devices-title">
         <div className="p-5 pb-3 flex items-center justify-between">
-          <h2 id="devices-title" className="text-base font-bold text-foreground">{t("Paired devices (")}{activeCount} active)</h2>
+          <h2 id="devices-title" className="text-base font-bold text-foreground">{t("Paired devices ({count} active)", { count: activeCount })}</h2>
           <button type="button" onClick={reload} disabled={loading} className="rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-foreground hover:bg-card-hover disabled:opacity-50">
             {loading ? t("Refreshing...") : t("↻ Refresh")}
           </button>
@@ -294,7 +297,7 @@ export default function DevicesPage() {
                       )}
                     </td>
                     <td className="p-3.5 text-right">
-                      {d.active ? (
+                      {d.active && can.shop ? (
                         <button
                           type="button"
                           onClick={() => setRevokeTarget(d)}

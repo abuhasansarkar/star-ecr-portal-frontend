@@ -1,8 +1,12 @@
+import { serverErrorPatternsDa, serverErrorsDa } from "./serverErrors";
+
 /**
  * Danish text for the API's most common error messages. The server answers in English; the portal
  * shows these instead when Danish is chosen. Messages not listed here are shown as the server sent them.
  */
 export const serverMessagesDa: Record<string, string> = {
+  ...serverErrorsDa,
+
   // Sign-in and access
   "Unauthorized. Please sign in to access this resource.": "Du er ikke logget ind. Log ind for at fortsætte.",
   "Invalid or expired session": "Din session er udløbet. Log ind igen.",
@@ -32,7 +36,7 @@ export const serverMessagesDa: Record<string, string> = {
   // Catalog, stock and settings
   "Product not found.": "Varen blev ikke fundet.",
   "Category not found.": "Kategorien blev ikke fundet.",
-  "Branch not found.": "Afdelingen blev ikke fundet.",
+  "Branch not found.": "Butikken blev ikke fundet.",
   "POS register not found.": "Kassen blev ikke fundet.",
   "Staff account not found.": "Medarbejderen blev ikke fundet.",
   "Turn on stock tracking for this product first.": "Slå lagerstyring til for varen først.",
@@ -58,6 +62,7 @@ export const serverPatternsDa: [RegExp, (...groups: string[]) => string][] = [
   [/^Your role \((\w+)\) does not allow this\. Ask the account owner\.$/, (role) => `Din rolle (${role}) giver ikke adgang til dette. Spørg kontoens ejer.`],
   [/^This staff account expired on (.+)\.$/, (date) => `Medarbejderkontoen udløb den ${date}.`],
   [/^This PIN is too easy to guess/, () => "Denne PIN-kode er for let at gætte (f.eks. 0000 eller 1234). Vælg en anden."],
+  ...serverErrorPatternsDa,
 ];
 
 export function translateServerMessageDa(message: string): string {

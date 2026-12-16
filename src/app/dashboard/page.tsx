@@ -1,12 +1,15 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { usePermissions } from "@/context/AuthContext";
 import { useAuth } from "@/hooks";
 import { api } from "@/lib/api";
 import { DEMO_TOOLS_ENABLED } from "@/lib/features";
 import { formatDateTime, formatDkk, getErrorMessage } from "@/utils/format";
+import { createLoader } from "@/utils/loadEach";
+import { TransactionStatusBadge } from "@/components/ui/primitives";
 import ToastBanner, { type ToastMessage } from "@/components/ui/ToastBanner";
 import PerformanceOverviewChart from "@/components/dashboard/PerformanceOverviewChart";
 import type {
@@ -73,6 +76,7 @@ export default function DashboardPage() {
   const refreshKey = useRefreshKey();
   const router = useRouter();
   const { user, isLoading } = useAuth();
+  const can = usePermissions();
 
   const [catalog, setCatalog] = useState<ProductListResponse | null>(null);
   const [txData, setTxData] = useState<TransactionListResponse | null>(null);
@@ -88,42 +92,29 @@ export default function DashboardPage() {
     }
   }, [user, isLoading, router]);
 
-  const fetchMetrics = async () => {
-    const [prodRes, txRes, regRes, shiftRes] = await Promise.all([
-      api.products.list({ limit: 5 }),
-      api.transactions.list({ limit: 200 }),
-      api.registers.syncStatus(),
-      api.shifts.list(),
-    ]);
-    return {
-      catalog: prodRes.data,
-      txData: txRes.data,
-      regStatus: regRes.data,
-      shifts: shiftRes.data || [],
-    };
-  };
+  const fetchMetrics = useCallback(
+    (isActive: () => boolean) => {
+      const load = createLoader(isActive, (err) => setToast({ type: "error", message: getErrorMessage(err, t("Some overview metrics could not be loaded.")) }));
+      return Promise.all([
+        load(api.products.list({ limit: 5 }), (res) => setCatalog(res.data)),
+        load(api.transactions.list({ limit: 5 }), (res) => setTxData(res.data)),
+        load(api.registers.syncStatus(), (res) => setRegStatus(res.data)),
+        load(api.shifts.list(), (res) => setShifts(res.data || [])),
+      ]);
+    },
+    [t]
+  );
 
   useEffect(() => {
     if (!user?.cvr) return;
     let active = true;
-    fetchMetrics()
-      .then((res) => {
-        if (!active) return;
-        setCatalog(res.catalog);
-        setTxData(res.txData);
-        setRegStatus(res.regStatus);
-        setShifts(res.shifts);
-      })
-      .catch((err: unknown) => {
-        if (active) setToast({ type: "error", message: getErrorMessage(err, t("Some overview metrics could not be loaded.")) });
-      })
-      .finally(() => {
-        if (active) setLoadingOps(false);
-      });
+    fetchMetrics(() => active).finally(() => {
+      if (active) setLoadingOps(false);
+    });
     return () => {
       active = false;
     };
-  }, [user?.cvr, refreshKey, t]);
+  }, [user?.cvr, refreshKey, fetchMetrics]);
 
   const handleSeedDemo = async () => {
     setSeeding(true);
@@ -133,11 +124,7 @@ export default function DashboardPage() {
         type: "success",
         message: t("Demo categories, products, registers, staff & sample transactions seeded."),
       });
-      const res = await fetchMetrics();
-      setCatalog(res.catalog);
-      setTxData(res.txData);
-      setRegStatus(res.regStatus);
-      setShifts(res.shifts);
+      await fetchMetrics(() => true);
     } catch (err: unknown) {
       setToast({ type: "error", message: getErrorMessage(err, t("Demo seed failed.")) });
     } finally {
@@ -179,6 +166,8 @@ export default function DashboardPage() {
 
   const isCrypto = user.cvr === "00000000";
   const hasCvr = Boolean(user.cvr);
+  // Entering a CVR number is not proof of owning the company: only the code sent to its Virk email is.
+  const cvrVerified = Boolean(user.cvrVerifiedAt);
   const openShiftsCount = shifts.filter((s) => !s.endTime).length;
   const activeProductsCount = catalog?.summary.totalActiveItems ?? 0;
 
@@ -195,13 +184,13 @@ export default function DashboardPage() {
             </h2>
             <span
               className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold border ${
-                !hasCvr || isCrypto
+                !cvrVerified || isCrypto
                   ? "border-warning/40 bg-warning-subtle text-warning-foreground"
                   : "border-success/40 bg-success-subtle text-success-foreground"
               }`}
             >
-              <span className={`h-2 w-2 rounded-full ${!hasCvr || isCrypto ? "bg-warning" : "bg-success"}`} />
-              {!hasCvr ? t("Pending CVR Link") : isCrypto ? t("International Merchant") : t("Danish Virk Verified")}
+              <span className={`h-2 w-2 rounded-full ${!cvrVerified || isCrypto ? "bg-warning" : "bg-success"}`} />
+              {!hasCvr ? t("Pending CVR Link") : isCrypto ? t("International Merchant") : cvrVerified ? t("Danish Virk Verified") : t("CVR not verified yet")}
             </span>
           </div>
 
@@ -209,14 +198,14 @@ export default function DashboardPage() {
             {t("Authenticated as")} <span className="font-semibold text-foreground">{user.email}</span>
             {user.role && (
               <span className="ml-2 uppercase tracking-wider text-[10px] bg-background-subtle border border-border px-2 py-0.5 rounded font-mono font-medium text-foreground-muted">
-                {user.role}
+                {user.role === "team" ? t(user.teamRole ?? "team") : t(user.role)}
               </span>
             )}
           </p>
         </div>
 
         <div className="flex items-center gap-2.5 flex-wrap">
-          {DEMO_TOOLS_ENABLED && activeProductsCount === 0 && !loadingOps && (
+          {DEMO_TOOLS_ENABLED && can.catalog && activeProductsCount === 0 && !loadingOps && (
             <button
               type="button"
               onClick={handleSeedDemo}
@@ -256,7 +245,7 @@ export default function DashboardPage() {
 
         <StatCard
           label={t("Gross Sales Volume")}
-          value={txData ? formatDkk(txData.summary.totalGrossAmount) : "0,00 DKK"}
+          value={txData ? formatDkk(txData.summary.totalGrossAmount) : "—"}
           sub={txData ? t("{count} receipts • {vat} VAT", { count: txData.summary.transactionCount, vat: formatDkk(txData.summary.totalVatAmount) }) : t("Loading sales...")}
           href="/dashboard/payments"
           icon={
@@ -268,7 +257,7 @@ export default function DashboardPage() {
 
         <StatCard
           label={t("Register Sync Rate")}
-          value={regStatus ? `${regStatus.syncRatePct}%` : "100%"}
+          value={regStatus ? `${regStatus.syncRatePct}%` : "—"}
           sub={
             regStatus
               ? t("{synced}/{total} terminals • v{version}", { synced: regStatus.syncedRegisters, total: regStatus.totalRegisters, version: regStatus.latestCatalogVersion })
@@ -284,7 +273,7 @@ export default function DashboardPage() {
 
         <StatCard
           label={t("Cash Drawer Shifts")}
-          value={`${openShiftsCount} Open`}
+          value={t("{count} open", { count: openShiftsCount })}
           sub={t("{length} total recorded shifts", { length: shifts.length })}
           href="/dashboard/operations"
           icon={
@@ -296,7 +285,7 @@ export default function DashboardPage() {
       </div>
 
       {/* Performance Overview Chart */}
-      <PerformanceOverviewChart txData={txData} loading={loadingOps} />
+      <PerformanceOverviewChart refreshKey={refreshKey} />
 
       {/* Live Feed: Recent Receipts & Category Breakdown */}
       <div className="grid gap-6 lg:grid-cols-2">
@@ -317,15 +306,7 @@ export default function DashboardPage() {
                   </div>
                   <div className="text-right">
                     <div className="font-mono font-bold text-foreground">{formatDkk(tx.grossAmount)}</div>
-                    <span
-                      className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
-                        tx.status === "refunded"
-                          ? "bg-warning-subtle text-warning-foreground"
-                          : "bg-success-subtle text-success-foreground"
-                      }`}
-                    >
-                      {tx.status}
-                    </span>
+                    <TransactionStatusBadge status={tx.status} isTraining={tx.isTraining} />
                   </div>
                 </div>
               ))}
@@ -395,8 +376,12 @@ export default function DashboardPage() {
         <div className="rounded-2xl border border-border bg-card p-6 shadow-xs space-y-4">
           <div className="flex items-center justify-between pb-3 border-b border-border">
             <h3 className="text-base font-bold text-foreground">{t("Account & Compliance Quick Links")}</h3>
-            <span className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold bg-success-subtle text-success-foreground border border-success/30">
-              <span className="h-1.5 w-1.5 rounded-full bg-success" />
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold border ${
+                user.emailVerified ? "bg-success-subtle text-success-foreground border-success/30" : "bg-warning-subtle text-warning-foreground border-warning/40"
+              }`}
+            >
+              <span className={`h-1.5 w-1.5 rounded-full ${user.emailVerified ? "bg-success" : "bg-warning"}`} />
               {user.emailVerified ? t("Verified") : t("Pending OTP")}
             </span>
           </div>
@@ -408,7 +393,7 @@ export default function DashboardPage() {
                 href="/dashboard/compliance"
                 className="rounded-xl border border-border bg-background-subtle px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-card-hover"
               >
-                SAF-T Exports &amp; Journal →
+                {t("SAF-T Exports & Journal →")}
               </Link>
               <Link
                 href="/dashboard/staff"
@@ -420,7 +405,7 @@ export default function DashboardPage() {
                 href="/dashboard/accounting"
                 className="rounded-xl border border-border bg-background-subtle px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-card-hover"
               >
-                Moms &amp; Revenue Accounts →
+                {t("VAT & Revenue Accounts →")}
               </Link>
             </div>
           </div>

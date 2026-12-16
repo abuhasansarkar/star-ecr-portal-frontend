@@ -329,7 +329,7 @@ export default function ProductImportModal({
               className="w-full rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs text-foreground"
             >
               <option value="all_or_nothing">{t("Abort if any row has errors")}</option>
-              <option value="skip_invalid">Import valid rows &amp; skip errors</option>
+              <option value="skip_invalid">{t("Import valid rows and skip errors")}</option>
             </select>
           </div>
 
@@ -425,7 +425,7 @@ export default function ProductImportModal({
                     <th className="px-3 py-2">{t("Name")}</th>
                     <th className="px-3 py-2">{t("Category")}</th>
                     <th className="px-3 py-2 text-right">{t("Sale Price")}</th>
-                    <th className="px-3 py-2 text-right">VAT</th>
+                    <th className="px-3 py-2 text-right">{t("VAT")}</th>
                     <th className="px-3 py-2">{t("Validation")}</th>
                   </tr>
                 </thead>

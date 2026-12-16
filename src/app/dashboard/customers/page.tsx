@@ -10,11 +10,13 @@ import ToastBanner, { type ToastMessage } from "@/components/ui/ToastBanner";
 import { Badge, Button, CardSkeleton, EmptyState, Field, Input, MoneyInput, Section, StatCard, TableSkeleton } from "@/components/ui/primitives";
 import CustomerDrawer from "@/components/customers/CustomerDrawer";
 import { useRefreshKey } from "@/components/dashboard/RefreshContext";
+import { usePermissions } from "@/context/AuthContext";
 import { useT } from "@/i18n";
 import type { Customer, CustomerListResponse, LoyaltySettings } from "@/types/api";
 
 export default function CustomersPage() {
   const { t } = useT();
+  const can = usePermissions();
   const refreshKey = useRefreshKey();
   const isMobile = useIsMobile();
   const [data, setData] = useState<CustomerListResponse | null>(null);
@@ -30,6 +32,8 @@ export default function CustomersPage() {
   // undefined = closed, null = new customer. Stays rendered while the drawer slides out.
   const customerPanel = useLatched(drawer !== undefined, drawer);
 
+  const [loyaltyError, setLoyaltyError] = useState<string | null>(null);
+  const [loyaltyKey, setLoyaltyKey] = useState(0);
   const [loyalty, setLoyalty] = useState<LoyaltySettings | null>(null);
   const [enabled, setEnabled] = useState(false);
   const [rate, setRate] = useState("1");
@@ -69,12 +73,15 @@ export default function CustomersPage() {
         setRate(String(res.data.pointsPerDkk).replace(".", ","));
         setThreshold(String(res.data.rewardThresholdPoints));
         setReward(res.data.rewardDescription);
+        setLoyaltyError(null);
       })
-      .catch(() => undefined);
+      .catch((err: unknown) => {
+        if (active) setLoyaltyError(getErrorMessage(err, t("Could not load the loyalty programme.")));
+      });
     return () => {
       active = false;
     };
-  }, []);
+  }, [loyaltyKey, t]);
 
   const saveLoyalty = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -112,7 +119,7 @@ export default function CustomersPage() {
       icon="👥"
       title={query ? t("No customers match your search") : t("No customers yet")}
       description={query ? t("Try a name, email, phone or customer number.") : t("Add customers here or sign them up at the till to start collecting points.")}
-      action={!query ? <Button onClick={() => setDrawer(null)}>{t("+ New customer")}</Button> : undefined}
+      action={!query && can.customers ? <Button onClick={() => setDrawer(null)}>{t("+ New customer")}</Button> : undefined}
     />
   );
 
@@ -121,12 +128,12 @@ export default function CustomersPage() {
       <ToastBanner toast={toast} onDismiss={() => setToast(null)} />
 
       <div className="grid gap-4 sm:grid-cols-3">
-        <StatCard label={t("Customers")} value={data?.pagination.total ?? 0} loading={!data} />
-        <StatCard label={t("Loyalty programme")} value={loyalty ? (loyalty.enabled ? t("Active") : t("Off")) : "—"} loading={!loyalty} tone={loyalty?.enabled ? "success" : "default"} />
+        <StatCard label={t("Customers")} value={data?.pagination.total ?? "—"} loading={loading && !data} />
+        <StatCard label={t("Loyalty programme")} value={loyalty ? (loyalty.enabled ? t("Active") : t("Off")) : "—"} loading={!loyalty && !loyaltyError} tone={loyalty?.enabled ? "success" : "default"} />
         <StatCard
           label={t("Earning rate")}
           value={loyalty ? t("{points} pt / DKK", { points: String(loyalty.pointsPerDkk).replace(".", ",") }) : "—"}
-          loading={!loyalty}
+          loading={!loyalty && !loyaltyError}
           hint={loyalty?.rewardDescription ? t("Reward at {points} points: {reward}", { points: loyalty.rewardThresholdPoints, reward: loyalty.rewardDescription }) : undefined}
         />
       </div>
@@ -137,9 +144,11 @@ export default function CustomersPage() {
         actions={
           <>
             <Input type="search" aria-label={t("Search customers")} placeholder={t("Name, email, phone or no.")} value={search} onChange={(e) => setSearch(e.target.value)} className="!w-56 !py-1.5" />
-            <Button size="sm" onClick={() => setDrawer(null)}>
-              {t("+ New customer")}
-            </Button>
+            {can.customers ? (
+              <Button size="sm" onClick={() => setDrawer(null)}>
+                {t("+ New customer")}
+              </Button>
+            ) : null}
           </>
         }
       >
@@ -246,7 +255,17 @@ export default function CustomersPage() {
       </Section>
 
       <Section title={t("Loyalty programme")} description={t("Customers earn points on what they pay. When they reach the reward level, give the reward from their customer card.")}>
-        <form onSubmit={saveLoyalty} className="space-y-4 p-5 pt-0 text-xs">
+        {loyaltyError ? (
+          <div role="alert" className="mx-5 mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-error/30 bg-error-subtle p-3 text-xs text-error">
+            <span>{loyaltyError}</span>
+            <Button size="sm" variant="secondary" onClick={() => setLoyaltyKey((k) => k + 1)}>
+              {t("Try again")}
+            </Button>
+          </div>
+        ) : null}
+        {/* Not editable until the saved rules are loaded, or saving would replace them with the defaults. */}
+        <form onSubmit={saveLoyalty} className="p-5 pt-0 text-xs">
+          <fieldset disabled={!loyalty || !can.shop} className="space-y-4">
           <label className="flex cursor-pointer items-center gap-2 font-semibold text-foreground">
             <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} className="accent-accent" />
             {t("Loyalty programme is active")}
@@ -262,9 +281,12 @@ export default function CustomersPage() {
               <Input value={reward} onChange={(e) => setReward(e.target.value)} maxLength={200} />
             </Field>
           </div>
-          <Button type="submit" busy={savingLoyalty} busyLabel={t("Saving...")}>
-            {t("Save loyalty programme")}
-          </Button>
+          {can.shop ? (
+            <Button type="submit" busy={savingLoyalty} busyLabel={t("Saving...")}>
+              {t("Save loyalty programme")}
+            </Button>
+          ) : null}
+          </fieldset>
         </form>
         <details className="mx-5 mb-5 rounded-xl border border-border bg-background-subtle p-4 text-xs text-foreground-muted">
           <summary className="cursor-pointer font-semibold text-foreground">{t("How loyalty works")}</summary>

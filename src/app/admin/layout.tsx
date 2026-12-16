@@ -4,6 +4,7 @@ import React, { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/hooks";
 import PortalShell from "@/components/dashboard/PortalShell";
+import ConnectionProblem from "@/components/ui/ConnectionProblem";
 
 import { useT } from "@/i18n";
 export default function AdminLayout({
@@ -13,16 +14,18 @@ export default function AdminLayout({
 }) {
   const { t } = useT();
   const router = useRouter();
-  const { user, isLoading } = useAuth();
+  const { user, isLoading, unreachable } = useAuth();
 
   useEffect(() => {
-    if (isLoading) return;
+    if (isLoading || (unreachable && !user)) return;
     if (!user) {
       router.replace("/login");
     } else if (user.role !== "admin") {
       router.replace("/dashboard");
     }
-  }, [user, isLoading, router]);
+  }, [user, isLoading, unreachable, router]);
+
+  if (unreachable && !user && !isLoading) return <ConnectionProblem />;
 
   if (isLoading || !user || user.role !== "admin") {
     return (

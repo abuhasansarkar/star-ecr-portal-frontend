@@ -204,15 +204,17 @@ export function Badge({ tone = "neutral", children, className }: { tone?: BadgeT
 }
 
 /** Status of a POS receipt, translated and colour-coded the same on every page. */
+const STATUS_LABELS: Record<string, { tone: BadgeTone; label: string }> = {
+  completed: { tone: "success", label: "Completed" },
+  partially_refunded: { tone: "warning", label: "Partially refunded" },
+  refunded: { tone: "error", label: "Refunded" },
+  voided: { tone: "neutral", label: "Voided" },
+};
+export const transactionStatusLabel = (status: string) => STATUS_LABELS[status]?.label ?? status;
+
 export function TransactionStatusBadge({ status, isTraining }: { status: string; isTraining?: boolean }) {
   const { t } = useT();
-  const map: Record<string, { tone: BadgeTone; label: string }> = {
-    completed: { tone: "success", label: "Completed" },
-    partially_refunded: { tone: "warning", label: "Partially refunded" },
-    refunded: { tone: "error", label: "Refunded" },
-    voided: { tone: "neutral", label: "Voided" },
-  };
-  const entry = map[status] ?? { tone: "neutral" as BadgeTone, label: status };
+  const entry = STATUS_LABELS[status] ?? { tone: "neutral" as BadgeTone, label: status };
   return (
     <span className="inline-flex flex-wrap items-center gap-1">
       <Badge tone={entry.tone}>{t(entry.label)}</Badge>

@@ -128,7 +128,7 @@ export default function CompanyPage() {
           <InfoRow label={t("Country Code")} value={user.countryCode || "DK"} mono />
           <InfoRow
             label={t("Merchant Classification")}
-            value={!hasCvr ? t("Unverified") : isCrypto ? t("Approved international merchant (no CVR)") : t("Danish Virk Verified")}
+            value={!hasCvr ? t("Unverified") : isCrypto ? t("Approved international merchant (no CVR)") : user.cvrVerifiedAt ? t("Danish Virk Verified") : t("CVR not verified yet")}
           />
         </div>
       </div>

@@ -42,6 +42,13 @@ export default function OtpInput({
     inputRefs.current[focusedIndex]?.focus();
   }, [focusedIndex]);
 
+  // A wrong code: put the cursor back in the first box so the next try can be typed at once.
+  useEffect(() => {
+    if (!error) return;
+    inputRefs.current[0]?.focus();
+    inputRefs.current[0]?.select();
+  }, [error]);
+
   const handleChange = (index: number, value: string) => {
     if (!/^\d*$/.test(value) || value.length > 1) return;
     const newDigits = [...digits];
@@ -162,7 +169,7 @@ export default function OtpInput({
               className={`h-13 sm:h-14 w-full text-center text-xl sm:text-2xl font-mono font-bold rounded-xl border bg-background text-foreground transition-all focus:outline-none focus:ring-2 focus:ring-accent/30 focus:border-accent ${
                 digit ? "border-accent text-foreground" : "border-border text-foreground-subtle"
               } ${isLoading ? "opacity-50 cursor-not-allowed" : ""}`}
-              aria-label={`Digit ${index + 1}`}
+              aria-label={t("Digit {n}", { n: index + 1 })}
             />
           ))}
         </div>
@@ -188,7 +195,7 @@ export default function OtpInput({
 
       <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-background-subtle px-4 py-3 text-xs">
         <div>
-          <div className="font-semibold text-foreground">Didn&apos;t receive the email?</div>
+          <div className="font-semibold text-foreground">{t("Didn't receive the email?")}</div>
           <div className="text-[11px] text-foreground-subtle">{t("Check your spam folder")}</div>
         </div>
         <button

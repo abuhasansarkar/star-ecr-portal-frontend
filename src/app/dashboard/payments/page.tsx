@@ -2,19 +2,22 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
-import { downloadCsv, formatDkk, getErrorMessage } from "@/utils/format";
+import { downloadCsv, formatDateTime, formatDkk, getErrorMessage } from "@/utils/format";
+import { danishDay } from "@/utils/danishDate";
+import { createLoader } from "@/utils/loadEach";
 import { useAuth } from "@/hooks";
 import ModalDrawer from "@/components/ui/ModalDrawer";
 import Pagination from "@/components/ui/Pagination";
 import { useLatched } from "@/components/ui/presence";
 import ToastBanner, { type ToastMessage } from "@/components/ui/ToastBanner";
-import { Badge, Button, Field, Input, Section, Select, StatCard } from "@/components/ui/primitives";
+import { Badge, Button, Field, Input, Section, Select, StatCard, transactionStatusLabel } from "@/components/ui/primitives";
 import LedgerTable from "@/components/payments/LedgerTable";
 import ReceiptDrawer from "@/components/payments/ReceiptDrawer";
 import SaleModal from "@/components/payments/SaleModal";
 import CardAttempts from "@/components/payments/CardAttempts";
 import PaymentMethodSplit from "@/components/payments/PaymentMethodSplit";
 import { useRefreshKey } from "@/components/dashboard/RefreshContext";
+import { usePermissions } from "@/context/AuthContext";
 import { useT } from "@/i18n";
 import type {
   Branch,
@@ -32,6 +35,7 @@ type StatusFilter = "" | "completed" | "partially_refunded" | "refunded" | "void
 
 export default function PaymentsPage() {
   const { t } = useT();
+  const can = usePermissions();
   const refreshKey = useRefreshKey();
   const { user } = useAuth();
   // Live sales are blocked by the API until company (CVR) ownership is verified; training stays open.
@@ -55,6 +59,7 @@ export default function PaymentsPage() {
   const [ledgerKey, setLedgerKey] = useState(0);
   const [metaKey, setMetaKey] = useState(0);
   const [toast, setToast] = useState<ToastMessage | null>(null);
+  const [exporting, setExporting] = useState(false);
 
   const [detailTx, setDetailTx] = useState<PosTransaction | null>(null);
   const [saleModalOpen, setSaleModalOpen] = useState(false);
@@ -85,26 +90,24 @@ export default function PaymentsPage() {
   // Catalog, branches, shifts, staff and registers for the sale form and filters.
   useEffect(() => {
     let active = true;
-    Promise.all([api.paymentMethods.list(), api.branches.list(), api.products.list({ limit: 100 }), api.shifts.list(), api.staff.list(), api.registers.syncStatus()])
-      .then(([pmRes, brRes, prodRes, shRes, stRes, regRes]) => {
-        if (!active) return;
-        setMethods(pmRes.data || []);
-        setBranches(brRes.data || []);
-        setProducts(prodRes.data?.items || []);
-        setShifts(shRes.data || []);
-        setStaff(stRes.data || []);
-        setRegisters(regRes.data?.registers || []);
-      })
-      .catch(() => {
-        // The ledger request reports connection problems; the sale form just stays empty.
-      })
-      .finally(() => {
-        if (active) setMetaLoading(false);
-      });
+    const load = createLoader(
+      () => active,
+      (err) => setToast({ type: "error", message: getErrorMessage(err, t("Some of the page could not be loaded.")) })
+    );
+    Promise.all([
+      load(api.paymentMethods.list(), (res) => setMethods(res.data || [])),
+      load(api.branches.list(), (res) => setBranches(res.data || [])),
+      load(api.products.list({ limit: 100, status: "active" }), (res) => setProducts(res.data?.items || [])),
+      load(api.shifts.list(), (res) => setShifts(res.data || [])),
+      load(api.staff.list(), (res) => setStaff(res.data || [])),
+      load(api.registers.syncStatus(), (res) => setRegisters(res.data?.registers || [])),
+    ]).finally(() => {
+      if (active) setMetaLoading(false);
+    });
     return () => {
       active = false;
     };
-  }, [metaKey, refreshKey]);
+  }, [metaKey, refreshKey, t]);
 
   useEffect(() => {
     let active = true;
@@ -171,12 +174,32 @@ export default function PaymentsPage() {
     }
   };
 
-  const handleExportCsv = () => {
-    const rows = (txResponse?.items || []).map((tx) => [
+  /** Every receipt that matches the filters, not only the page on screen. */
+  const loadAllReceipts = async (): Promise<PosTransaction[]> => {
+    const filters = { branchId: branchFilter || undefined, status: statusFilter || undefined, isTraining: trainingFilter || undefined, limit: 200 };
+    const first = await api.transactions.list({ ...filters, page: 1 });
+    const all = [...first.data.items];
+    for (let p = 2; p <= first.data.pagination.totalPages; p++) all.push(...(await api.transactions.list({ ...filters, page: p })).data.items);
+    // A sale made while the pages load moves a receipt to the next page: keep each one once.
+    return [...new Map(all.map((tx) => [tx.id, tx])).values()];
+  };
+
+  const handleExportCsv = async () => {
+    setExporting(true);
+    let all: PosTransaction[];
+    try {
+      all = await loadAllReceipts();
+    } catch (err: unknown) {
+      setToast({ type: "error", message: getErrorMessage(err, t("The export could not be created.")) });
+      return;
+    } finally {
+      setExporting(false);
+    }
+    const rows = all.map((tx) => [
       tx.receiptNumber,
-      tx.transactionDatetime,
-      tx.status,
-      tx.isTraining ? "training" : "live",
+      formatDateTime(tx.transactionDatetime),
+      t(transactionStatusLabel(tx.status)),
+      tx.isTraining ? t("training") : t("live"),
       tx.netAmount,
       tx.totalVatAmount,
       tx.grossAmount,
@@ -185,8 +208,8 @@ export default function PaymentsPage() {
       tx.customerReference || "",
     ]);
     downloadCsv(
-      `starpay-ledger-${new Date().toISOString().slice(0, 10)}.csv`,
-      ["ReceiptNumber", "Datetime", "Status", "Mode", "NetDKK", "VatDKK", "GrossDKK", "RoundingDKK", "PaidDKK", "CustomerRef"],
+      `starpay-ledger-${danishDay()}.csv`,
+      [t("Receipt no."), t("Date and time"), t("Status"), t("Mode"), t("Net (DKK)"), t("VAT (DKK)"), t("Gross (DKK)"), t("Rounding (DKK)"), t("Paid (DKK)"), t("Customer Reference")],
       rows
     );
   };
@@ -245,10 +268,14 @@ export default function PaymentsPage() {
               <option value="false">{t("Live Only")}</option>
               <option value="true">{t("Training Only")}</option>
             </Select>
-            <Button variant="secondary" size="sm" onClick={handleExportCsv} disabled={txs.length === 0}>
+            <Button variant="secondary" size="sm" onClick={handleExportCsv} busy={exporting} busyLabel={t("Exporting...")} disabled={txs.length === 0}>
               {t("Export CSV")}
             </Button>
-            <Button size="sm" onClick={() => setSaleModalOpen(true)}>
+            <Button size="sm" hidden={!can.sales} onClick={() => {
+                // Shifts open and close during the day: fetch the current ones for the form.
+                setMetaKey((k) => k + 1);
+                setSaleModalOpen(true);
+              }}>
               {t("+ New POS Sale")}
             </Button>
           </>
@@ -285,7 +312,7 @@ export default function PaymentsPage() {
         title={t("Configured Payment Methods")}
         description={t("Tender types synced to POS terminals. Cash (non-digital) methods are reconciled against cash drawer shifts.")}
         actions={
-          <Button variant="secondary" onClick={() => openPaymentMethod(null)}>
+          <Button variant="secondary" hidden={!can.shop} onClick={() => openPaymentMethod(null)}>
             {t("+ Add Payment Method")}
           </Button>
         }
@@ -302,6 +329,7 @@ export default function PaymentsPage() {
                 <span className="text-foreground-subtle">{m.isDigital ? t("Digital Tender") : t("Physical Cash")}</span>
                 <button
                   type="button"
+                  hidden={!can.shop}
                   onClick={() => openPaymentMethod(m)}
                   aria-label={t("Edit payment method {code}", { code: m.code })}
                   className="font-semibold text-accent hover:underline"

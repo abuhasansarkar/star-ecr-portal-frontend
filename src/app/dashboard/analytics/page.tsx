@@ -3,41 +3,31 @@
 import React, { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { formatDkk, getErrorMessage } from "@/utils/format";
+import { addDays, danishDay, monthStart, weekStart } from "@/utils/danishDate";
 import ToastBanner, { type ToastMessage } from "@/components/ui/ToastBanner";
 import type { SalesAnalyticsReport, SalesGroupBy, VatReport } from "@/types/api";
 
 import { useRefreshKey } from "@/components/dashboard/RefreshContext";
 import { useT } from "@/i18n";
 import { TableSkeleton } from "@/components/ui/primitives";
-/** Local calendar date as YYYY-MM-DD (the API interprets it in Danish time). */
-function isoDay(d: Date): string {
-  return d.toLocaleDateString("en-CA");
-}
-
 type Preset = "today" | "yesterday" | "week" | "month" | "lastMonth" | "quarter";
 /** Longest period the report API accepts. */
 const MAX_RANGE_DAYS = 400;
 
-function presetRange(preset: Preset, now = new Date()): { from: string; to: string } {
-  const y = now.getFullYear();
-  const m = now.getMonth();
+function presetRange(preset: Preset, today = danishDay()): { from: string; to: string } {
   switch (preset) {
     case "today":
-      return { from: isoDay(now), to: isoDay(now) };
-    case "yesterday": {
-      const d = new Date(y, m, now.getDate() - 1);
-      return { from: isoDay(d), to: isoDay(d) };
-    }
-    case "week": {
-      const monday = new Date(y, m, now.getDate() - ((now.getDay() + 6) % 7));
-      return { from: isoDay(monday), to: isoDay(now) };
-    }
+      return { from: today, to: today };
+    case "yesterday":
+      return { from: addDays(today, -1), to: addDays(today, -1) };
+    case "week":
+      return { from: weekStart(today), to: today };
     case "month":
-      return { from: isoDay(new Date(y, m, 1)), to: isoDay(now) };
+      return { from: monthStart(today), to: today };
     case "lastMonth":
-      return { from: isoDay(new Date(y, m - 1, 1)), to: isoDay(new Date(y, m, 0)) };
+      return { from: monthStart(today, -1), to: addDays(monthStart(today), -1) };
     case "quarter":
-      return { from: isoDay(new Date(y, Math.floor(m / 3) * 3, 1)), to: isoDay(now) };
+      return { from: monthStart(today, -((Number(today.slice(5, 7)) - 1) % 3)), to: today };
   }
 }
 
@@ -88,7 +78,11 @@ export default function AnalyticsPage() {
         setLoadError(null);
       })
       .catch((err: unknown) => {
-        if (active) setLoadError(getErrorMessage(err, t("Could not load the reports.")));
+        if (!active) return;
+        // Figures of another period must not stay on screen under the new dates.
+        setSales(null);
+        setVat(null);
+        setLoadError(getErrorMessage(err, t("Could not load the reports.")));
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -98,16 +92,23 @@ export default function AnalyticsPage() {
     };
   }, [range, groupBy, invalidRange, refreshKey, t]);
 
-  const choosePreset = (preset: Preset) => {
-    setActivePreset(preset);
+  const startLoading = () => {
     setLoading(true);
+    setSales(null);
+    setVat(null);
+  };
+
+  const choosePreset = (preset: Preset) => {
+    if (preset === activePreset) return;
+    setActivePreset(preset);
+    startLoading();
     setRange(presetRange(preset));
   };
 
   const setBound = (key: "from" | "to", value: string) => {
     if (!value) return;
     setActivePreset("custom");
-    setLoading(true);
+    startLoading();
     setRange((r) => ({ ...r, [key]: value }));
   };
 
@@ -126,7 +127,12 @@ export default function AnalyticsPage() {
   const group = GROUPS.find((g) => g.id === groupBy)!;
   const isPayment = groupBy === "payment";
   const hasQuantity = groupBy === "product" || groupBy === "category";
-  const totalGross = sales?.rows.reduce((s, r) => s + r.grossAmount, 0) ?? 0;
+  // While another breakdown loads, the previous rows do not fit the new columns.
+  const rows = sales && sales.groupBy === groupBy ? sales.rows : null;
+  const hiddenRows = rows ? (sales?.rowCount ?? rows.length) - rows.length : 0;
+  const totalGross = (hiddenRows > 0 ? sales?.totals.grossAmount : rows?.reduce((s, r) => s + r.grossAmount, 0)) ?? 0;
+  const waiting = loading && !invalidRange;
+  const figure = (value: string | null) => value ?? (waiting ? "…" : "—");
 
   return (
     <div className="p-4 sm:p-6 lg:p-8 space-y-6 max-w-7xl mx-auto">
@@ -190,15 +196,15 @@ export default function AnalyticsPage() {
       {/* KPIs */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5 text-xs">
         {[
-          { label: "Turnover incl. VAT", value: formatDkk(sales?.totals.grossAmount ?? 0) },
-          { label: "Turnover excl. VAT", value: formatDkk(sales?.totals.netAmount ?? 0) },
-          { label: "Sales", value: String(sales?.totals.saleCount ?? 0) },
-          { label: "Refund receipts", value: String(sales?.totals.refundCount ?? 0) },
-          { label: "Average sale", value: formatDkk(sales?.totals.averageSale ?? 0) },
+          { label: "Turnover incl. VAT", value: sales ? formatDkk(sales.totals.grossAmount) : null },
+          { label: "Turnover excl. VAT", value: sales ? formatDkk(sales.totals.netAmount) : null },
+          { label: "Sales", value: sales ? String(sales.totals.saleCount) : null },
+          { label: "Refund receipts", value: sales ? String(sales.totals.refundCount) : null },
+          { label: "Average sale", value: sales ? formatDkk(sales.totals.averageSale) : null },
         ].map((k) => (
           <div key={k.label} className="rounded-2xl border border-border bg-card p-4 shadow-xs">
             <p className="text-[11px] font-semibold uppercase tracking-wide text-foreground-muted">{t(k.label)}</p>
-            <p className="mt-1 font-mono text-lg font-bold text-foreground">{loading && !sales ? "…" : k.value}</p>
+            <p className="mt-1 font-mono text-lg font-bold text-foreground">{figure(k.value)}</p>
           </div>
         ))}
       </div>
@@ -254,7 +260,7 @@ export default function AnalyticsPage() {
                       <th className="p-3 text-right">{t("Receipts")}</th>
                       {hasQuantity ? <th className="p-3 text-right">{t("Units")}</th> : null}
                       <th className="p-3 text-right">{t("Excl. VAT")}</th>
-                      <th className="p-3 text-right">VAT</th>
+                      <th className="p-3 text-right">{t("VAT")}</th>
                       <th className="p-3 text-right">{t("Incl. VAT")}</th>
                     </>
                   )}
@@ -262,16 +268,16 @@ export default function AnalyticsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {loading && !sales ? (
+                {waiting && !rows ? (
                   <TableSkeleton rows={6} cols={7} />
-                ) : !sales || sales.rows.length === 0 ? (
+                ) : !rows || rows.length === 0 ? (
                   <tr>
                     <td colSpan={7} className="p-8 text-center text-foreground-muted">
-                      {t("No live sales in this period.")}
+                      {loadError ? t("Could not load the reports.") : t("No live sales in this period.")}
                     </td>
                   </tr>
                 ) : (
-                  sales.rows.map((r) => (
+                  rows.map((r) => (
                     <tr key={r.key} className="hover:bg-background-subtle">
                       <td className="p-3 font-semibold text-foreground">{r.label}</td>
                       {isPayment ? (
@@ -299,6 +305,11 @@ export default function AnalyticsPage() {
               </tbody>
             </table>
           </div>
+          {rows && hiddenRows > 0 ? (
+            <p className="border-t border-border p-3 text-[11px] text-foreground-muted">
+              {t("Showing the {shown} largest of {total}. Download the CSV for all of them.", { shown: rows.length, total: rows.length + hiddenRows })}
+            </p>
+          ) : null}
         </section>
 
         {/* VAT */}
@@ -319,7 +330,7 @@ export default function AnalyticsPage() {
           </div>
           <div className="rounded-xl border border-accent/30 bg-accent-subtle p-4">
             <p className="text-[11px] font-semibold uppercase tracking-wide text-foreground-muted">{t("Salgsmoms for the period")}</p>
-            <p className="mt-1 font-mono text-2xl font-extrabold text-foreground" data-testid="vat-total">{formatDkk(vat?.totals.vatAmount ?? 0)}</p>
+            <p className="mt-1 font-mono text-2xl font-extrabold text-foreground" data-testid="vat-total">{figure(vat ? formatDkk(vat.totals.vatAmount) : null)}</p>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left">
@@ -327,18 +338,20 @@ export default function AnalyticsPage() {
                 <tr className="border-b border-border text-[11px] text-foreground-muted">
                   <th className="py-2">{t("Rate")}</th>
                   <th className="py-2 text-right">{t("Turnover excl. VAT")}</th>
-                  <th className="py-2 text-right">VAT</th>
+                  <th className="py-2 text-right">{t("VAT")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border font-mono">
-                {(vat?.rates ?? []).length === 0 ? (
+                {!vat ? (
+                  <tr><td colSpan={3} className="py-3 text-center font-sans text-foreground-muted">{figure(null)}</td></tr>
+                ) : vat.rates.length === 0 ? (
                   <tr><td colSpan={3} className="py-3 text-center font-sans text-foreground-muted">{t("No VAT in this period.")}</td></tr>
                 ) : (
-                  vat!.rates.map((r) => (
+                  vat.rates.map((r) => (
                     <tr key={r.rate}>
                       <td className="py-2">{r.rate.toLocaleString("da-DK")} %</td>
                       <td className="py-2 text-right">{formatDkk(r.netAmount, false)}</td>
-                      <td className="py-2 text-right" title={`Sales ${formatDkk(r.salesVat)} · refunds ${formatDkk(r.refundVat)}`}>{formatDkk(r.vatAmount, false)}</td>
+                      <td className="py-2 text-right" title={t("Sales {sales} · refunds {refunds}", { sales: formatDkk(r.salesVat), refunds: formatDkk(r.refundVat) })}>{formatDkk(r.vatAmount, false)}</td>
                     </tr>
                   ))
                 )}
@@ -349,7 +362,7 @@ export default function AnalyticsPage() {
             <p className="text-foreground-muted">{t("VAT-free turnover (0 %):")} <span className="font-mono">{formatDkk(vat.totals.zeroRatedNet)}</span></p>
           ) : null}
           <p className="text-[11px] text-foreground-muted">
-            Use the figures as a basis for your VAT return. Purchase VAT (købsmoms) is not tracked in StarPay. Training receipts are excluded.
+            {t("Use the figures as a basis for your VAT return. Purchase VAT (købsmoms) is not tracked in StarPay. Training receipts are excluded.")}
           </p>
         </section>
       </div>

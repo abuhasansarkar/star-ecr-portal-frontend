@@ -2,9 +2,10 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import { api } from "@/lib/api";
-import { getErrorMessage } from "@/utils/format";
+import { formatDate, getErrorMessage } from "@/utils/format";
 import { CryptoWhitelistItem } from "@/types/api";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
+import WhitelistEditDialog from "@/components/admin/WhitelistEditDialog";
 
 import { useT } from "@/i18n";
 import { CardSkeleton } from "@/components/ui/primitives";
@@ -36,6 +37,7 @@ export default function WhitelistPage() {
 
   // Row action state
   const [busyRowId, setBusyRowId] = useState<number | string | null>(null);
+  const [editTarget, setEditTarget] = useState<CryptoWhitelistItem | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<CryptoWhitelistItem | null>(null);
 
   // Fetch list
@@ -402,10 +404,18 @@ export default function WhitelistPage() {
                         {item.notes || "—"}
                       </td>
                       <td className="px-6 py-4 text-xs text-foreground-muted">
-                        {item.createdAt ? new Date(item.createdAt).toLocaleDateString() : "—"}
+                        {item.createdAt ? formatDate(item.createdAt) : "—"}
                       </td>
                       <td className="px-6 py-4 text-right">
                         <div className="inline-flex items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => setEditTarget(item)}
+                            className="rounded-lg border border-border bg-background px-2.5 py-1 text-xs font-semibold text-foreground hover:bg-card-hover disabled:opacity-50"
+                          >
+                            {t("Edit")}
+                          </button>
                           <button
                             type="button"
                             disabled={isBusy}
@@ -442,6 +452,16 @@ export default function WhitelistPage() {
           </div>
         )}
       </div>
+
+      <WhitelistEditDialog
+        key={editTarget?.id ?? "none"}
+        item={editTarget}
+        onClose={() => setEditTarget(null)}
+        onSaved={() => {
+          setEditTarget(null);
+          void fetchWhitelist();
+        }}
+      />
 
       <ConfirmDialog
         open={Boolean(deleteTarget)}

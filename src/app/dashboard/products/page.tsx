@@ -27,8 +27,18 @@ import type {
 
 import { useT } from "@/i18n";
 import { TableSkeleton } from "@/components/ui/primitives";
+import ConfirmDialog from "@/components/ui/ConfirmDialog";
+import { usePermissions } from "@/context/AuthContext";
+import { createLoader } from "@/utils/loadEach";
+
+type InlineDraft = { salePrice: string; purchasePrice: string; sequence: string };
+
+/** Prices are entered as amounts, changes as percentages: never carry one over as the other. */
+const bulkStartValue = (type: BulkUpdateOperation["type"]) => (type.endsWith("_percent") ? "10" : "");
+
 export default function ProductsCatalogPage() {
   const { t } = useT();
+  const can = usePermissions();
   const [data, setData] = useState<ProductListResponse | null>(null);
   const [categories, setCategories] = useState<ProductCategory[]>([]);
   const [taxes, setTaxes] = useState<TaxRate[]>([]);
@@ -36,8 +46,13 @@ export default function ProductsCatalogPage() {
   const [branches, setBranches] = useState<Branch[]>([]);
   const [syncStatus, setSyncStatus] = useState<RegisterSyncStatus | null>(null);
 
+  // `search` is what is typed; `q` follows when typing pauses, so not every letter starts a request.
+  const [search, setSearch] = useState("");
   const [q, setQ] = useState("");
-  const [categoryId, setCategoryId] = useState("");
+  // Links from the overview and the categories open one category (?categoryId=...).
+  const [categoryId, setCategoryId] = useState(() =>
+    typeof window === "undefined" ? "" : (new URLSearchParams(window.location.search).get("categoryId") ?? "")
+  );
   const [starredOnly, setStarredOnly] = useState(false);
   const [lowMarginOnly, setLowMarginOnly] = useState(false);
   const [lowMarginPct, setLowMarginPct] = useState(60);
@@ -52,10 +67,8 @@ export default function ProductsCatalogPage() {
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState<ToastMessage | null>(null);
 
-  // Inline edits keyed by productId
-  const [inlineDrafts, setInlineDrafts] = useState<
-    Record<string, { salePrice: string; purchasePrice: string; sequence: string }>
-  >({});
+  // What is being typed in the table, keyed by productId. Only cells that differ from the saved value.
+  const [inlineDrafts, setInlineDrafts] = useState<Record<string, Partial<InlineDraft>>>({});
   const [savingId, setSavingId] = useState<string | null>(null);
 
   // Selection & Bulk Update
@@ -65,6 +78,7 @@ export default function ProductsCatalogPage() {
   const [bulkSelectId, setBulkSelectId] = useState("");
   const [bulkBool, setBulkBool] = useState(true);
   const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkConfirm, setBulkConfirm] = useState<{ operation: BulkUpdateOperation; text: string } | null>(null);
 
   // Drawer, Import Modal, Export Menu & Delta Sync Modal
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -77,28 +91,23 @@ export default function ProductsCatalogPage() {
   const [sinceVersion, setSinceVersion] = useState("0");
   const [deltaResult, setDeltaResult] = useState<ProductSyncDeltaResponse | null>(null);
 
-  const loadMeta = useCallback(async () => {
-    try {
-      const [catRes, taxRes, acctRes, branchRes, regRes] = await Promise.all([
-        api.categories.list({ includeInactive: true }),
-        api.taxes.list(),
-        api.revenueAccounts.list(),
-        api.branches.list(),
-        api.registers.syncStatus(),
+  const loadMeta = useCallback(
+    async (isActive: () => boolean = () => true) => {
+      const load = createLoader(isActive, (err) => setToast({ type: "error", message: getErrorMessage(err, t("Some of the page could not be loaded.")) }));
+      await Promise.all([
+        load(api.categories.list({ includeInactive: true }), (res) => setCategories(res.data || [])),
+        load(api.taxes.list(), (res) => setTaxes(res.data || [])),
+        load(api.revenueAccounts.list(), (res) => setRevenueAccounts(res.data || [])),
+        load(api.branches.list(), (res) => setBranches(res.data || [])),
+        load(api.registers.syncStatus(), (res) => setSyncStatus(res.data || null)),
       ]);
-      setCategories(catRes.data || []);
-      setTaxes(taxRes.data || []);
-      setRevenueAccounts(acctRes.data || []);
-      setBranches(branchRes.data || []);
-      setSyncStatus(regRes.data || null);
-    } catch {
-      // ignore meta errors here; product call shows main feedback
-    }
-  }, []);
+    },
+    [t]
+  );
 
-  const loadProducts = useCallback(async () => {
-    try {
-      const res = await api.products.list({
+  const fetchProducts = useCallback(
+    () =>
+      api.products.list({
         q: q.trim() || undefined,
         categoryId: categoryId || undefined,
         starredOnly: starredOnly || undefined,
@@ -108,79 +117,49 @@ export default function ProductsCatalogPage() {
         sortDir,
         page,
         limit: pageSize,
-      });
-      setData(res.data);
+      }),
+    [q, categoryId, starredOnly, lowMarginOnly, status, sortBy, sortDir, page, pageSize]
+  );
 
-      const drafts: Record<string, { salePrice: string; purchasePrice: string; sequence: string }> = {};
-      for (const item of res.data.items) {
-        drafts[item.id] = {
-          salePrice: item.salePrice.toFixed(2),
-          purchasePrice: item.purchasePrice.toFixed(2),
-          sequence: String(item.sequence),
-        };
-      }
-      setInlineDrafts(drafts);
-      setSelectedIds([]);
+  const showProducts = useCallback((list: ProductListResponse) => {
+    setData(list);
+    if (typeof list.summary.lowMarginPct === "number") setLowMarginPct(list.summary.lowMarginPct);
+    // What is being typed and what is ticked stays, as long as the product is still in view.
+    setSelectedIds((prev) => prev.filter((id) => list.items.some((p) => p.id === id)));
+  }, []);
+
+  const loadProducts = useCallback(async () => {
+    try {
+      showProducts((await fetchProducts()).data);
     } catch (err: unknown) {
       setToast({ type: "error", message: getErrorMessage(err, t("Failed to load catalog.")) });
     } finally {
       setLoading(false);
     }
-  }, [q, categoryId, starredOnly, lowMarginOnly, status, sortBy, sortDir, page, pageSize, t]);
+  }, [fetchProducts, showProducts, t]);
+
+  useEffect(() => {
+    if (search === q) return;
+    const timer = setTimeout(() => {
+      setQ(search);
+      setPage(1);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [search, q]);
 
   useEffect(() => {
     let active = true;
-    Promise.all([
-      api.categories.list({ includeInactive: true }),
-      api.taxes.list(),
-      api.revenueAccounts.list(),
-      api.branches.list(),
-      api.registers.syncStatus(),
-    ])
-      .then(([catRes, taxRes, acctRes, branchRes, regRes]) => {
-        if (!active) return;
-        setCategories(catRes.data || []);
-        setTaxes(taxRes.data || []);
-        setRevenueAccounts(acctRes.data || []);
-        setBranches(branchRes.data || []);
-        setSyncStatus(regRes.data || null);
-      })
-      .catch(() => {
-        // ignore meta errors here; product call shows main feedback
-      });
+    void loadMeta(() => active);
     return () => {
       active = false;
     };
-  }, []);
+  }, [loadMeta]);
 
   useEffect(() => {
     let active = true;
-    api.products
-      .list({
-        q: q.trim() || undefined,
-        categoryId: categoryId || undefined,
-        starredOnly: starredOnly || undefined,
-        lowMarginOnly: lowMarginOnly || undefined,
-        status,
-        sortBy,
-        sortDir,
-        page,
-        limit: pageSize,
-      })
+    fetchProducts()
       .then((res) => {
-        if (!active) return;
-        setData(res.data);
-        if (typeof res.data.summary.lowMarginPct === "number") setLowMarginPct(res.data.summary.lowMarginPct);
-        const drafts: Record<string, { salePrice: string; purchasePrice: string; sequence: string }> = {};
-        for (const item of res.data.items) {
-          drafts[item.id] = {
-            salePrice: item.salePrice.toFixed(2),
-            purchasePrice: item.purchasePrice.toFixed(2),
-            sequence: String(item.sequence),
-          };
-        }
-        setInlineDrafts(drafts);
-        setSelectedIds([]);
+        if (active) showProducts(res.data);
       })
       .catch((err: unknown) => {
         if (active) {
@@ -193,7 +172,7 @@ export default function ProductsCatalogPage() {
     return () => {
       active = false;
     };
-  }, [q, categoryId, starredOnly, lowMarginOnly, status, sortBy, sortDir, page, pageSize, t, reloadKey]);
+  }, [fetchProducts, showProducts, t, reloadKey]);
 
   const handleUndo = async () => {
     try {
@@ -210,14 +189,11 @@ export default function ProductsCatalogPage() {
 
   const [taxBlock, setTaxBlock] = useState<TaxChangeBlock | null>(null);
 
-  const resetInlineDraft = (product: Product) =>
+  /** Back to the saved value: for the given cells only, so another cell being typed in is left alone. */
+  const clearDraft = (productId: string, fields: string[]) =>
     setInlineDrafts((prev) => ({
       ...prev,
-      [product.id]: {
-        salePrice: product.salePrice.toFixed(2),
-        purchasePrice: product.purchasePrice.toFixed(2),
-        sequence: String(product.sequence),
-      },
+      [productId]: Object.fromEntries(Object.entries(prev[productId] ?? {}).filter(([key]) => !fields.includes(key))),
     }));
 
   const handleInlinePatch = async (product: Product, patch: Partial<ProductPayload>) => {
@@ -229,15 +205,16 @@ export default function ProductsCatalogPage() {
       });
       setToast({
         type: "success",
-        message: `Updated ${product.name}`,
+        message: t("Updated {name}", { name: product.name }),
         actionLabel: t("Undo"),
         onAction: handleUndo,
       });
       await Promise.all([loadProducts(), loadMeta()]);
+      clearDraft(product.id, Object.keys(patch));
     } catch (err: unknown) {
       const statusCode = err instanceof ApiError ? err.statusCode : undefined;
       // e.g. a sequence already used by another product: show the reason and put the old value back.
-      resetInlineDraft(product);
+      clearDraft(product.id, Object.keys(patch));
       setToast({
         type: "error",
         message: getErrorMessage(err, t("Update failed.")),
@@ -250,34 +227,24 @@ export default function ProductsCatalogPage() {
   };
 
   const handleInlineBlur = (product: Product, field: "salePrice" | "purchasePrice" | "sequence") => {
-    const draft = inlineDrafts[product.id];
-    if (!draft) return;
+    const typed = inlineDrafts[product.id]?.[field];
+    if (typed === undefined) return;
 
     if (field === "sequence") {
-      const rawSeq = draft.sequence.trim();
+      const rawSeq = typed.trim();
       const parsedSeq = Number(rawSeq);
       if (!rawSeq || !Number.isFinite(parsedSeq) || parsedSeq < 0) {
-        setInlineDrafts((prev) => ({
-          ...prev,
-          [product.id]: { ...draft, sequence: String(product.sequence) },
-        }));
+        clearDraft(product.id, [field]);
         return;
       }
       const nextSeq = Math.trunc(parsedSeq);
-      if (nextSeq === product.sequence) return;
+      if (nextSeq === product.sequence) return clearDraft(product.id, [field]);
       handleInlinePatch(product, { sequence: nextSeq });
       return;
     }
 
-    const parsed = parseMoneyInput(draft[field]);
-    if (parsed === null || parsed < 0) {
-      setInlineDrafts((prev) => ({
-        ...prev,
-        [product.id]: { ...draft, [field]: product[field].toFixed(2) },
-      }));
-      return;
-    }
-    if (Math.abs(parsed - product[field]) < 0.0001) return;
+    const parsed = parseMoneyInput(typed);
+    if (parsed === null || parsed < 0 || Math.abs(parsed - product[field]) < 0.0001) return clearDraft(product.id, [field]);
     handleInlinePatch(product, { [field]: parsed });
   };
 
@@ -323,45 +290,63 @@ export default function ProductsCatalogPage() {
     }
   };
 
-  const handleBulkSubmit = async (e: React.FormEvent) => {
+  /** Reads the bulk form and asks for confirmation: one click here can change hundreds of prices. */
+  const handleBulkSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (selectedIds.length === 0) return;
 
+    const number = parseMoneyInput(bulkValue);
+    const onOff = bulkBool ? t("Yes") : t("No");
     let operation: BulkUpdateOperation;
+    let text: string;
     switch (bulkType) {
       case "sale_price_percent":
-        operation = { type: "sale_price_percent", percent: Number(bulkValue) };
+      case "purchase_price_percent": {
+        if (number === null || number === 0) return setToast({ type: "error", message: t("Enter the change in percent, e.g. 10 or -5.") });
+        operation = { type: bulkType, percent: number };
+        const percent = `${number > 0 ? "+" : ""}${number.toLocaleString("da-DK")}`;
+        text = bulkType === "sale_price_percent" ? t("Change the sale price by {percent}%.", { percent }) : t("Change the purchase price by {percent}%.", { percent });
         break;
-      case "purchase_price_percent":
-        operation = { type: "purchase_price_percent", percent: Number(bulkValue) };
-        break;
+      }
       case "sale_price_fixed":
-        operation = { type: "sale_price_fixed", salePrice: bulkValue };
+        if (number === null || number < 0) return setToast({ type: "error", message: t("Enter the new sale price, e.g. 49,00.") });
+        operation = { type: "sale_price_fixed", salePrice: number };
+        text = t("Set the sale price to {price} on all of them.", { price: formatDkk(number) });
         break;
       case "category":
-        if (!bulkSelectId) return;
+        if (!bulkSelectId) return setToast({ type: "error", message: t("Select a category first.") });
         operation = { type: "category", categoryId: bulkSelectId };
+        text = t("Move them to {name}.", { name: categories.find((c) => c.id === bulkSelectId)?.name });
         break;
       case "tax":
         operation = { type: "tax", taxId: bulkSelectId || null };
+        text = t("Set the VAT rate to {name}.", { name: taxes.find((tax) => tax.id === bulkSelectId)?.name ?? t("Default 25% Moms") });
         break;
       case "revenue_account":
         operation = { type: "revenue_account", revenueAccountId: bulkSelectId || null };
+        text = t("Set the revenue account to {name}.", { name: revenueAccounts.find((a) => a.id === bulkSelectId)?.name ?? t("Unassigned") });
         break;
       case "is_tax_inclusive":
         operation = { type: "is_tax_inclusive", isTaxInclusive: bulkBool };
+        text = t("Prices include VAT: {value}.", { value: onOff });
         break;
       case "is_starred":
         operation = { type: "is_starred", isStarred: bulkBool };
+        text = t("Favourite key on the POS: {value}.", { value: onOff });
         break;
       case "is_active":
         operation = { type: "is_active", isActive: bulkBool };
+        text = t("Active on the POS: {value}.", { value: onOff });
         break;
     }
+    setBulkConfirm({ operation, text });
+  };
 
+  const applyBulk = async () => {
+    if (!bulkConfirm) return;
     setBulkBusy(true);
     try {
-      const res = await api.products.bulkUpdate(selectedIds, operation);
+      const res = await api.products.bulkUpdate(selectedIds, bulkConfirm.operation);
       setToast({
         type: "success",
         message: t("Bulk updated {updatedCount} product(s).", { updatedCount: res.data.updatedCount }),
@@ -374,6 +359,7 @@ export default function ProductsCatalogPage() {
       if (block) setTaxBlock(block);
       else setToast({ type: "error", message: getErrorMessage(err, t("Bulk update failed.")) });
     } finally {
+      setBulkConfirm(null);
       setBulkBusy(false);
     }
   };
@@ -440,7 +426,7 @@ export default function ProductsCatalogPage() {
             {t("Register Sync Rate")}
           </div>
           <div className="mt-1 text-2xl font-extrabold text-foreground">
-            {syncStatus ? `${syncStatus.syncRatePct}%` : "100%"}
+            {syncStatus ? `${syncStatus.syncRatePct}%` : "—"}
           </div>
           <button
             type="button"
@@ -450,7 +436,7 @@ export default function ProductsCatalogPage() {
             }}
             className="mt-0.5 text-xs font-semibold text-accent hover:underline"
           >
-            {t("Inspect Delta Feed (v")}{syncStatus?.latestCatalogVersion ?? 0}) →
+            {t("Show changes sent to the tills (v{version}) →", { version: syncStatus?.latestCatalogVersion ?? 0 })}
           </button>
         </div>
       </div>
@@ -494,11 +480,8 @@ export default function ProductsCatalogPage() {
           <div className="flex flex-wrap items-center gap-2.5 flex-1">
             <input
               type="search"
-              value={q}
-              onChange={(e) => {
-                setQ(e.target.value);
-                setPage(1);
-              }}
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
               placeholder={t("Search name, barcode, code or description...")}
               className="w-full sm:w-64 rounded-xl border border-border bg-background px-3.5 py-2 text-xs text-foreground focus:border-accent focus:outline-none"
             />
@@ -593,11 +576,12 @@ export default function ProductsCatalogPage() {
             <button
               type="button"
               onClick={handleUndo}
+              hidden={!can.catalog}
               className="rounded-xl border border-border bg-background px-3.5 py-2 text-xs font-semibold text-foreground hover:bg-card-hover transition-colors"
             >
               {t("↶ Undo Last")}
             </button>
-            {DEMO_TOOLS_ENABLED && (
+            {DEMO_TOOLS_ENABLED && can.catalog && (
               <button
                 type="button"
                 onClick={handleSeedDemo}
@@ -609,6 +593,7 @@ export default function ProductsCatalogPage() {
             <button
               type="button"
               onClick={() => setImportModalOpen(true)}
+              hidden={!can.catalog}
               className="rounded-xl border border-border bg-background px-3.5 py-2 text-xs font-semibold text-foreground hover:bg-card-hover transition-colors"
             >
               {t("↑ Import CSV / Excel")}
@@ -699,6 +684,7 @@ export default function ProductsCatalogPage() {
                 setEditingProduct(null);
                 setDrawerOpen(true);
               }}
+              hidden={!can.catalog}
               className="rounded-xl bg-accent px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-accent/90 transition-colors"
             >
               {t("+ New Product")}
@@ -707,7 +693,7 @@ export default function ProductsCatalogPage() {
         </div>
 
         {/* Sticky Bulk Update Bar */}
-        {selectedIds.length > 0 && (
+        {selectedIds.length > 0 && can.catalog && (
           <form
             onSubmit={handleBulkSubmit}
             className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-accent/40 bg-accent-subtle px-4 py-2.5"
@@ -719,7 +705,13 @@ export default function ProductsCatalogPage() {
             <div className="flex flex-wrap items-center gap-2">
               <select
                 value={bulkType}
-                onChange={(e) => setBulkType(e.target.value as BulkUpdateOperation["type"])}
+                onChange={(e) => {
+                  const type = e.target.value as BulkUpdateOperation["type"];
+                  setBulkType(type);
+                  setBulkValue(bulkStartValue(type));
+                  setBulkSelectId("");
+                  setBulkBool(true);
+                }}
                 className="rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs font-semibold text-foreground"
               >
                 <option value="sale_price_percent">{t("Sale Price (% Change)")}</option>
@@ -870,18 +862,19 @@ export default function ProductsCatalogPage() {
                   <td colSpan={12} className="p-10 text-center space-y-2">
                     <div className="text-sm font-bold text-foreground">{t("No products match this view")}</div>
                     <div className="text-xs text-foreground-muted">
-                      Click &quot;+ New Product&quot; or import a spreadsheet to populate your POS catalog.
+                      {t("Click \"+ New Product\" or import a spreadsheet to fill your catalog.")}
                     </div>
                   </td>
                 </tr>
               ) : (
                 items.map((p) => {
-                  const draft = inlineDrafts[p.id] || {
+                  const draft: InlineDraft = {
                     salePrice: p.salePrice.toFixed(2),
                     purchasePrice: p.purchasePrice.toFixed(2),
                     sequence: String(p.sequence),
+                    ...inlineDrafts[p.id],
                   };
-                  const busy = savingId === p.id;
+                  const busy = savingId === p.id || !can.catalog;
 
                   return (
                     <tr
@@ -912,7 +905,7 @@ export default function ProductsCatalogPage() {
                           onChange={(e) =>
                             setInlineDrafts((prev) => ({
                               ...prev,
-                              [p.id]: { ...draft, sequence: e.target.value },
+                              [p.id]: { ...prev[p.id], sequence: e.target.value },
                             }))
                           }
                           onBlur={() => handleInlineBlur(p, "sequence")}
@@ -997,7 +990,7 @@ export default function ProductsCatalogPage() {
                           onChange={(e) =>
                             setInlineDrafts((prev) => ({
                               ...prev,
-                              [p.id]: { ...draft, salePrice: e.target.value },
+                              [p.id]: { ...prev[p.id], salePrice: e.target.value },
                             }))
                           }
                           onBlur={() => handleInlineBlur(p, "salePrice")}
@@ -1019,7 +1012,7 @@ export default function ProductsCatalogPage() {
                           onChange={(e) =>
                             setInlineDrafts((prev) => ({
                               ...prev,
-                              [p.id]: { ...draft, purchasePrice: e.target.value },
+                              [p.id]: { ...prev[p.id], purchasePrice: e.target.value },
                             }))
                           }
                           onBlur={() => handleInlineBlur(p, "purchasePrice")}
@@ -1130,6 +1123,15 @@ export default function ProductsCatalogPage() {
         }}
       />
       <TaxChangeDialog block={taxBlock} onClose={() => setTaxBlock(null)} />
+      <ConfirmDialog
+        open={Boolean(bulkConfirm)}
+        onClose={() => setBulkConfirm(null)}
+        onConfirm={() => void applyBulk()}
+        title={t("Change {count} products?", { count: selectedIds.length })}
+        description={bulkConfirm?.text ?? ""}
+        confirmLabel={t("Change products")}
+        isBusy={bulkBusy}
+      />
 
       {/* Import CSV / Excel Modal */}
       <ProductImportModal
@@ -1156,7 +1158,7 @@ export default function ProductsCatalogPage() {
         open={syncModalOpen}
         onClose={() => setSyncModalOpen(false)}
         title={t("POS Catalog Delta Sync Feed")}
-        subtitle={t("Verify incremental updates returned to terminals (/api/v1/products/sync)")}
+        subtitle={t("The product changes the tills receive since a given version.")}
         variant="modal"
         size="lg"
       >
@@ -1185,7 +1187,7 @@ export default function ProductsCatalogPage() {
                 <span>
                   {t("Returned")} <strong className="text-foreground">{deltaResult.items.length}</strong> {t("changed SKU(s)")}
                 </span>
-                <span className="font-mono">latestVersion = {deltaResult.latestVersion}</span>
+                <span className="font-mono">{t("Latest version: {version}", { version: deltaResult.latestVersion })}</span>
               </div>
               <div className="max-h-72 overflow-y-auto divide-y divide-border rounded-xl border border-border">
                 {deltaResult.items.map((item) => (

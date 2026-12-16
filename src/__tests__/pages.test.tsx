@@ -329,7 +329,7 @@ describe("Reports page", () => {
     expect(await screen.findByText(/next Z-report will be no\. 3/)).toBeInTheDocument();
     expect(m.reports.x).toHaveBeenCalledWith("web");
     expect(screen.getByText("#2")).toBeInTheDocument();
-    expect(screen.getByText(/2 training receipt\(s\)/)).toBeInTheDocument();
+    expect(screen.getByText(/2 training receipts/)).toBeInTheDocument();
     expect(screen.getAllByText("Kontant").length).toBeGreaterThan(0);
   });
 
