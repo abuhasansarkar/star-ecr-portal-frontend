@@ -352,6 +352,8 @@ export default function CompliancePage() {
               <option value="TRAINING_SALE">TRAINING_SALE</option>
               <option value="SHIFT_OPEN">SHIFT_OPEN</option>
               <option value="SHIFT_CLOSE">SHIFT_CLOSE</option>
+              <option value="CASH_IN">CASH_IN</option>
+              <option value="CASH_OUT">CASH_OUT</option>
               <option value="STAFF_LOGIN">STAFF_LOGIN</option>
               <option value="STAFF_LOGOUT">STAFF_LOGOUT</option>
               <option value="TRAINING_REFUND">TRAINING_REFUND</option>
