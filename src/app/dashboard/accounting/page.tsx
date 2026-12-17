@@ -10,6 +10,7 @@ import type { RevenueAccount, TaxRate } from "@/types/api";
 import { usePermissions } from "@/context/AuthContext";
 import { useT } from "@/i18n";
 import { CardSkeleton } from "@/components/ui/primitives";
+import EconomicPanel from "@/components/accounting/EconomicPanel";
 
 /**
  * One VAT rate or revenue account. These are create-only: name, code and rate are on past
@@ -191,6 +192,8 @@ export default function AccountingPage() {
   return (
     <div className="p-4 sm:p-6 lg:p-8 space-y-6 max-w-7xl mx-auto">
       <ToastBanner toast={toast} onDismiss={() => setToast(null)} />
+
+      <EconomicPanel onToast={setToast} />
 
       <div className="grid gap-6 lg:grid-cols-2">
         {/* Danish Moms / VAT Rates */}

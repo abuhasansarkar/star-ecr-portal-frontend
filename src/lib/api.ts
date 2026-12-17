@@ -80,6 +80,10 @@ import {
   TeamRole,
   CreatedInvitation,
   InvitationLookup,
+  EconomicMapping,
+  EconomicOptions,
+  EconomicOverview,
+  AccountingZReportList,
 } from "../types/api";
 import type {
   SkatAuditCategory,
@@ -1178,6 +1182,24 @@ export const api = {
       request<ApiResponse<{ acknowledgedCount: number; ids: number[] }>>("/api/v1/sync/outbound/ack", {
         method: "POST",
         body: JSON.stringify({ syncIds }),
+      }),
+  },
+
+  // 16b. Accounting: Z-reports to e-conomic. Calls that wait for e-conomic get a longer timeout.
+  accounting: {
+    overview: () => request<ApiResponse<EconomicOverview>>("/api/v1/accounting/e-conomic"),
+    /** Returns e-conomic's page where access is given; it sends the browser back to the portal. */
+    connect: () => request<ApiResponse<{ url: string }>>("/api/v1/accounting/e-conomic/connect", { method: "POST" }),
+    disconnect: () => request<ApiResponse<EconomicOverview>>("/api/v1/accounting/e-conomic/disconnect", { method: "POST" }),
+    options: () => request<ApiResponse<EconomicOptions>>("/api/v1/accounting/e-conomic/options", { timeoutMs: 90_000 }),
+    saveMapping: (mapping: EconomicMapping) =>
+      request<ApiResponse<EconomicOverview>>("/api/v1/accounting/e-conomic/mapping", { method: "PUT", body: JSON.stringify(mapping), timeoutMs: 90_000 }),
+    zReports: (params: { page?: number; limit?: number } = {}) =>
+      request<ApiResponse<AccountingZReportList>>(`/api/v1/accounting/e-conomic/z-reports${buildQueryString(params)}`),
+    send: (id: string) =>
+      request<ApiResponse<{ status: string; voucherNumber: number | null; journalNumber: number }>>(`/api/v1/accounting/e-conomic/z-reports/${id}/send`, {
+        method: "POST",
+        timeoutMs: 120_000,
       }),
   },
 

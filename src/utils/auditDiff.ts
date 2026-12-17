@@ -26,6 +26,9 @@ export const AREA_LABELS: Record<string, string> = {
   billing_invoice: "Invoices",
   cvr_ownership: "CVR verification",
   crypto_whitelist: "Approved businesses without CVR",
+  accounting_connection: "e-conomic connection",
+  accounting_mapping: "e-conomic accounts",
+  accounting_delivery: "Z-reports to e-conomic",
 };
 
 export const ACTION_LABELS: Record<string, string> = {
@@ -47,6 +50,9 @@ export const ACTION_LABELS: Record<string, string> = {
   mark_paid: "Marked paid",
   anonymize: "Anonymised",
   verify: "Verified",
+  connect: "Connected",
+  disconnect: "Disconnected",
+  send: "Sent",
 };
 
 /** "pos_staff_account" → "Pos staff account" when there is no label. */

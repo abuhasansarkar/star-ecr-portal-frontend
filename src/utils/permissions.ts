@@ -17,13 +17,18 @@ export interface Permissions {
   customerData: boolean;
   /** Erase a customer's personal data. */
   eraseCustomers: boolean;
+  /** Choose e-conomic accounts and send Z-reports. */
+  accounting: boolean;
+  /** Connect and disconnect e-conomic. */
+  accountingConnect: boolean;
 }
 
-const all = (value: boolean): Permissions => ({ catalog: value, shop: value, sales: value, customers: value, customerData: value, eraseCustomers: value });
+const all = (value: boolean): Permissions => ({ catalog: value, shop: value, sales: value, customers: value, customerData: value, eraseCustomers: value, accounting: value, accountingConnect: value });
 
 export function permissionsFor(user: Pick<User, "role" | "teamRole"> | null | undefined): Permissions {
   if (user?.role !== "team" || user.teamRole === "administrator") return all(true);
-  if (user.teamRole === "manager") return { ...all(true), eraseCustomers: false };
+  if (user.teamRole === "manager") return { ...all(true), eraseCustomers: false, accounting: false, accountingConnect: false };
   if (user.teamRole === "supervisor") return { ...all(false), sales: true, customers: true };
+  if (user.teamRole === "accountant") return { ...all(false), accounting: true };
   return all(false);
 }

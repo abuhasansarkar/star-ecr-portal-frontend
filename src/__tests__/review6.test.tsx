@@ -94,7 +94,8 @@ describe("What a role may do", () => {
     expect(can("administrator").shop).toBe(true);
     expect(can("manager")).toMatchObject({ catalog: true, shop: true, eraseCustomers: false });
     expect(can("supervisor")).toMatchObject({ catalog: false, shop: false, sales: true, customers: true, customerData: false });
-    expect(Object.values(can("accountant")).some(Boolean)).toBe(false);
+    // Read-only, except for the bookkeeping itself: e-conomic accounts and sending Z-reports.
+    expect(Object.entries(can("accountant")).filter(([, allowed]) => allowed).map(([name]) => name)).toEqual(["accounting"]);
   });
 });
 

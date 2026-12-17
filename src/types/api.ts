@@ -772,6 +772,69 @@ export interface ZReportListResponse {
   pagination: { page: number; limit: number; total: number; totalPages: number };
 }
 
+/** e-conomic accounts the Z-reports are booked on. VAT rates are keys in basis points ("2500" = 25%). */
+export interface EconomicMapping {
+  journalNumber: number;
+  vat: Record<string, { accountNumber: number; vatCode: string | null }>;
+  payments: Record<string, number>;
+  roundingAccount: number | null;
+}
+
+export interface EconomicOverview {
+  /** False while the StarPay server has no e-conomic app token. */
+  configured: boolean;
+  connection: {
+    status: "active" | "revoked" | "disconnected";
+    companyName: string;
+    agreementNumber: number;
+    /** null = e-conomic has no CVR to compare with. */
+    cvrMatches: boolean | null;
+    connectedAt: string;
+  } | null;
+  mapping: EconomicMapping | null;
+  needed: { vatRates: number[]; paymentMethods: { code: string; description: string }[] };
+}
+
+export interface EconomicOptions {
+  journals: { journalNumber: number; name: string }[];
+  accounts: { accountNumber: number; name: string; type: "profitAndLoss" | "status" }[];
+  vatCodes: { vatCode: string; name: string; rateBps: number }[];
+}
+
+export interface AccountingProblem {
+  code: "journal" | "vat" | "payment" | "rounding" | "empty" | "unbalanced";
+  rateBps?: number;
+  paymentCode?: string;
+  name?: string;
+}
+
+export interface AccountingZReport {
+  id: string;
+  zNumber: number;
+  registerName: string | null;
+  createdAt: string;
+  /** Days of the first and the last sale (YYYY-MM-DD); `date` is the voucher date. */
+  periodFrom: string;
+  date: string;
+  total: number;
+  /** Debit is positive, credit negative. */
+  lines: { kind: "payment" | "sales" | "rounding"; text: string; rateBps: number | null; accountNumber: number | null; vatCode: string | null; amount: number }[];
+  problems: AccountingProblem[];
+  delivery: {
+    status: "sending" | "sent" | "retry" | "failed";
+    voucherNumber: number | null;
+    journalNumber: number;
+    error: string | null;
+    sentAt: string | null;
+    nextAttemptAt: string | null;
+  } | null;
+}
+
+export interface AccountingZReportList {
+  items: AccountingZReport[];
+  pagination: { page: number; limit: number; total: number; totalPages: number };
+}
+
 export interface ZReportVerifyResult {
   valid: boolean;
   checkedReports: number;
@@ -1050,7 +1113,9 @@ export type NotificationType =
   | "invoice_overdue"
   | "low_margin"
   | "team_access_expired"
-  | "device_inactive";
+  | "device_inactive"
+  | "accounting_failed"
+  | "accounting_disconnected";
 
 export interface AppNotification {
   id: string;

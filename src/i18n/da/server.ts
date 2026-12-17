@@ -44,6 +44,19 @@ export const serverMessagesDa: Record<string, string> = {
   "Revenue accounts cannot be deleted. Deactivate it instead.": "Omsætningskonti kan ikke slettes. Deaktiver den i stedet.",
   "A correction cannot be zero.": "En rettelse kan ikke være nul.",
 
+  // e-conomic
+  "e-conomic is not set up on this StarPay server yet.": "e-conomic er endnu ikke sat op på denne StarPay-server.",
+  "Connect e-conomic first.": "Forbind e-conomic først.",
+  "e-conomic no longer accepts this connection. Connect again.": "e-conomic accepterer ikke længere forbindelsen. Forbind igen.",
+  "e-conomic is not answering right now. Try again in a few minutes.": "e-conomic svarer ikke lige nu. Prøv igen om et par minutter.",
+  "This Z-report has already been sent to e-conomic.": "Z-rapporten er allerede sendt til e-conomic.",
+  "This Z-report is already being sent.": "Z-rapporten er ved at blive sendt.",
+  "This Z-report has no sales to book.": "Z-rapporten har intet salg at bogføre.",
+  "Sales and payments on this Z-report do not add up, so it was not sent. Contact StarPay support.": "Salg og betalinger på Z-rapporten stemmer ikke, så den blev ikke sendt. Kontakt StarPay.",
+  "Choose e-conomic accounts for everything on this Z-report first.": "Vælg først konti i e-conomic til alt på Z-rapporten.",
+  "Choose a journal from e-conomic.": "Vælg en kassekladde fra e-conomic.",
+  "The connection was changed. Reload the page and try again.": "Forbindelsen er ændret. Genindlæs siden, og prøv igen.",
+
   // Customers
   "A customer with this email already exists.": "Der findes allerede en kunde med denne e-mail.",
   "A customer with this phone number already exists.": "Der findes allerede en kunde med dette telefonnummer.",
@@ -62,6 +75,10 @@ export const serverPatternsDa: [RegExp, (...groups: string[]) => string][] = [
   [/^Your role \((\w+)\) does not allow this\. Ask the account owner\.$/, (role) => `Din rolle (${role}) giver ikke adgang til dette. Spørg kontoens ejer.`],
   [/^This staff account expired on (.+)\.$/, (date) => `Medarbejderkontoen udløb den ${date}.`],
   [/^This PIN is too easy to guess/, () => "Denne PIN-kode er for let at gætte (f.eks. 0000 eller 1234). Vælg en anden."],
+  [/^e-conomic refused: (.+)$/, (reason) => `e-conomic afviste: ${reason}`],
+  [/^e-conomic has no open accounting year for (.+)\.$/, (date) => `e-conomic har intet åbent regnskabsår for ${date}.`],
+  [/^Account (\d+) cannot be used in e-conomic\.$/, (n) => `Konto ${n} kan ikke bruges i e-conomic.`],
+  [/^Choose a sales VAT code with the rate (.+)%\.$/, (rate) => `Vælg en momskode for salg med satsen ${rate}%.`],
   ...serverErrorPatternsDa,
 ];
 
