@@ -522,14 +522,13 @@ function ProductFormBody({
                   {t("Sale price (DKK)")} <span className="text-error">*</span>
                 </label>
                 <input id="productformdrawer-sale-price-dkk"
-                  type="number"
-                  min={0}
-                  max={MAX_PRICE_DKK}
-                  step="0.01"
+                  type="text"
+                  inputMode="decimal"
+                  autoComplete="off"
                   required
                   value={salePrice}
                   onChange={(e) => setSalePrice(e.target.value)}
-                  placeholder="1234.00"
+                  placeholder="1234,00"
                   className="w-full rounded-xl border border-border bg-background px-3.5 py-2 text-sm font-mono text-foreground focus:border-accent focus:outline-none"
                 />
               </div>
@@ -539,14 +538,13 @@ function ProductFormBody({
                   {t("Purchase price (DKK)")} <span className="text-error">*</span>
                 </label>
                 <input id="productformdrawer-purchase-price-dkk"
-                  type="number"
-                  min={0}
-                  max={MAX_PRICE_DKK}
-                  step="0.01"
+                  type="text"
+                  inputMode="decimal"
+                  autoComplete="off"
                   required
                   value={purchasePrice}
                   onChange={(e) => setPurchasePrice(e.target.value)}
-                  placeholder="8.00"
+                  placeholder="8,00"
                   className="w-full rounded-xl border border-border bg-background px-3.5 py-2 text-sm font-mono text-foreground focus:border-accent focus:outline-none"
                 />
               </div>

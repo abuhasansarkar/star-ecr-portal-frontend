@@ -305,4 +305,21 @@ describe("Taxes & Accounts are create-only (item 20)", () => {
     fireEvent.click(await screen.findByRole("switch", { name: "Momsfri is active" }));
     await waitFor(() => expect(m.taxes.update).toHaveBeenCalledWith("t2", { isActive: false }));
   });
+
+  it("reads 12,5 as a VAT rate of 12.5% and refuses a rate above 100", async () => {
+    m.taxes.create.mockReturnValue(ok({}));
+    render(<AccountingPage />);
+    await screen.findByText("Momsfri");
+    fireEvent.click(screen.getByRole("button", { name: "+ New Tax" }));
+    const rate = await screen.findByLabelText("Rate (%) *");
+    const form = rate.closest("form")!;
+    fireEvent.change(form.querySelector("input")!, { target: { value: "Særmoms" } });
+    fireEvent.change(rate, { target: { value: "125" } });
+    fireEvent.submit(form);
+    expect(await screen.findByText(/Enter the VAT rate as a number from 0 to 100/)).toBeInTheDocument();
+    expect(m.taxes.create).not.toHaveBeenCalled();
+    fireEvent.change(rate, { target: { value: "12,5" } });
+    fireEvent.submit(form);
+    await waitFor(() => expect(m.taxes.create).toHaveBeenCalledWith(expect.objectContaining({ rate: 12.5 })));
+  });
 });

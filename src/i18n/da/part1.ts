@@ -86,6 +86,7 @@ export const part1: Record<string, string> = {
   "Failed to remove whitelist entry.": "Kunne ikke fjerne virksomheden fra listen.",
   "Failed to load taxes & revenue accounts.": "Kunne ikke hente momssatser og indtægtskonti.",
   "Failed to save tax rate.": "Momssatsen kunne ikke gemmes.",
+  "Enter the VAT rate as a number from 0 to 100, e.g. 25 or 12,5.": "Angiv momssatsen som et tal fra 0 til 100, f.eks. 25 eller 12,5.",
   "Revenue account {acctCode} updated.": "Indtægtskonto {acctCode} er opdateret.",
   "Revenue account {acctCode} created.": "Indtægtskonto {acctCode} er oprettet.",
   "Failed to save revenue account.": "Indtægtskontoen kunne ikke gemmes.",
