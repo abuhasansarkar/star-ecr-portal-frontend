@@ -14,17 +14,18 @@ import TicketView, { GrantDecision, TICKET_CATEGORIES, ticketNumber, useCountdow
 export default function MerchantSupport() {
   const l = useLabels();
   const code = useCode();
-  const { user } = useAuth();
+  // Tickets and support access belong to the owner; the API refuses everyone else.
+  const isTeam = useAuth().user?.role === "team";
   const { values, set } = useFilters();
   const [creating, setCreating] = useState(false);
-  const tickets = useData<Page<Ticket>>(`support/tickets${buildQueryString({ view: values.view, page: values.page, limit: values.limit })}`, 30_000);
-  const access = useData<Grant[]>("support/access-requests", 15_000);
+  const tickets = useData<Page<Ticket>>(isTeam ? null : `support/tickets${buildQueryString({ view: values.view, page: values.page, limit: values.limit })}`, 30_000);
+  const access = useData<Grant[]>(isTeam ? null : "support/access-requests", 15_000);
   const { ask, view } = useActions(() => {
     access.reload();
     tickets.reload();
   });
 
-  if (user?.role === "team") {
+  if (isTeam) {
     return <EmptyState title={l("Support is handled by the owner", "Support håndteres af ejeren")} description={l("Ask the owner of the company to contact StarPay.", "Bed virksomhedens ejer om at kontakte StarPay.")} />;
   }
   if (values.ticket) {

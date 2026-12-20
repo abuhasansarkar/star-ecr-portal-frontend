@@ -363,6 +363,14 @@ describe("Support", () => {
     mocks.auth = { ...mocks.auth, user: { id: "m1", role: "merchant", email: "mette@cafe.dk" } };
   };
 
+  it("sends a team member to the owner without asking the API for tickets", async () => {
+    nav.state.path = "/dashboard/support";
+    mocks.auth = { user: { id: "t1", role: "team", teamRole: "manager" }, isLoading: false };
+    render(<MerchantSupport />);
+    expect(await screen.findByText("Support is handled by the owner")).toBeInTheDocument();
+    expect(mocks.request).not.toHaveBeenCalled();
+  });
+
   it("lets the merchant create a ticket about one of their registers", async () => {
     asMerchant();
     on("GET", "support/tickets*", list([]));
