@@ -123,6 +123,11 @@ body {
   summary {
     cursor: pointer;
   }
+  /* Screen-reader-only text inside a scrolling table is absolutely positioned: without a positioned
+     scroll box it escapes the clipping and makes the whole page scroll sideways on phones. */
+  .overflow-x-auto {
+    position: relative;
+  }
   button,
   a,
   [role="button"] {

@@ -229,7 +229,7 @@ export default function TeamPage() {
     <div className="p-4 sm:p-6 lg:p-8 space-y-6 max-w-6xl mx-auto">
       <ToastBanner toast={toast} onDismiss={() => setToast(null)} />
 
-      <div className="grid gap-6 lg:grid-cols-5">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-5">
         <form onSubmit={reviewInvite} className="lg:col-span-2 rounded-2xl border border-border bg-card p-5 shadow-xs space-y-4 text-xs" noValidate>
           <div>
             <h2 className="text-base font-bold text-foreground">{t("Invite a team member")}</h2>
