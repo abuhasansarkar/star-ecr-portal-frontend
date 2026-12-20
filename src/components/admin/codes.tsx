@@ -138,7 +138,7 @@ const CODES: Record<string, [en: string, da: string, tone?: Tone]> = {
   mail_not_sent: ["No email was sent", "Der blev ikke sendt en e-mail"],
   // Staff
   invited: ["Invited", "Inviteret", "info"],
-  pending_setup: ["Two-factor setup missing", "Mangler totrinsopsætning", "warning"],
+  pending_setup: ["Email not verified", "E-mail ikke bekræftet", "warning"],
   deactivated: ["Deactivated", "Deaktiveret", "neutral"],
   // Audit
   operations: ["Operations", "Drift"],

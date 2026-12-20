@@ -27,17 +27,18 @@ interface AuthContextType {
   accessDenied: string | null;
   /** StarPay has suspended or closed this merchant account, or null. */
   restriction: AccountRestriction | null;
-  /** Resolves with twoFactorRequired when the account needs an authenticator code next. */
-  signIn: (email: string, password: string) => Promise<{ twoFactorRequired: boolean }>;
+  /** Resolves with twoFactorRequired when the account needs an authenticator code next, otherwise with who signed in. */
+  signIn: (email: string, password: string) => Promise<{ twoFactorRequired: boolean; user?: User | null }>;
   /** Completes a 2FA sign-in with an authenticator code or a backup code. */
-  completeTwoFactor: (code: string, options?: { backupCode?: boolean; trustDevice?: boolean }) => Promise<void>;
+  completeTwoFactor: (code: string, options?: { backupCode?: boolean; trustDevice?: boolean }) => Promise<User | null>;
   signOut: () => Promise<void>;
   signUp: (data: MerchantSignupRequest) => Promise<void>;
   sendOtp: (email: string, type: OtpType) => Promise<void>;
   verifyOtp: (email: string, otp: string) => Promise<void>;
   resetPasswordWithOtp: (email: string, otp: string, password: string) => Promise<void>;
   checkCryptoWhitelist: (email: string) => Promise<CryptoWhitelistCheckResult>;
-  refreshUser: () => Promise<void>;
+  /** Loads the profile again; null when nobody is signed in or the server gave no answer. */
+  refreshUser: () => Promise<User | null>;
   clearError: () => void;
 }
 
@@ -110,7 +111,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const refreshUser = useCallback(async () => {
-    applyState(await fetchCurrentSessionState());
+    const state = await fetchCurrentSessionState();
+    applyState(state);
+    return state === "unreachable" ? null : state.user;
   }, [applyState]);
 
   // Any authenticated API call that comes back 401 means the session cookie is gone or expired.
@@ -146,8 +149,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       const res = await api.auth.signIn(email, password);
       if (res?.twoFactorRedirect) return { twoFactorRequired: true };
-      await refreshUser();
-      return { twoFactorRequired: false };
+      return { twoFactorRequired: false, user: await refreshUser() };
     } catch (err: unknown) {
       const msg = getErrorMessage(err, t("Failed to sign in"));
       setError(msg);
@@ -160,7 +162,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const clean = code.trim();
     if (options.backupCode) await api.auth.verifyBackupCode(clean, Boolean(options.trustDevice));
     else await api.auth.verifyTotp(clean.replace(/\s/g, ""), Boolean(options.trustDevice));
-    await refreshUser();
+    return refreshUser();
   };
 
   const signOut = async () => {

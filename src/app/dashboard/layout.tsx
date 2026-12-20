@@ -9,6 +9,7 @@ import ConnectionProblem from "@/components/ui/ConnectionProblem";
 import { Button } from "@/components/ui/primitives";
 
 import { useT } from "@/i18n";
+import { startPage } from "@/utils/startPage";
 export default function DashboardLayout({
   children,
 }: {
@@ -25,7 +26,7 @@ export default function DashboardLayout({
     if (!user) {
       router.replace("/login");
     } else if (user.role === "admin") {
-      router.replace("/admin");
+      router.replace(startPage(user));
     } else if (!user.cvr) {
       router.replace("/onboarding/cvr");
     }

@@ -13,6 +13,7 @@ import { getErrorMessage } from "@/utils/format";
 
 import { LanguageToggle, useT } from "@/i18n";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
+import { startPage } from "@/utils/startPage";
 interface FormData {
   cvr: string;
   companyName: string;
@@ -53,8 +54,9 @@ export default function GoogleCvrOnboardingPage() {
       router.replace("/login");
       return;
     }
-    if (user.cvr) {
-      router.replace("/dashboard");
+    // Google sign-in returns here for everyone; StarPay staff have no company to register.
+    if (user.cvr || user.role === "admin") {
+      router.replace(startPage(user));
     }
   }, [user, authLoading, unreachable, router]);
 
@@ -188,7 +190,7 @@ export default function GoogleCvrOnboardingPage() {
 
   if (unreachable && !user && !authLoading) return <ConnectionProblem />;
 
-  if (authLoading || (user && user.cvr)) {
+  if (authLoading || (user && (user.cvr || user.role === "admin"))) {
     return (
       <div className="flex flex-1 items-center justify-center min-h-screen bg-background">
         <div className="h-8 w-8 animate-spin rounded-full border-2 border-accent border-t-transparent" />

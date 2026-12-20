@@ -11,6 +11,7 @@ import PasswordInput from "@/components/ui/PasswordInput";
 import ThemeToggle from "@/components/ThemeToggle";
 import { getErrorMessage, getErrorStatus } from "@/utils/format";
 import { oauthErrorMessage } from "@/utils/googleSignIn";
+import { startPage } from "@/utils/startPage";
 
 import { LanguageToggle, useT } from "@/i18n";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
@@ -67,7 +68,7 @@ export default function LoginPage() {
 
   // Already signed in (e.g. returning via a bookmark): skip the form.
   useEffect(() => {
-    if (!authLoading && user) router.replace("/dashboard");
+    if (!authLoading && user) router.replace(startPage(user));
   }, [authLoading, user, router]);
 
   const sessionNotice = !errorMessage && sessionExpired ? authError : null;
@@ -91,13 +92,13 @@ export default function LoginPage() {
     setNeedsEmailVerification(false);
 
     try {
-      const { twoFactorRequired } = await signIn(email.trim(), password);
+      const { twoFactorRequired, user: signedIn } = await signIn(email.trim(), password);
       if (twoFactorRequired) {
         setTwoFactorStep(true);
         setTwoFactorCode("");
         return;
       }
-      router.push("/dashboard");
+      router.push(startPage(signedIn));
     } catch (err: unknown) {
       const msg = getErrorMessage(err, t("Invalid email or password. Please check your credentials."));
       setErrorMessage(msg);
@@ -128,13 +129,13 @@ export default function LoginPage() {
     setErrorMessage(null);
     try {
       await verifyOtp(email.trim(), otp);
-      const { twoFactorRequired } = await signIn(email.trim(), password);
+      const { twoFactorRequired, user: signedIn } = await signIn(email.trim(), password);
       if (twoFactorRequired) {
         setShowOtpStep(false);
         setTwoFactorStep(true);
         return;
       }
-      router.push("/dashboard");
+      router.push(startPage(signedIn));
     } catch (err: unknown) {
       setErrorMessage(getErrorMessage(err, t("OTP verification failed. Please check the code and try again.")));
     }
@@ -154,8 +155,7 @@ export default function LoginPage() {
     setIsLoading(true);
     setErrorMessage(null);
     try {
-      await completeTwoFactor(code, { backupCode: useBackupCode, trustDevice });
-      router.push("/dashboard");
+      router.push(startPage(await completeTwoFactor(code, { backupCode: useBackupCode, trustDevice })));
     } catch (err: unknown) {
       setErrorMessage(getErrorMessage(err, t("That code is not valid. Please try again.")));
     } finally {

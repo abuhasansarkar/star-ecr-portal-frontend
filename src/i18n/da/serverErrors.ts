@@ -336,7 +336,7 @@ export const serverErrorsDa: Record<string, string> = {
   "Only earlier real payments can be recovered during suspension.":
     "Under en suspendering kan kun tidligere rigtige betalinger gendannes.",
   "Platform staff required.": "Kun for StarPay-medarbejdere.",
-  "Active platform access and two-factor authentication required.": "Det kræver aktiv platformadgang og totrinslogin.",
+  "Active platform access required.": "Det kræver aktiv platformadgang.",
   "Use the platform workspace.": "Brug platformkonsollen.",
   "Unknown setting.": "Ukendt indstilling.",
   "This person already has a platform account.": "Personen har allerede en platformkonto.",

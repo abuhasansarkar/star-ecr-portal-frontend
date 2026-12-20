@@ -64,7 +64,7 @@ function useInvite(ask: (spec: ActionSpec) => void) {
   return () =>
     ask({
       title: l("Invite a colleague", "Invitér en kollega"),
-      description: l("They get a personal link that works once. They choose a password and must set up two-factor sign-in before the console opens.", "De får et personligt link, der virker én gang. De vælger en adgangskode og skal sætte totrinslogin op, før konsollen åbner."),
+      description: l("They get a personal link that works once. They choose a password and can turn on two-factor sign-in afterwards.", "De får et personligt link, der virker én gang. De vælger en adgangskode og kan bagefter slå totrinslogin til."),
       confirm: l("Send invitation", "Send invitation"),
       path: "admin/platform-users/invite",
       body: (form) => ({ email: form.get("email"), role: form.get("role") }),
@@ -284,6 +284,7 @@ const PERMISSION_GROUPS: { en: string; da: string; items: [permission: string, e
     en: "Platform",
     da: "Platform",
     items: [
+      ["overview", "Open the overview dashboard", "Åbn overbliksdashboardet"],
       ["announce", "Send announcements to chosen recipients", "Send meddelelser til valgte modtagere"],
       ["broadcast", "Send announcements to everyone", "Send meddelelser til alle"],
       ["audit", "See the audit log within own area", "Se revisionsloggen inden for eget område"],

@@ -10,6 +10,7 @@ import { Button, Field, Input } from "@/components/ui/primitives";
 import { useAuth } from "@/hooks";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { getErrorMessage } from "@/utils/format";
+import { startPage } from "@/utils/startPage";
 
 type Invitation = { email: string; role: string; expiresAt: string; hasAccount: boolean };
 
@@ -57,8 +58,8 @@ function StaffInvite() {
     if (password !== repeat) return setError(l("The passwords do not match.", "Adgangskoderne er ikke ens."));
     void run(async () => {
       await platform("admin/invitations/accept", { token, name, password });
-      await signIn(invitation!.email, password);
-      router.replace("/admin");
+      const { user: signedIn } = await signIn(invitation!.email, password);
+      router.replace(startPage(signedIn));
     });
   };
   /** Accepting ends every older session, so the new access starts with a fresh sign-in. */
@@ -96,7 +97,7 @@ function StaffInvite() {
         <h1 className="text-2xl font-extrabold tracking-tight text-foreground">{l("Join the StarPay team", "Bliv en del af StarPay-teamet")}</h1>
         <p className="text-sm text-foreground-muted">
           {l("You are invited as", "Du er inviteret som")} <strong>{code(invitation.role)}</strong> {l("with", "med")} <strong className="break-all">{invitation.email}</strong>.{" "}
-          {l("You set up two-factor sign-in right after.", "Du sætter totrinslogin op lige bagefter.")}
+          {l("You can turn on two-factor sign-in afterwards under Security.", "Du kan slå totrinslogin til bagefter under Sikkerhed.")}
         </p>
       </div>
       {error ? (

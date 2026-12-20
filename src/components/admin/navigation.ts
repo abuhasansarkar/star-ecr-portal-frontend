@@ -15,7 +15,7 @@ export interface NavGroup {
 }
 
 export const navigation: NavGroup[] = [
-  { id: "overview", en: "Overview", da: "Overblik", links: [{ href: "/admin", permission: "directory", en: "Dashboard", da: "Dashboard" }] },
+  { id: "overview", en: "Overview", da: "Overblik", links: [{ href: "/admin", permission: "overview", en: "Dashboard", da: "Dashboard" }] },
   {
     id: "merchants",
     en: "Merchants",
@@ -112,15 +112,6 @@ export const navigation: NavGroup[] = [
     ],
   },
 ];
-
-/** Where each role starts. */
-export const ROLE_HOME: Record<string, string> = {
-  super_admin: "/admin",
-  admin: "/admin/merchants",
-  support: "/admin/support",
-  finance: "/admin/finance",
-  compliance: "/admin/compliance",
-};
 
 /**
  * The menu entry for the current address: the same page with the most matching filters. A page without an

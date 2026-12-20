@@ -36,7 +36,7 @@ vi.mock("@/i18n", () => {
 });
 vi.mock("@/lib/api", () => ({ request: mocks.request, getApiBaseUrl: () => "", downloadFileFromApi: vi.fn(() => Promise.resolve()), api: { billing: { adminInvoiceHtml: vi.fn(() => Promise.resolve("<html>Faktura</html>")) } } }));
 vi.mock("@/utils/print", () => ({ printHtml: vi.fn(() => Promise.resolve()) }));
-vi.mock("@/components/dashboard/TwoFactorSettings", () => ({ default: () => <div>Enrollment required</div> }));
+vi.mock("@/components/dashboard/TwoFactorSettings", () => ({ default: () => <div>Two-factor settings</div> }));
 vi.mock("@/components/ThemeToggle", () => ({ default: () => null }));
 
 import { downloadFileFromApi } from "@/lib/api";
@@ -57,7 +57,7 @@ import RestrictionNotice from "@/components/dashboard/RestrictionNotice";
 import StaffInvitePage from "@/app/platform-invite/page";
 
 const ROLES: Record<string, string[]> = {
-  super_admin: ["directory", "contacts", "export", "invite", "activate", "verify", "whitelist", "team", "suspend", "devices", "sync", "revoke", "revenue", "subscriptions", "billing", "invoices", "invoice", "exceptions", "payments", "compliance", "evidence", "tickets", "tickets_all", "assist", "announce", "broadcast", "audit", "audit_all", "staff", "settings", "system"],
+  super_admin: ["overview", "directory", "contacts", "export", "invite", "activate", "verify", "whitelist", "team", "suspend", "devices", "sync", "revoke", "revenue", "subscriptions", "billing", "invoices", "invoice", "exceptions", "payments", "compliance", "evidence", "tickets", "tickets_all", "assist", "announce", "broadcast", "audit", "audit_all", "staff", "settings", "system"],
   support: ["directory", "devices", "sync", "subscriptions", "exceptions", "compliance", "tickets", "tickets_all", "assist", "audit"],
   finance: ["directory", "contacts", "revenue", "subscriptions", "billing", "invoices", "invoice", "exceptions", "payments", "tickets", "audit"],
 };
@@ -124,21 +124,27 @@ describe("Console frame", () => {
     expect(mocks.request).not.toHaveBeenCalled();
   });
 
-  it("asks for two-factor setup before it loads anything", () => {
+  it("opens without two-factor sign-in and offers it under Security", async () => {
     mocks.auth = { ...mocks.auth, user: { id: "me", role: "admin", twoFactorEnabled: false } };
-    render(<PlatformShell>Secret</PlatformShell>);
-    expect(screen.getByText("Enrollment required")).toBeInTheDocument();
-    expect(mocks.request).not.toHaveBeenCalled();
+    staff("super_admin");
+    render(<PlatformShell>Overview page</PlatformShell>);
+    expect(await screen.findByText("Overview page")).toBeInTheDocument();
+    expect(nav.state.path).toBe("/admin");
+    expect(screen.queryByText("Two-factor settings")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Security" }));
+    expect(within(await screen.findByRole("dialog")).getByText("Two-factor settings")).toBeInTheDocument();
   });
 
-  it("starts support in the ticket queue and shows only the support menu", async () => {
+  it("starts support in the merchant list, shows only its menu and never the overview", async () => {
     staff("support");
     render(<PlatformShell>Work area</PlatformShell>);
-    await waitFor(() => expect(nav.state.path).toBe("/admin/support"));
+    await waitFor(() => expect(nav.state.path).toBe("/admin/merchants"));
     expect(screen.getByText("Work area")).toBeInTheDocument();
+    act(() => nav.go("/admin"));
+    await waitFor(() => expect(nav.state.path).toBe("/admin/merchants"));
     const menu = screen.getByRole("navigation", { name: "Main navigation" });
     expect(within(menu).getByText("My tickets")).toBeInTheDocument();
-    for (const hidden of ["Invoices", "Revenue overview", "Platform users", "Platform settings", "Announcements"]) expect(within(menu).queryByText(hidden)).toBeNull();
+    for (const hidden of ["Dashboard", "Invoices", "Revenue overview", "Platform users", "Platform settings", "Announcements"]) expect(within(menu).queryByText(hidden)).toBeNull();
     expect(await within(menu).findByText("2")).toBeInTheDocument();
   });
 
@@ -513,6 +519,7 @@ describe("Staff invitation", () => {
     nav.state.path = "/platform-invite";
     nav.state.query = "token=secret-secret-secret-secret";
     mocks.auth = { ...mocks.auth, user: null };
+    mocks.signIn.mockResolvedValue({ twoFactorRequired: false, user: { role: "admin", platformRole: "finance" } });
     on("GET", "admin/invitations/lookup?token=secret-secret-secret-secret", { email: "new@starpay.test", role: "finance", expiresAt: "2026-12-18T10:00:00Z", hasAccount: false });
     on("POST", "admin/invitations/accept", {});
     render(<StaffInvitePage />);
@@ -526,7 +533,7 @@ describe("Staff invitation", () => {
     fireEvent.click(screen.getByRole("button", { name: "Create login" }));
     await waitFor(() => expect(sent("POST", "admin/invitations/accept")).toEqual([{ token: "secret-secret-secret-secret", name: "Ida", password: "longenough123" }]));
     await waitFor(() => expect(mocks.signIn).toHaveBeenCalledWith("new@starpay.test", "longenough123"));
-    expect(nav.state.path).toBe("/admin");
+    expect(nav.state.path).toBe("/admin/merchants");
   });
 });
 

@@ -93,6 +93,29 @@ describe("Login with two-factor", () => {
     fillAndSubmit();
     await waitFor(() => expect(push).toHaveBeenCalledWith("/dashboard"));
   });
+
+  it.each([
+    ["super_admin", "/admin"],
+    ["admin", "/admin/merchants"],
+    ["support", "/admin/merchants"],
+    ["finance", "/admin/merchants"],
+    ["compliance", "/admin/merchants"],
+  ])("takes %s straight to %s, with and without an authenticator code", async (platformRole, start) => {
+    const staff = { role: "admin", platformRole };
+    authState.signIn.mockResolvedValue({ twoFactorRequired: false, user: staff });
+    const { unmount } = render(<LoginPage />);
+    fillAndSubmit();
+    await waitFor(() => expect(push.mock.calls).toEqual([[start]]));
+    unmount();
+    push.mockClear();
+    authState.signIn.mockResolvedValue({ twoFactorRequired: true });
+    authState.completeTwoFactor.mockResolvedValue(staff);
+    render(<LoginPage />);
+    fillAndSubmit();
+    fireEvent.change(await screen.findByLabelText(/authentication code/i), { target: { value: "123456" } });
+    fireEvent.click(screen.getByRole("button", { name: /verify and sign in/i }));
+    await waitFor(() => expect(push.mock.calls).toEqual([[start]]));
+  });
 });
 
 describe("Two-factor settings", () => {

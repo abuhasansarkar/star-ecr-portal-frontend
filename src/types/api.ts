@@ -121,6 +121,8 @@ export interface User {
   /** Team logins only: the company requires two-factor sign-in and it is not set up yet. */
   twoFactorSetupRequired?: boolean;
   merchantId?: string | null;
+  /** StarPay staff only (role "admin"): their platform role, or null without an active membership. */
+  platformRole?: string | null;
   createdAt?: string;
   updatedAt?: string;
 }

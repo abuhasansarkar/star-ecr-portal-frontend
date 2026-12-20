@@ -1,17 +1,19 @@
 "use client";
 
-import React, { Suspense, useEffect, useRef, useState } from "react";
+import React, { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import TwoFactorSettings from "@/components/dashboard/TwoFactorSettings";
 import ThemeToggle from "@/components/ThemeToggle";
 import ConnectionProblem from "@/components/ui/ConnectionProblem";
+import ModalDrawer from "@/components/ui/ModalDrawer";
 import { Button, CardSkeleton, EmptyState, Spinner } from "@/components/ui/primitives";
 import { useAuth } from "@/hooks";
 import { LanguageToggle } from "@/i18n";
 import { getErrorStatus } from "@/utils/format";
+import { staffStartPage } from "@/utils/startPage";
 import { useCode } from "./codes";
-import { activeLink, navigation, pagePermission, ROLE_HOME } from "./navigation";
+import { activeLink, navigation, pagePermission } from "./navigation";
 import { platform, StaffContext, useData, useLabels, type Staff } from "./platform";
 
 /** How often the console checks that this person still has access. */
@@ -27,10 +29,10 @@ export default function PlatformShell({ children }: { children: React.ReactNode 
   const [member, setMember] = useState<{ id: string; staff: Staff } | null>(null);
   const [problem, setProblem] = useState<"denied" | "offline" | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [securityOpen, setSecurityOpen] = useState(false);
 
   const isStaff = user?.role === "admin";
   const userId = user?.id;
-  const ready = isStaff && Boolean(user?.twoFactorEnabled);
   useEffect(() => {
     if (isLoading || (unreachable && !user)) return;
     if (!user) router.replace("/login");
@@ -38,7 +40,7 @@ export default function PlatformShell({ children }: { children: React.ReactNode 
   }, [isLoading, unreachable, user, isStaff, router]);
 
   useEffect(() => {
-    if (!ready || !userId) return;
+    if (!isStaff || !userId) return;
     let active = true;
     const check = () =>
       platform<Staff>("admin/me")
@@ -61,17 +63,15 @@ export default function PlatformShell({ children }: { children: React.ReactNode 
       active = false;
       clearInterval(timer);
     };
-  }, [ready, userId]);
+  }, [isStaff, userId]);
 
-  const staff = ready && member?.id === userId ? (member?.staff ?? null) : null;
-  // Every role starts at its own work area.
-  const home = staff ? (ROLE_HOME[staff.role] ?? "/admin") : "/admin";
-  const arrived = useRef(false);
+  const staff = isStaff && member?.id === userId ? (member?.staff ?? null) : null;
+  const home = staffStartPage(staff?.role);
+  // The overview belongs to Super Admins; everyone else is taken to their own start page.
+  const elsewhere = staff !== null && pathname === "/admin" && home !== "/admin";
   useEffect(() => {
-    if (!staff || arrived.current) return;
-    arrived.current = true;
-    if (pathname === "/admin" && home !== "/admin") router.replace(home);
-  }, [staff, pathname, home, router]);
+    if (elsewhere) router.replace(home);
+  }, [elsewhere, home, router]);
 
   const leave = (
     <Button variant="secondary" size="sm" onClick={() => void signOut()}>
@@ -79,19 +79,7 @@ export default function PlatformShell({ children }: { children: React.ReactNode 
     </Button>
   );
   if (unreachable && !user && !isLoading) return <ConnectionProblem />;
-  if (isStaff && !user?.twoFactorEnabled) {
-    return (
-      <main className="mx-auto w-full max-w-xl space-y-5 p-6 sm:p-10">
-        <h1 className="text-xl font-extrabold text-foreground">{l("Set up two-factor authentication", "Konfigurer totrinsbekræftelse")}</h1>
-        <p className="text-sm text-foreground-muted">
-          {l("Platform accounts need an authenticator app. The console opens as soon as it is set up.", "Platformkonti kræver en godkendelsesapp. Konsollen åbner, så snart den er sat op.")}
-        </p>
-        <TwoFactorSettings />
-        {leave}
-      </main>
-    );
-  }
-  if (!staff) {
+  if (!staff || elsewhere) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-background p-6">
         {problem ? (
@@ -154,6 +142,9 @@ export default function PlatformShell({ children }: { children: React.ReactNode 
             <div className="flex items-center gap-2">
               <LanguageToggle />
               <ThemeToggle />
+              <Button variant="secondary" size="sm" onClick={() => setSecurityOpen(true)}>
+                {l("Security", "Sikkerhed")}
+              </Button>
               {leave}
             </div>
           </div>
@@ -180,6 +171,9 @@ export default function PlatformShell({ children }: { children: React.ReactNode 
           </main>
         </div>
       </div>
+      <ModalDrawer open={securityOpen} onClose={() => setSecurityOpen(false)} title={l("Security", "Sikkerhed")} subtitle={l("Two-factor sign-in is optional. Once it is on, every sign-in asks for a code.", "Totrinslogin er valgfrit. Når det er slået til, kræver hvert login en kode.")}>
+        <TwoFactorSettings />
+      </ModalDrawer>
     </StaffContext.Provider>
   );
 }
