@@ -84,6 +84,9 @@ import {
   EconomicOptions,
   EconomicOverview,
   AccountingZReportList,
+  DineroMapping,
+  DineroOptions,
+  DineroOverview,
 } from "../types/api";
 import type {
   SkatAuditCategory,
@@ -1201,6 +1204,32 @@ export const api = {
         method: "POST",
         timeoutMs: 120_000,
       }),
+  },
+
+  // 16c. Accounting: Z-reports to Dinero. Same shape as e-conomic, plus choosing the company and confirming by hand.
+  dinero: {
+    overview: () => request<ApiResponse<DineroOverview>>("/api/v1/accounting/dinero"),
+    /** Returns Visma's sign-in page; it sends the browser back to the portal. */
+    connect: () => request<ApiResponse<{ url: string }>>("/api/v1/accounting/dinero/connect", { method: "POST" }),
+    /** After a Visma login that opens several companies. */
+    chooseOrganization: (organizationId: number) =>
+      request<ApiResponse<DineroOverview>>("/api/v1/accounting/dinero/organization", { method: "POST", body: JSON.stringify({ organizationId }), timeoutMs: 60_000 }),
+    disconnect: () => request<ApiResponse<DineroOverview>>("/api/v1/accounting/dinero/disconnect", { method: "POST" }),
+    options: () => request<ApiResponse<DineroOptions>>("/api/v1/accounting/dinero/options", { timeoutMs: 90_000 }),
+    saveMapping: (mapping: DineroMapping) =>
+      request<ApiResponse<DineroOverview>>("/api/v1/accounting/dinero/mapping", { method: "PUT", body: JSON.stringify(mapping), timeoutMs: 90_000 }),
+    zReports: (params: { page?: number; limit?: number } = {}) =>
+      request<ApiResponse<AccountingZReportList>>(`/api/v1/accounting/dinero/z-reports${buildQueryString(params)}`),
+    /** `confirmUnknown`: the person has looked in Dinero and an earlier attempt is not there. */
+    send: (id: string, confirmUnknown = false) =>
+      request<ApiResponse<{ status: string; voucherNumber: number | null; journalNumber: null }>>(`/api/v1/accounting/dinero/z-reports/${id}/send`, {
+        method: "POST",
+        body: JSON.stringify(confirmUnknown ? { confirmUnknown: true } : {}),
+        timeoutMs: 120_000,
+      }),
+    /** The person found an uncertain Z-report in Dinero: mark it sent. Nothing is sent. */
+    confirmSent: (id: string) =>
+      request<ApiResponse<{ status: string }>>(`/api/v1/accounting/dinero/z-reports/${id}/confirm`, { method: "POST" }),
   },
 
   // 17. SKAT records signed on the tills (read-only: only a paired register can create them)

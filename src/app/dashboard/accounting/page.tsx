@@ -11,6 +11,7 @@ import { usePermissions } from "@/context/AuthContext";
 import { useT } from "@/i18n";
 import { CardSkeleton } from "@/components/ui/primitives";
 import EconomicPanel from "@/components/accounting/EconomicPanel";
+import DineroPanel from "@/components/accounting/DineroPanel";
 
 /**
  * One VAT rate or revenue account. These are create-only: name, code and rate are on past
@@ -198,7 +199,9 @@ export default function AccountingPage() {
     <div className="p-4 sm:p-6 lg:p-8 space-y-6 max-w-7xl mx-auto">
       <ToastBanner toast={toast} onDismiss={() => setToast(null)} />
 
+      {/* Each panel hides itself while the other system is connected: Z-reports go to one of them at a time. */}
       <EconomicPanel onToast={setToast} />
+      <DineroPanel onToast={setToast} />
 
       <div className="grid gap-6 lg:grid-cols-2">
         {/* Danish Moms / VAT Rates */}

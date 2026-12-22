@@ -26,9 +26,10 @@ export const AREA_LABELS: Record<string, string> = {
   billing_invoice: "Invoices",
   cvr_ownership: "CVR verification",
   crypto_whitelist: "Approved businesses without CVR",
-  accounting_connection: "e-conomic connection",
-  accounting_mapping: "e-conomic accounts",
-  accounting_delivery: "Z-reports to e-conomic",
+  // e-conomic or Dinero: the entry's id and values name which one.
+  accounting_connection: "Bookkeeping connection",
+  accounting_mapping: "Bookkeeping accounts",
+  accounting_delivery: "Z-reports to bookkeeping",
 };
 
 export const ACTION_LABELS: Record<string, string> = {
@@ -53,6 +54,7 @@ export const ACTION_LABELS: Record<string, string> = {
   connect: "Connected",
   disconnect: "Disconnected",
   send: "Sent",
+  confirm: "Marked as sent",
 };
 
 /** "pos_staff_account" → "Pos staff account" when there is no label. */

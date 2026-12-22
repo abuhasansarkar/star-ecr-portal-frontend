@@ -56,6 +56,26 @@ export const serverMessagesDa: Record<string, string> = {
   "Choose e-conomic accounts for everything on this Z-report first.": "Vælg først konti i e-conomic til alt på Z-rapporten.",
   "Choose a journal from e-conomic.": "Vælg en kassekladde fra e-conomic.",
   "The connection was changed. Reload the page and try again.": "Forbindelsen er ændret. Genindlæs siden, og prøv igen.",
+  "Start the connection again from the portal.": "Start forbindelsen igen fra portalen.",
+
+  // Dinero
+  "Dinero is not set up on this StarPay server yet.": "Dinero er endnu ikke sat op på denne StarPay-server.",
+  "Connect Dinero first.": "Forbind Dinero først.",
+  "Dinero no longer accepts this connection. Connect again.": "Dinero accepterer ikke længere forbindelsen. Forbind igen.",
+  "Dinero is not answering right now. Try again in a few minutes.": "Dinero svarer ikke lige nu. Prøv igen om et par minutter.",
+  "Dinero did not answer, so StarPay cannot tell whether the voucher was created. Look for it in Dinero before you send the Z-report again.":
+    "Dinero svarede ikke, så StarPay kan ikke se, om bilaget blev oprettet. Se efter det i Dinero, før du sender Z-rapporten igen.",
+  "This Z-report has already been sent to Dinero.": "Z-rapporten er allerede sendt til Dinero.",
+  "Choose Dinero accounts for everything on this Z-report first.": "Vælg først konti i Dinero til alt på Z-rapporten.",
+  "StarPay cannot tell whether an earlier attempt reached Dinero. Look for the Z-report in Dinero first.":
+    "StarPay kan ikke se, om et tidligere forsøg nåede frem til Dinero. Se efter Z-rapporten i Dinero først.",
+  "Only a Z-report whose arrival in Dinero is uncertain can be marked as sent.": "Kun en Z-rapport, hvor det er uvist, om den kom frem til Dinero, kan markeres som sendt.",
+  "Visma did not give StarPay lasting access. Connect again and accept all the access StarPay asks for.":
+    "Visma gav ikke StarPay varig adgang. Forbind igen, og accepter al den adgang, StarPay beder om.",
+  "This Visma login has no Dinero company.": "Dette Visma-login har ingen Dinero-virksomhed.",
+  "This Dinero company does not have Dinero Pro or Total. StarPay needs one of them to send vouchers.":
+    "Denne Dinero-virksomhed har ikke Dinero Pro eller Total. StarPay skal bruge et af dem for at sende bilag.",
+  "Choose one of the companies from Dinero.": "Vælg en af virksomhederne fra Dinero.",
 
   // Customers
   "A customer with this email already exists.": "Der findes allerede en kunde med denne e-mail.",
@@ -79,6 +99,9 @@ export const serverPatternsDa: [RegExp, (...groups: string[]) => string][] = [
   [/^e-conomic has no open accounting year for (.+)\.$/, (date) => `e-conomic har intet åbent regnskabsår for ${date}.`],
   [/^Account (\d+) cannot be used in e-conomic\.$/, (n) => `Konto ${n} kan ikke bruges i e-conomic.`],
   [/^Choose a sales VAT code with the rate (.+)%\.$/, (rate) => `Vælg en momskode for salg med satsen ${rate}%.`],
+  [/^Dinero refused: (.+)$/, (reason) => `Dinero afviste: ${reason}`],
+  [/^Account (\d+) cannot be used in Dinero\.$/, (n) => `Konto ${n} kan ikke bruges i Dinero.`],
+  [/^Disconnect (e-conomic|Dinero) before you connect (e-conomic|Dinero)\.$/, (current, next) => `Afbryd forbindelsen til ${current}, før du forbinder ${next}.`],
   ...serverErrorPatternsDa,
 ];
 
