@@ -204,7 +204,7 @@ export default function DineroPanel({ onToast }: { onToast: (toast: ToastMessage
                   {o.cvr ? <span className="text-foreground-muted">{t("CVR {cvr}", { cvr: o.cvr })}</span> : null}
                   {!o.hasPro ? <Badge tone="warning">{t("No Dinero Pro")}</Badge> : null}
                 </span>
-                <Button size="sm" disabled={!o.hasPro || busy !== null} busy={busy === o.id} onClick={() => void choose(o.id)} aria-label={t("Choose {name}", { name: o.name })}>
+                <Button size="sm" disabled={!o.hasPro || busy !== null} busy={busy === o.id} onClick={() => void choose(o.id)} aria-label={t("Choose {name}", { name: o.name || t("Unnamed company") })}>
                   {t("Choose")}
                 </Button>
               </li>
