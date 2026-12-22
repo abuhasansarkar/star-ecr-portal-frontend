@@ -43,9 +43,10 @@ export function notificationText(n: AppNotification, t: Translate): string {
     case "device_inactive":
       return t("The device on {name} has not been used for 30 days", { name: s("name") });
     case "accounting_failed":
-      return t("Z-report {number} was not sent to e-conomic", { number: s("zNumber") });
+      if (s("provider") !== "dinero") return t("Z-report {number} was not sent to e-conomic", { number: s("zNumber") });
+      return d.unknown ? t("Check in Dinero whether Z-report {number} arrived", { number: s("zNumber") }) : t("Z-report {number} was not sent to Dinero", { number: s("zNumber") });
     case "accounting_disconnected":
-      return t("The connection to e-conomic has stopped working");
+      return s("provider") === "dinero" ? t("The connection to Dinero has stopped working") : t("The connection to e-conomic has stopped working");
     // Fixed sentences from StarPay; the reason or the ticket is in the body.
     case "support_notice":
       return t(n.title);

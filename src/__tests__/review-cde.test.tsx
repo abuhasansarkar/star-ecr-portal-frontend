@@ -20,6 +20,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
       taxes: { list: vi.fn(), create: vi.fn(), update: vi.fn() },
       revenueAccounts: { list: vi.fn(), create: vi.fn(), update: vi.fn() },
       accounting: { overview: vi.fn() },
+      dinero: { overview: vi.fn() },
     },
   };
 });
@@ -287,6 +288,7 @@ describe("Taxes & Accounts are create-only (item 20)", () => {
     m.revenueAccounts.list.mockReturnValue(ok([{ id: "a1", code: "1010", name: "Salg", isDefault: true, isActive: true }]));
     m.taxes.update.mockReturnValue(ok({}));
     m.accounting.overview.mockReturnValue(ok({ configured: false, connection: null, mapping: null, needed: { vatRates: [], paymentMethods: [] } }));
+    m.dinero.overview.mockReturnValue(ok({ configured: false, connection: null, otherProvider: null, mapping: null, needed: { vatRates: [], paymentMethods: [] }, organizations: null }));
   });
 
   it("has no edit or delete, only set default and active", async () => {
@@ -304,5 +306,22 @@ describe("Taxes & Accounts are create-only (item 20)", () => {
     await waitFor(() => expect(m.taxes.update).toHaveBeenCalledWith("t2", { isDefault: true }));
     fireEvent.click(await screen.findByRole("switch", { name: "Momsfri is active" }));
     await waitFor(() => expect(m.taxes.update).toHaveBeenCalledWith("t2", { isActive: false }));
+  });
+
+  it("reads 12,5 as a VAT rate of 12.5% and refuses a rate above 100", async () => {
+    m.taxes.create.mockReturnValue(ok({}));
+    render(<AccountingPage />);
+    await screen.findByText("Momsfri");
+    fireEvent.click(screen.getByRole("button", { name: "+ New Tax" }));
+    const rate = await screen.findByLabelText("Rate (%) *");
+    const form = rate.closest("form")!;
+    fireEvent.change(form.querySelector("input")!, { target: { value: "Særmoms" } });
+    fireEvent.change(rate, { target: { value: "125" } });
+    fireEvent.submit(form);
+    expect(await screen.findByText(/Enter the VAT rate as a number from 0 to 100/)).toBeInTheDocument();
+    expect(m.taxes.create).not.toHaveBeenCalled();
+    fireEvent.change(rate, { target: { value: "12,5" } });
+    fireEvent.submit(form);
+    await waitFor(() => expect(m.taxes.create).toHaveBeenCalledWith(expect.objectContaining({ rate: 12.5 })));
   });
 });

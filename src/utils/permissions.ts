@@ -17,9 +17,9 @@ export interface Permissions {
   customerData: boolean;
   /** Erase a customer's personal data. */
   eraseCustomers: boolean;
-  /** Choose e-conomic accounts and send Z-reports. */
+  /** Choose e-conomic or Dinero accounts and send Z-reports. */
   accounting: boolean;
-  /** Connect and disconnect e-conomic. */
+  /** Connect and disconnect e-conomic or Dinero. */
   accountingConnect: boolean;
 }
 

@@ -112,6 +112,15 @@ describe("Product form (items 3, 4 and 6)", () => {
     expect(m.products.update).not.toHaveBeenCalled();
   });
 
+  it("reads Danish prices: 42,50 is never saved as 4250", async () => {
+    m.products.update.mockReturnValue(ok(product()));
+    renderDrawer();
+    fireEvent.change(screen.getByLabelText(/Sale price/), { target: { value: "1.234,50" } });
+    fireEvent.change(screen.getByLabelText(/Purchase price/), { target: { value: "42,50" } });
+    fireEvent.submit(document.getElementById("product-editor-form")!);
+    await waitFor(() => expect(m.products.update).toHaveBeenCalledWith("p1", expect.objectContaining({ salePrice: 1234.5, purchasePrice: 42.5 })));
+  });
+
   it("shows who updated the product last next to Price History", async () => {
     renderDrawer();
     expect(await screen.findByTestId("product-last-updated")).toHaveTextContent("Mette");
@@ -163,6 +172,24 @@ describe("Categories page (item 7)", () => {
     }
     expect(within(dialog).getAllByLabelText("Barcode *")[0]).toHaveAttribute("maxLength", "20");
     expect(within(dialog).getByRole("button", { name: "+ Add another product" })).toBeInTheDocument();
+  });
+
+  it("reads Danish prices in the batch form and refuses a price that is not a number", async () => {
+    m.categories.batchCreateProducts.mockReturnValue(ok({ created: 1, products: [] }));
+    render(<CategoriesPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "+ Batch Products" }));
+    const dialog = await screen.findByRole("dialog");
+    const type = (label: string, value: string) => fireEvent.change(within(dialog).getAllByLabelText(label).find((el) => el.tagName === "INPUT")!, { target: { value } });
+    type("Barcode *", "5799");
+    type("Product name *", "Kage");
+    type("Sale price (incl. VAT)", "42,50");
+    type("Purchase price", "ti");
+    fireEvent.submit(dialog.querySelector("form")!);
+    expect(await screen.findByText("Purchase price must be a valid non-negative number.")).toBeInTheDocument();
+    expect(m.categories.batchCreateProducts).not.toHaveBeenCalled();
+    type("Purchase price", "10,25");
+    fireEvent.submit(dialog.querySelector("form")!);
+    await waitFor(() => expect(m.categories.batchCreateProducts).toHaveBeenCalledWith("c1", [expect.objectContaining({ salePrice: 42.5, purchasePrice: 10.25 })]));
   });
 
   it("opens the product editor when a product in a category is clicked", async () => {

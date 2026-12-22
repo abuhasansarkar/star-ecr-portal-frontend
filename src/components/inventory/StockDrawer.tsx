@@ -307,8 +307,9 @@ export default function StockDrawer({ open = true, item, onClose, onChanged }: S
                   <option value="adjust">{t("Correction")}</option>
                 </Select>
               </Field>
+              {/* The decimal keypad on phones has no minus sign, which a correction may need. */}
               <Field label={quantityLabel} required>
-                <MoneyInput value={quantity} onChange={(e) => setQuantity(e.target.value)} placeholder={kind === "adjust" ? "-2" : "12"} />
+                <MoneyInput inputMode={kind === "adjust" ? "text" : "decimal"} value={quantity} onChange={(e) => setQuantity(e.target.value)} placeholder={kind === "adjust" ? "-2" : "12"} />
               </Field>
             </div>
             {kind === "receive" ? (

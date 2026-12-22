@@ -169,6 +169,15 @@ export default function CategoriesPage() {
       setBatchError(t("Row {row} needs a barcode, a name and a sale price.", { row: incomplete + 1 }));
       return;
     }
+    const price = (text: string) => (text.trim() ? parseMoneyInput(text) : 0);
+    if (valid.some((r) => (price(r.salePrice) ?? -1) < 0)) {
+      setBatchError(t("Sale price must be a valid non-negative number."));
+      return;
+    }
+    if (valid.some((r) => (price(r.purchasePrice) ?? -1) < 0)) {
+      setBatchError(t("Purchase price must be a valid non-negative number."));
+      return;
+    }
     const tooDear = valid.find((r) => (parseMoneyInput(r.salePrice) ?? 0) > MAX_PRICE_DKK || (parseMoneyInput(r.purchasePrice) ?? 0) > MAX_PRICE_DKK);
     if (tooDear) {
       setBatchError(t("Prices can be at most 9999.99 DKK (e.g. 1234.00)."));
@@ -574,10 +583,9 @@ export default function CategoriesPage() {
                 className="col-span-2 sm:col-span-4 rounded-lg border border-border bg-background px-2.5 py-1.5"
               />
               <input
-                type="number"
-                min={0}
-                max={MAX_PRICE_DKK}
-                step="0.01"
+                type="text"
+                inputMode="decimal"
+                autoComplete="off"
                 aria-label={t("Sale price (incl. VAT)")}
                 placeholder={t("Sale (25.00)")}
                 value={row.salePrice}
@@ -589,10 +597,9 @@ export default function CategoriesPage() {
                 className="col-span-1 sm:col-span-2 rounded-lg border border-border bg-background px-2.5 py-1.5 font-mono"
               />
               <input
-                type="number"
-                min={0}
-                max={MAX_PRICE_DKK}
-                step="0.01"
+                type="text"
+                inputMode="decimal"
+                autoComplete="off"
                 aria-label={t("Purchase price")}
                 placeholder={t("Cost (8.00)")}
                 value={row.purchasePrice}

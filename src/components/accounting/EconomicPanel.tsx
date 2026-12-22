@@ -3,49 +3,18 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { usePermissions } from "@/context/AuthContext";
-import { useT, type Translate } from "@/i18n";
+import { useT } from "@/i18n";
 import { formatDate, formatDateTime, formatDkk, getErrorMessage } from "@/utils/format";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import Pagination from "@/components/ui/Pagination";
 import type { ToastMessage } from "@/components/ui/ToastBanner";
 import { Badge, Button, CardSkeleton, EmptyState, Section } from "@/components/ui/primitives";
-import type { AccountingProblem, AccountingZReport, AccountingZReportList, EconomicOverview } from "@/types/api";
+import type { AccountingZReport, AccountingZReportList, EconomicOverview } from "@/types/api";
 import EconomicMappingDrawer from "./EconomicMappingDrawer";
 import SendZReportDialog from "./SendZReportDialog";
+import { DeliveryStatus } from "./shared";
 
-export function problemText(p: AccountingProblem, t: Translate): string {
-  switch (p.code) {
-    case "journal":
-      return t("Choose a journal.");
-    case "vat":
-      return t("Choose an account for sales with {rate}% VAT.", { rate: (p.rateBps ?? 0) / 100 });
-    case "payment":
-      return t("Choose an account for the payment method {name}.", { name: p.name || p.paymentCode });
-    case "rounding":
-      return t("Choose an account for cash rounding.");
-    case "empty":
-      return t("No sales to book.");
-    default:
-      return t("Sales and payments do not add up. Contact StarPay support.");
-  }
-}
-
-function DeliveryStatus({ report }: { report: AccountingZReport }) {
-  const { t } = useT();
-  const d = report.delivery;
-  if (!d) return report.problems.some((p) => p.code === "empty") ? <Badge>{t("No sales to book.")}</Badge> : <Badge>{t("Not sent")}</Badge>;
-  if (d.status === "sent") {
-    return (
-      <span className="inline-flex flex-wrap items-center gap-2">
-        <Badge tone="success">{t("Sent")}</Badge>
-        {d.voucherNumber ? <span className="text-foreground-muted">{t("Voucher {number}", { number: d.voucherNumber })}</span> : null}
-      </span>
-    );
-  }
-  if (d.status === "failed") return <Badge tone="error">{t("Failed")}</Badge>;
-  if (d.status === "retry") return <Badge tone="warning">{t("Trying again automatically")}</Badge>;
-  return <Badge tone="info">{t("Sending...")}</Badge>;
-}
+export { problemText } from "./shared";
 
 /** Connection to e-conomic: connect, choose accounts, and send Z-reports as draft vouchers. */
 export default function EconomicPanel({ onToast }: { onToast: (toast: ToastMessage) => void }) {
@@ -147,6 +116,9 @@ export default function EconomicPanel({ onToast }: { onToast: (toast: ToastMessa
       </Section>
     );
   }
+
+  // Dinero is connected: Z-reports go to one bookkeeping system at a time, so this one stays out of the way.
+  if (overview.otherProvider) return null;
 
   const { connection } = overview;
 

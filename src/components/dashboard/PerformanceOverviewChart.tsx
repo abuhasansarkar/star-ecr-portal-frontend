@@ -404,7 +404,8 @@ export default function PerformanceOverviewChart({ refreshKey = 0 }: Performance
                   <div
                     className="absolute z-20 pointer-events-none transition-all duration-150"
                     style={{
-                      left: `${Math.min(Math.max(activePctX, 18), 82)}%`,
+                      // Half the card's width from either edge, so it stays inside the chart on phones too.
+                      left: `clamp(6.5rem, ${activePctX}%, calc(100% - 6.5rem))`,
                       top: `${activePctY}%`,
                       transform:
                         activePctY < 45
@@ -412,7 +413,7 @@ export default function PerformanceOverviewChart({ refreshKey = 0 }: Performance
                           : "translate(-50%, calc(-100% - 14px))",
                     }}
                   >
-                    <div className="min-w-[200px] rounded-xl border border-border bg-card/95 backdrop-blur-md px-3.5 py-2.5 shadow-lg">
+                    <div className="w-52 rounded-xl border border-border bg-card/95 backdrop-blur-md px-3.5 py-2.5 shadow-lg">
                       <div className="flex items-center justify-between gap-3 text-[11px] text-foreground-muted">
                         <span className="font-medium truncate">
                           {activeBucket.fullLabel}

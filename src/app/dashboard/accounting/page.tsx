@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
-import { getErrorMessage } from "@/utils/format";
+import { getErrorMessage, parseMoneyInput } from "@/utils/format";
 import ModalDrawer from "@/components/ui/ModalDrawer";
 import ToastBanner, { type ToastMessage } from "@/components/ui/ToastBanner";
 import type { RevenueAccount, TaxRate } from "@/types/api";
@@ -11,6 +11,7 @@ import { usePermissions } from "@/context/AuthContext";
 import { useT } from "@/i18n";
 import { CardSkeleton } from "@/components/ui/primitives";
 import EconomicPanel from "@/components/accounting/EconomicPanel";
+import DineroPanel from "@/components/accounting/DineroPanel";
 
 /**
  * One VAT rate or revenue account. These are create-only: name, code and rate are on past
@@ -149,12 +150,17 @@ export default function AccountingPage() {
 
   const handleCreateTax = async (e: React.FormEvent) => {
     e.preventDefault();
+    const rate = parseMoneyInput(taxRate);
+    if (rate === null || rate < 0 || rate > 100) {
+      setToast({ type: "error", message: t("Enter the VAT rate as a number from 0 to 100, e.g. 25 or 12,5.") });
+      return;
+    }
     setSavingTax(true);
     try {
       await api.taxes.create({
         name: taxName.trim(),
         code: taxCode.trim() || undefined,
-        rate: taxRate,
+        rate,
         validFrom: taxValidFrom.trim() || null,
         validTo: taxValidTo.trim() || null,
         isDefault: taxDefault,
@@ -193,7 +199,9 @@ export default function AccountingPage() {
     <div className="p-4 sm:p-6 lg:p-8 space-y-6 max-w-7xl mx-auto">
       <ToastBanner toast={toast} onDismiss={() => setToast(null)} />
 
+      {/* Each panel hides itself while the other system is connected: Z-reports go to one of them at a time. */}
       <EconomicPanel onToast={setToast} />
+      <DineroPanel onToast={setToast} />
 
       <div className="grid gap-6 lg:grid-cols-2">
         {/* Danish Moms / VAT Rates */}
@@ -353,10 +361,9 @@ export default function AccountingPage() {
               <label htmlFor="accounting-rate" className="block font-semibold text-foreground mb-1">{t("Rate (%) *")}</label>
               <input
                 id="accounting-rate"
-                type="number"
-                min={0}
-                max={100}
-                step="0.01"
+                type="text"
+                inputMode="decimal"
+                autoComplete="off"
                 required
                 value={taxRate}
                 onChange={(e) => setTaxRate(e.target.value)}

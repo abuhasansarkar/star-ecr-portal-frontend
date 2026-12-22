@@ -8,7 +8,7 @@ import Pagination from "@/components/ui/Pagination";
 import { usePresence } from "@/components/ui/presence";
 import ToastBanner, { type ToastMessage } from "@/components/ui/ToastBanner";
 import ModalDrawer from "@/components/ui/ModalDrawer";
-import ProductFormDrawer, { MAX_PRICE_DKK, TaxChangeDialog, taxChangeBlockOf, type TaxChangeBlock } from "@/components/catalog/ProductFormDrawer";
+import ProductFormDrawer, { TaxChangeDialog, taxChangeBlockOf, type TaxChangeBlock } from "@/components/catalog/ProductFormDrawer";
 import ProductImportModal from "@/components/catalog/ProductImportModal";
 import LowMarginSetting from "@/components/catalog/LowMarginSetting";
 import type {
@@ -729,12 +729,13 @@ export default function ProductsCatalogPage() {
                 bulkType === "purchase_price_percent" ||
                 bulkType === "sale_price_fixed") && (
                   <input
-                    type="number"
-                    min={bulkType === "sale_price_fixed" ? 0 : -99}
-                    step={bulkType === "sale_price_fixed" ? "0.01" : "0.1"}
+                    type="text"
+                    // The decimal keypad on phones has no minus sign, which a price cut in percent needs.
+                    inputMode={bulkType === "sale_price_fixed" ? "decimal" : "text"}
+                    autoComplete="off"
                     value={bulkValue}
                     onChange={(e) => setBulkValue(e.target.value)}
-                    placeholder={bulkType === "sale_price_fixed" ? "49.00" : "10"}
+                    placeholder={bulkType === "sale_price_fixed" ? "49,00" : "10"}
                     className="w-24 rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs font-mono text-foreground"
                   />
                 )}
@@ -981,10 +982,9 @@ export default function ProductsCatalogPage() {
 
                       <td className="p-3">
                         <input
-                          type="number"
-                          min={0}
-                          max={MAX_PRICE_DKK}
-                          step="0.01"
+                          type="text"
+                          inputMode="decimal"
+                          autoComplete="off"
                           value={draft.salePrice}
                           disabled={busy}
                           onChange={(e) =>
@@ -1003,10 +1003,9 @@ export default function ProductsCatalogPage() {
 
                       <td className="p-3">
                         <input
-                          type="number"
-                          min={0}
-                          max={MAX_PRICE_DKK}
-                          step="0.01"
+                          type="text"
+                          inputMode="decimal"
+                          autoComplete="off"
                           value={draft.purchasePrice}
                           disabled={busy}
                           onChange={(e) =>

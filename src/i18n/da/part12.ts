@@ -89,9 +89,6 @@ export const part12: Record<string, string> = {
   "Balance sheet": "Balance",
 
   // Activity log and notifications
-  "e-conomic connection": "Forbindelse til e-conomic",
-  "e-conomic accounts": "Konti i e-conomic",
-  "Z-reports to e-conomic": "Z-rapporter til e-conomic",
   "Z-report {number} was not sent to e-conomic": "Z-rapport {number} blev ikke sendt til e-conomic",
   "The connection to e-conomic has stopped working": "Forbindelsen til e-conomic virker ikke længere",
 };

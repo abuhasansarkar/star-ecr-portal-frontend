@@ -774,12 +774,20 @@ export interface ZReportListResponse {
   pagination: { page: number; limit: number; total: number; totalPages: number };
 }
 
+/** The bookkeeping systems Z-reports can be sent to. A merchant connects one at a time. */
+export type AccountingProvider = "economic" | "dinero";
+
 /** e-conomic accounts the Z-reports are booked on. VAT rates are keys in basis points ("2500" = 25%). */
 export interface EconomicMapping {
   journalNumber: number;
   vat: Record<string, { accountNumber: number; vatCode: string | null }>;
   payments: Record<string, number>;
   roundingAccount: number | null;
+}
+
+export interface AccountingNeeded {
+  vatRates: number[];
+  paymentMethods: { code: string; description: string }[];
 }
 
 export interface EconomicOverview {
@@ -793,13 +801,50 @@ export interface EconomicOverview {
     cvrMatches: boolean | null;
     connectedAt: string;
   } | null;
+  /** The other bookkeeping system while it is connected; this one can then not be connected. */
+  otherProvider?: AccountingProvider | null;
   mapping: EconomicMapping | null;
-  needed: { vatRates: number[]; paymentMethods: { code: string; description: string }[] };
+  needed: AccountingNeeded;
 }
 
 export interface EconomicOptions {
   journals: { journalNumber: number; name: string }[];
   accounts: { accountNumber: number; name: string; type: "profitAndLoss" | "status" }[];
+  vatCodes: { vatCode: string; name: string; rateBps: number }[];
+}
+
+/** Dinero has no journals; otherwise the same choices as e-conomic. */
+export type DineroMapping = Omit<EconomicMapping, "journalNumber">;
+
+/** A company behind the Visma login. Dinero's API needs Pro or Total (`hasPro`). */
+export interface DineroOrganization {
+  id: number;
+  name: string;
+  cvr: string | null;
+  hasPro: boolean;
+}
+
+export interface DineroOverview {
+  /** False while the StarPay server has no Visma Connect client. */
+  configured: boolean;
+  connection: {
+    status: "active" | "revoked" | "disconnected";
+    companyName: string;
+    organizationId: number;
+    /** null = Dinero has no CVR to compare with. */
+    cvrMatches: boolean | null;
+    connectedAt: string;
+  } | null;
+  otherProvider: AccountingProvider | null;
+  mapping: DineroMapping | null;
+  needed: AccountingNeeded;
+  /** The Visma login opened several companies and this person has not chosen one yet. */
+  organizations: DineroOrganization[] | null;
+}
+
+export interface DineroOptions {
+  /** entry: sales, costs and the like; deposit: cash and bank. */
+  accounts: { accountNumber: number; name: string; type: "entry" | "deposit" }[];
   vatCodes: { vatCode: string; name: string; rateBps: number }[];
 }
 
@@ -823,9 +868,13 @@ export interface AccountingZReport {
   lines: { kind: "payment" | "sales" | "rounding"; text: string; rateBps: number | null; accountNumber: number | null; vatCode: string | null; amount: number }[];
   problems: AccountingProblem[];
   delivery: {
-    status: "sending" | "sent" | "retry" | "failed";
+    /** unknown (Dinero): an attempt may have arrived; a person must look in Dinero before sending again. */
+    status: "sending" | "sent" | "retry" | "failed" | "unknown";
     voucherNumber: number | null;
-    journalNumber: number;
+    /** e-conomic only. */
+    journalNumber: number | null;
+    /** StarPay's reference on the voucher, e.g. SP-0123456789abcdef: what to search for in the bookkeeping. */
+    reference?: string;
     error: string | null;
     sentAt: string | null;
     nextAttemptAt: string | null;
