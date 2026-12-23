@@ -3,20 +3,20 @@
 import React from "react";
 import { useT } from "@/i18n";
 import { formatDate } from "@/utils/format";
-import type { AccountingDelivery } from "@/types/api";
+import type { AccountingDelivery, AccountingProvider } from "@/types/api";
 
 /**
  * The steps of one voucher: created, Bilag attached, and (when StarPay books) booked and checked. A step that is done
- * is ticked; the step a failed attempt stopped at is marked.
+ * is ticked; the step a failed attempt stopped at is marked. Dinero gets the Bilag first, because a voucher takes its
+ * file when it is made.
  */
-export default function DeliveryStageChips({ delivery }: { delivery: AccountingDelivery }) {
+export default function DeliveryStageChips({ delivery, provider = "economic" }: { delivery: AccountingDelivery; provider?: AccountingProvider }) {
   const { t } = useT();
   const d = delivery;
   if (!d.stage) return null; // sent before the steps existed
-  const steps: { key: string; label: string; done: boolean }[] = [
-    { key: "create", label: t("Voucher"), done: Boolean(d.voucherNumber) },
-    { key: "attach", label: t("Bilag"), done: Boolean(d.attachedAt) },
-  ];
+  const voucher = { key: "create", label: t("Voucher"), done: d.created ?? Boolean(d.voucherNumber) };
+  const bilag = { key: "attach", label: t("Bilag"), done: Boolean(d.attachedAt) };
+  const steps: { key: string; label: string; done: boolean }[] = provider === "dinero" ? [bilag, voucher] : [voucher, bilag];
   if (d.bookingMode === "book" || d.bookedAt) {
     steps.push({ key: "book", label: t("Booked"), done: Boolean(d.bookedAt) }, { key: "verify", label: t("Checked"), done: Boolean(d.verifiedAt) });
   }

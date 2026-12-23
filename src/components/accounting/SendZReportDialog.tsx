@@ -23,7 +23,7 @@ export default function SendZReportDialog({
   report: AccountingZReport;
   companyName: string;
   provider?: AccountingProvider;
-  /** e-conomic: "book" = StarPay books the voucher and checks the booking. */
+  /** "book" = StarPay books the voucher and checks the booking. */
   bookingMode?: "draft" | "book";
   onClose: () => void;
   onDone: (toast: ToastMessage) => void;
@@ -31,14 +31,15 @@ export default function SendZReportDialog({
   const { t } = useT();
   const [busy, setBusy] = useState(false);
   const [checked, setChecked] = useState(false);
-  // e-conomic refused the day of the sales (closed period): choose an open day instead.
+  // The bookkeeping system refused the day of the sales (closed period): choose an open day instead.
   const [closed, setClosed] = useState<{ reason?: string; suggestedDate?: string | null; message: string } | null>(null);
   const [entryDate, setEntryDate] = useState("");
   const dinero = provider === "dinero";
-  const booking = !dinero && bookingMode === "book";
+  const client = dinero ? api.dinero : api.accounting;
+  const booking = bookingMode === "book";
   const vatAdjusted = (report.checks?.vat ?? []).filter((c) => c.adjusted && c.diffOre);
   const name = t("Z-report {number}", { number: report.zNumber });
-  // Dinero cannot be searched by StarPay: when an earlier attempt may have arrived, a person must look first.
+  // Dinero drafts cannot be searched: when an earlier attempt may have arrived and its Bilag file does not tell, a person looks first.
   const unsure = dinero && (report.delivery?.status === "unknown" || report.delivery?.status === "sending");
   const ready = report.problems.length === 0 && (!unsure || checked);
   // VAT is reported per period, and the voucher has one date.
@@ -46,9 +47,11 @@ export default function SendZReportDialog({
 
   const sentMessage = (voucherNumber: number | null) =>
     dinero
-      ? voucherNumber
-        ? t("{name} was sent to Dinero as draft voucher {number}.", { name, number: voucherNumber })
-        : t("{name} was sent to Dinero as a draft.", { name })
+      ? booking
+        ? t("{name} was booked in Dinero as voucher {number}, and the booking checked.", { name, number: voucherNumber ?? "" })
+        : voucherNumber
+          ? t("{name} was sent to Dinero as draft voucher {number}.", { name, number: voucherNumber })
+          : t("{name} was sent to Dinero as a draft.", { name })
       : booking
         ? t("{name} was booked in e-conomic as voucher {number}, and the booking checked.", { name, number: voucherNumber ?? "" })
         : voucherNumber
@@ -62,7 +65,7 @@ export default function SendZReportDialog({
       onDone({ type: "success", message: sentMessage(data.voucherNumber) });
     } catch (err: unknown) {
       const detail = errorDetail(err);
-      if (!dinero && detail?.code === "PERIOD_CLOSED") {
+      if (detail?.code === "PERIOD_CLOSED") {
         setClosed({ reason: detail.reason, suggestedDate: detail.suggestedDate, message: getErrorMessage(err, "") });
         setEntryDate(detail.suggestedDate ?? "");
         setBusy(false);
@@ -76,16 +79,16 @@ export default function SendZReportDialog({
   const bookOnDay = async () => {
     setBusy(true);
     try {
-      const { data } = await api.accounting.resolvePeriod(report.id, entryDate);
+      const { data } = await client.resolvePeriod(report.id, entryDate);
       onDone({ type: "success", message: sentMessage(data.voucherNumber) });
     } catch (err: unknown) {
-      onDone({ type: "error", message: `${name}: ${getErrorMessage(err, t("It could not be sent to e-conomic."))}` });
+      onDone({ type: "error", message: `${name}: ${getErrorMessage(err, dinero ? t("It could not be sent to Dinero.") : t("It could not be sent to e-conomic."))}` });
     }
   };
 
   const preview = async () => {
     try {
-      await api.accounting.downloadZReportBilag(report.id, report.zNumber);
+      await client.downloadZReportBilag(report.id, report.zNumber);
     } catch (err: unknown) {
       onDone({ type: "error", message: getErrorMessage(err, t("The Bilag could not be downloaded.")) });
     }
@@ -101,11 +104,9 @@ export default function SendZReportDialog({
       subtitle={companyName || undefined}
       footer={
         <div className="flex flex-wrap justify-end gap-2.5">
-          {!dinero ? (
-            <Button variant="ghost" onClick={() => void preview()} disabled={busy} className="mr-auto">
-              {t("Preview Bilag")}
-            </Button>
-          ) : null}
+          <Button variant="ghost" onClick={() => void preview()} disabled={busy} className="mr-auto">
+            {t("Preview Bilag")}
+          </Button>
           <Button variant="secondary" onClick={onClose} disabled={busy}>
             {t("Cancel")}
           </Button>
@@ -124,7 +125,9 @@ export default function SendZReportDialog({
       <div className="space-y-4 text-xs">
         <p className="text-foreground-muted">
           {dinero
-            ? t("Booked on {date}. Nothing is final until your accountant books the draft in Dinero.", { date: formatDate(report.date) })
+            ? booking
+              ? t("Booked on {date}. StarPay puts the Bilag in Dinero, books the voucher and checks what was booked.", { date: formatDate(report.date) })
+              : t("Booked on {date}. Nothing is final until your accountant books the draft in Dinero.", { date: formatDate(report.date) })
             : booking
               ? t("Booked on {date}. StarPay attaches the Bilag, books the voucher in e-conomic and checks what was booked.", { date: formatDate(report.date) })
               : t("Booked on {date}. Nothing is final until your accountant books the draft in e-conomic.", { date: formatDate(report.date) })}
@@ -140,14 +143,20 @@ export default function SendZReportDialog({
         ) : null}
         {vatAdjusted.length ? (
           <p className="rounded-xl border border-border bg-background-subtle px-3 py-2 text-foreground-muted">
-            {t("The till rounds VAT per item and e-conomic per line. The difference of {ore} øre is booked on the VAT rounding account, so the VAT matches the receipts.", {
-              ore: vatAdjusted.reduce((s, c) => s + Math.abs(c.diffOre), 0),
-            })}
+            {dinero
+              ? t("The till rounds VAT per item and Dinero per line. The difference of {ore} øre is booked on the VAT rounding account, so the VAT matches the receipts.", {
+                  ore: vatAdjusted.reduce((s, c) => s + Math.abs(c.diffOre), 0),
+                })
+              : t("The till rounds VAT per item and e-conomic per line. The difference of {ore} øre is booked on the VAT rounding account, so the VAT matches the receipts.", {
+                  ore: vatAdjusted.reduce((s, c) => s + Math.abs(c.diffOre), 0),
+                })}
           </p>
         ) : null}
-        {report.delivery && !dinero ? (
+        {report.delivery && !unsure ? (
           <p className="rounded-xl border border-border bg-background-subtle px-3 py-2 text-foreground-muted">
-            {t("StarPay first checks whether an earlier attempt reached e-conomic, so it is not booked twice.")}
+            {dinero
+              ? t("StarPay first looks for an earlier attempt in Dinero by its Bilag, so it is not booked twice.")
+              : t("StarPay first checks whether an earlier attempt reached e-conomic, so it is not booked twice.")}
           </p>
         ) : null}
         {unsure ? (
@@ -174,7 +183,7 @@ export default function SendZReportDialog({
         {report.problems.length > 0 ? (
           <ul role="alert" className="list-disc space-y-1 rounded-xl border border-error/30 bg-error-subtle py-2 pl-7 pr-3 text-error-foreground">
             {report.problems.map((p, i) => (
-              <li key={i}>{problemText(p, t)}</li>
+              <li key={i}>{problemText(p, t, provider)}</li>
             ))}
           </ul>
         ) : null}

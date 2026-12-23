@@ -88,6 +88,7 @@ export default function ExtendedMappingSections({
   needed,
   stockOn,
   vatCodes,
+  providerLabel = "e-conomic",
   accountSelect,
 }: {
   form: ExtendedForm;
@@ -96,6 +97,8 @@ export default function ExtendedMappingSections({
   /** Stock bookkeeping is on (or offered): show the stock accounts. */
   stockOn: boolean;
   vatCodes: VatCode[];
+  /** The bookkeeping system, for the texts. */
+  providerLabel?: "e-conomic" | "Dinero";
   accountSelect: (value: string, onChange: (value: string) => void, type: "profitAndLoss" | "status", label?: string) => React.ReactElement<Record<string, unknown>>;
 }) {
   const { t } = useT();
@@ -187,7 +190,14 @@ export default function ExtendedMappingSections({
         </fieldset>
       ) : null}
 
-      <Field label={t("VAT rounding differences")} hint={t("The till rounds VAT per item, e-conomic per voucher line. A difference of a few øre is booked on this output VAT account. Not chosen: such a Z-report is held back.")}>
+      <Field
+        label={t("VAT rounding differences")}
+        hint={
+          providerLabel === "Dinero"
+            ? t("The till rounds VAT per item, Dinero per voucher line. A difference of a few øre is booked on this output VAT account. Not chosen: such a Z-report is held back.")
+            : t("The till rounds VAT per item, e-conomic per voucher line. A difference of a few øre is booked on this output VAT account. Not chosen: such a Z-report is held back.")
+        }
+      >
         {accountSelect(form.vatAdjustment, (vatAdjustment) => onChange({ ...form, vatAdjustment }), "status", t("VAT rounding differences"))}
       </Field>
 

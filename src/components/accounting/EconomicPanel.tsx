@@ -9,59 +9,14 @@ import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import Pagination from "@/components/ui/Pagination";
 import type { ToastMessage } from "@/components/ui/ToastBanner";
 import { Badge, Button, CardSkeleton, EmptyState, Section } from "@/components/ui/primitives";
-import type { AccountingDelivery, AccountingDeliveryHistory, AccountingInventoryDay, AccountingZReport, AccountingZReportList, EconomicOverview } from "@/types/api";
+import type { AccountingInventoryDay, AccountingZReport, AccountingZReportList, EconomicOverview } from "@/types/api";
 import BookkeepingSettingsCard from "./BookkeepingSettingsCard";
 import DeliveryActions from "./DeliveryActions";
-import DeliveryStageChips from "./DeliveryStageChips";
 import EconomicMappingDrawer from "./EconomicMappingDrawer";
 import SendZReportDialog from "./SendZReportDialog";
-import { DeliveryBadge, DeliveryStatus, problemText } from "./shared";
+import { DeliveryBadge, DeliveryNotes, DeliveryStatus, problemText } from "./shared";
 
 export { problemText } from "./shared";
-
-/** What happened to a voucher besides its status: steps, a Bilag to attach by hand, a closed period, a booking that differs. */
-function DeliveryNotes({ delivery, history }: { delivery: AccountingDelivery | null; history?: AccountingDeliveryHistory[] }) {
-  const { t } = useT();
-  const d = delivery;
-  return (
-    <>
-      {d ? <DeliveryStageChips delivery={d} /> : null}
-      {d?.bilagMissing ? (
-        <p className="text-warning-foreground">{t("Booked in e-conomic before StarPay could attach the Bilag. Download the Bilag and attach it to voucher {number} in e-conomic.", { number: d.voucherNumber ?? "" })}</p>
-      ) : null}
-      {d?.status === "blocked" ? (
-        <p className="text-warning-foreground">
-          {d.blocked?.suggestedDate
-            ? t("The period of {date} is closed in e-conomic. Choose a day to book it on, for example {suggested}.", { date: formatDate(d.blocked?.date ?? ""), suggested: formatDate(d.blocked.suggestedDate) })
-            : t("The period of {date} is closed in e-conomic. Choose a day to book it on.", { date: formatDate(d.blocked?.date ?? "") })}
-        </p>
-      ) : null}
-      {d?.verification?.rows?.length ? (
-        <ul className="space-y-0.5 text-error">
-          {d.verification.rows
-            .filter((r) => r.diffOre)
-            .map((r) => (
-              <li key={String(r.accountNumber)}>
-                {t("Account {account}: expected {expected}, booked {booked}", { account: r.accountNumber, expected: formatDkk(r.expectedOre / 100), booked: formatDkk(r.bookedOre / 100) })}
-              </li>
-            ))}
-        </ul>
-      ) : null}
-      {history?.length ? (
-        <ul className="space-y-0.5 text-foreground-muted">
-          {history.map((h) => (
-            <li key={h.id}>
-              {h.kind === "reversal"
-                ? t("Reversal: voucher {number}", { number: h.voucherNumber ?? "—" })
-                : t("Replaced: voucher {number}", { number: h.voucherNumber ?? "—" })}
-              {h.reason ? ` · ${h.reason}` : ""}
-            </li>
-          ))}
-        </ul>
-      ) : null}
-    </>
-  );
-}
 
 /** Connection to e-conomic: connect, choose accounts and how vouchers are sent, and send Z-reports with their Bilag. */
 export default function EconomicPanel({ onToast }: { onToast: (toast: ToastMessage) => void }) {
@@ -339,7 +294,7 @@ export default function EconomicPanel({ onToast }: { onToast: (toast: ToastMessa
                       {r.delivery?.status === "retry" && r.delivery.nextAttemptAt ? (
                         <p className="text-foreground-muted">{t("Next attempt after {time}", { time: formatDateTime(r.delivery.nextAttemptAt) })}</p>
                       ) : null}
-                      <DeliveryNotes delivery={r.delivery} history={r.history} />
+                      <DeliveryNotes delivery={r.delivery} history={r.history} provider="economic" />
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="mr-1 font-mono font-semibold text-foreground">{formatDkk(r.total)}</span>
@@ -407,7 +362,7 @@ export default function EconomicPanel({ onToast }: { onToast: (toast: ToastMessa
                           </p>
                           {day.problems.length && open ? <p className="text-error">{day.problems.map((p) => problemText(p, t)).join(" ")}</p> : null}
                           {day.delivery?.error && day.delivery.status !== "sent" && day.delivery.status !== "blocked" ? <p className="break-words text-error">{day.delivery.error}</p> : null}
-                          <DeliveryNotes delivery={day.delivery} history={day.history} />
+                          <DeliveryNotes delivery={day.delivery} history={day.history} provider="economic" />
                         </div>
                         <div className="flex flex-wrap items-center gap-2">
                           {can.accounting ? (

@@ -49,7 +49,14 @@ export function notificationText(n: AppNotification, t: Translate): string {
         if (d.needsAccounts) return t("Choose e-conomic accounts for Z-report {number}", { number: s("zNumber") });
         return t("Z-report {number} was not sent to e-conomic", { number: s("zNumber") });
       }
-      return d.unknown ? t("Check in Dinero whether Z-report {number} arrived", { number: s("zNumber") }) : t("Z-report {number} was not sent to Dinero", { number: s("zNumber") });
+      if (d.day) {
+        if (d.unknown) return t("Check in Dinero whether the stock adjustments of {day} arrived", { day: s("day") });
+        return d.blocked ? t("Stock adjustments of {day} were not booked: the period is closed in Dinero", { day: s("day") }) : t("Stock adjustments of {day} were not sent to Dinero", { day: s("day") });
+      }
+      if (d.unknown) return t("Check in Dinero whether Z-report {number} arrived", { number: s("zNumber") });
+      if (d.blocked) return t("Z-report {number} was not booked: the period is closed in Dinero", { number: s("zNumber") });
+      if (d.needsAccounts) return t("Choose Dinero accounts for Z-report {number}", { number: s("zNumber") });
+      return t("Z-report {number} was not sent to Dinero", { number: s("zNumber") });
     case "accounting_disconnected":
       return s("provider") === "dinero" ? t("The connection to Dinero has stopped working") : t("The connection to e-conomic has stopped working");
     // Fixed sentences from StarPay; the reason or the ticket is in the body.

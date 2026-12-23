@@ -813,7 +813,7 @@ export interface AccountingNeeded {
 export interface BookkeepingSettings {
   autoSend: boolean;
   autoSendFrom: string | null;
-  /** draft: the accountant books in e-conomic. book: StarPay books and checks the booking. */
+  /** draft: the accountant books in the bookkeeping system. book: StarPay books and checks the booking. */
   bookingMode: "draft" | "book";
   inventory: boolean;
   inventoryFrom: string | null;
@@ -868,6 +868,8 @@ export interface DineroOverview {
   } | null;
   otherProvider: AccountingProvider | null;
   mapping: DineroMapping | null;
+  /** null while not connected. */
+  settings?: BookkeepingSettings | null;
   needed: AccountingNeeded;
   /** The Visma login opened several companies and this person has not chosen one yet. */
   organizations: DineroOrganization[] | null;
@@ -903,7 +905,7 @@ export interface AccountingProblem {
   /** cost_missing: products without a buy price, and how many more. */
   products?: string[];
   more?: number;
-  /** vat_difference: øre between the receipts and e-conomic. */
+  /** vat_difference: øre between the receipts and the bookkeeping system. */
   diffOre?: number;
 }
 
@@ -935,8 +937,12 @@ export interface AccountingDelivery {
   id?: string;
   /** unknown (Dinero): an attempt may have arrived; a person must look in Dinero before sending again. blocked: the period is closed. */
   status: "sending" | "sent" | "retry" | "failed" | "unknown" | "blocked";
-  /** e-conomic: create, attach (Bilag), book, verify, done. */
+  /** e-conomic: create, attach (Bilag), book, verify, done. Dinero: attach (the Bilag goes first), create, book, verify, done. */
   stage?: "create" | "attach" | "book" | "verify" | "done";
+  /** The voucher exists in the bookkeeping system. */
+  created?: boolean;
+  /** Sent, in force, and StarPay knows the voucher: it can be reversed (booked) or deleted (draft). */
+  correctable?: boolean;
   bookingMode?: "draft" | "book";
   kind?: "original" | "reversal" | "correction";
   revision?: number;
@@ -952,7 +958,7 @@ export interface AccountingDelivery {
   /** Set when booked on another day than the sales (closed period). */
   originalDate?: string | null;
   attachedAt?: string | null;
-  /** Booked by the accountant before the Bilag could be attached: attach it in e-conomic by hand. */
+  /** Sent without StarPay attaching the Bilag: attach it in the bookkeeping system by hand. */
   bilagMissing?: boolean;
   bookedAt?: string | null;
   verifiedAt?: string | null;
@@ -985,7 +991,7 @@ export interface AccountingZReport {
   total: number;
   lines: AccountingLine[];
   problems: AccountingProblem[];
-  /** e-conomic: the VAT comparison per rate, and the totals. */
+  /** The VAT comparison per rate (as the bookkeeping system will compute it), and the totals. */
   checks?: { vat: { rateBps: number; receiptsVatOre: number; systemVatOre: number; diffOre: number; adjusted: boolean }[]; debitOre: number; creditOre: number } | null;
   delivery: AccountingDelivery | null;
   history?: AccountingDeliveryHistory[];
