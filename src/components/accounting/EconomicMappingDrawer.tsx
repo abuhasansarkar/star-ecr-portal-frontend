@@ -7,6 +7,7 @@ import { getErrorMessage } from "@/utils/format";
 import ModalDrawer from "@/components/ui/ModalDrawer";
 import { Button, CardSkeleton, Field, Select } from "@/components/ui/primitives";
 import type { EconomicMapping, EconomicOptions, EconomicOverview } from "@/types/api";
+import ExtendedMappingSections, { extendedMapping, initialExtended, type ExtendedForm } from "./ExtendedMappingSections";
 
 /** Form values are strings ("" = not chosen), as in the selects. */
 interface Form {
@@ -14,6 +15,7 @@ interface Form {
   vat: Record<string, { account: string; code: string }>;
   payments: Record<string, string>;
   rounding: string;
+  extra: ExtendedForm;
 }
 
 function initialForm(overview: EconomicOverview, options: EconomicOptions): Form {
@@ -31,6 +33,7 @@ function initialForm(overview: EconomicOverview, options: EconomicOptions): Form
     ),
     payments: Object.fromEntries(overview.needed.paymentMethods.map((m) => [m.code, str(saved?.payments[m.code])])),
     rounding: str(saved?.roundingAccount),
+    extra: initialExtended(saved, overview.needed, options.vatCodes),
   };
 }
 
@@ -48,6 +51,7 @@ function toMapping(form: Form): EconomicMapping {
         .map(([code, account]) => [code, Number(account)])
     ),
     roundingAccount: form.rounding ? Number(form.rounding) : null,
+    ...extendedMapping(form.extra),
   };
 }
 
@@ -202,6 +206,15 @@ export default function EconomicMappingDrawer({ overview, onClose, onSaved }: { 
           <Field label={t("Cash rounding")} hint={t("Cash totals are rounded to the nearest 50 øre; the difference is booked here.")}>
             {accountSelect(form.rounding, (rounding) => setForm({ ...form, rounding }), "profitAndLoss")}
           </Field>
+
+          <ExtendedMappingSections
+            form={form.extra}
+            onChange={(extra) => setForm({ ...form, extra })}
+            needed={overview.needed}
+            stockOn={Boolean(overview.settings?.inventory || overview.needed.stock)}
+            vatCodes={options.vatCodes}
+            accountSelect={accountSelect}
+          />
         </form>
       )}
     </ModalDrawer>

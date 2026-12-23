@@ -7,12 +7,14 @@ import { getErrorMessage } from "@/utils/format";
 import ModalDrawer from "@/components/ui/ModalDrawer";
 import { Button, CardSkeleton, Field, Select } from "@/components/ui/primitives";
 import type { DineroMapping, DineroOptions, DineroOverview } from "@/types/api";
+import ExtendedMappingSections, { extendedMapping, initialExtended, type ExtendedForm } from "./ExtendedMappingSections";
 
 /** Form values are strings ("" = not chosen), as in the selects. */
 interface Form {
   vat: Record<string, { account: string; code: string }>;
   payments: Record<string, string>;
   rounding: string;
+  extra: ExtendedForm;
 }
 
 function initialForm(overview: DineroOverview, options: DineroOptions): Form {
@@ -29,6 +31,7 @@ function initialForm(overview: DineroOverview, options: DineroOptions): Form {
     ),
     payments: Object.fromEntries(overview.needed.paymentMethods.map((m) => [m.code, str(saved?.payments[m.code])])),
     rounding: str(saved?.roundingAccount),
+    extra: initialExtended(saved, overview.needed, options.vatCodes),
   };
 }
 
@@ -45,6 +48,7 @@ function toMapping(form: Form): DineroMapping {
         .map(([code, account]) => [code, Number(account)])
     ),
     roundingAccount: form.rounding ? Number(form.rounding) : null,
+    ...extendedMapping(form.extra),
   };
 }
 
@@ -88,8 +92,11 @@ export default function DineroMappingDrawer({ overview, onClose, onSaved }: { ov
     }
   };
 
-  /** Sales: entry accounts only. Payments and rounding: deposit accounts (cash, bank) first, or entry accounts. */
-  const accountSelect = (value: string, onChange: (value: string) => void, kind: "sales" | "payment" | "rounding") => {
+  /**
+   * Sales, discounts, refunds and costs: entry accounts only, as they carry a VAT code. Payments, cash and the
+   * balance sheet: deposit accounts (cash, bank) first, or entry accounts. Rounding: entry accounts first.
+   */
+  const accountSelect = (value: string, onChange: (value: string) => void, kind: "sales" | "payment" | "rounding", label?: string) => {
     const list = options?.accounts ?? [];
     const group = (type: "entry" | "deposit") =>
       list
@@ -110,7 +117,7 @@ export default function DineroMappingDrawer({ overview, onClose, onSaved }: { ov
       </optgroup>
     );
     return (
-      <Select value={value} onChange={(e) => onChange(e.target.value)}>
+      <Select value={value} onChange={(e) => onChange(e.target.value)} aria-label={label}>
         <option value="">{t("Not chosen")}</option>
         {kind === "sales" ? entry : kind === "payment" ? [deposit, entry] : [entry, deposit]}
       </Select>
@@ -191,6 +198,17 @@ export default function DineroMappingDrawer({ overview, onClose, onSaved }: { ov
           <Field label={t("Cash rounding")} hint={t("Cash totals are rounded to the nearest 50 øre; the difference is booked here.")}>
             {accountSelect(form.rounding, (rounding) => setForm({ ...form, rounding }), "rounding")}
           </Field>
+
+          <ExtendedMappingSections
+            form={form.extra}
+            onChange={(extra) => setForm({ ...form, extra })}
+            needed={overview.needed}
+            stockOn={Boolean(overview.settings?.inventory || overview.needed.stock)}
+            vatCodes={options.vatCodes}
+            providerLabel="Dinero"
+            // e-conomic's kinds of account, in Dinero's terms: profit and loss are entry accounts.
+            accountSelect={(value, onChange, type, label) => accountSelect(value, onChange, type === "profitAndLoss" ? "sales" : "payment", label)}
+          />
         </form>
       )}
     </ModalDrawer>

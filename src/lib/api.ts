@@ -83,7 +83,10 @@ import {
   EconomicMapping,
   EconomicOptions,
   EconomicOverview,
+  AccountingInventoryDay,
+  AccountingSendResult,
   AccountingZReportList,
+  BookkeepingSettings,
   DineroMapping,
   DineroOptions,
   DineroOverview,
@@ -308,6 +311,36 @@ export async function downloadFileFromApi(endpoint: string, fallbackFilename: st
   anchor.remove();
   // Some browsers start reading the file after click() returns.
   setTimeout(() => window.URL.revokeObjectURL(url), 10_000);
+}
+
+/**
+ * What e-conomic and Dinero share: settings, closed periods, stock days, corrections and the Bilag. `slug` is the
+ * path of the bookkeeping system. Dinero, `confirmUnknown`: the person has looked in Dinero and an earlier attempt
+ * whose arrival is uncertain is not there.
+ */
+function bookkeeping<Overview>(slug: "e-conomic" | "dinero") {
+  const base = `/api/v1/accounting/${slug}`;
+  const post = <T>(path: string, body?: unknown) =>
+    request<ApiResponse<T>>(`${base}${path}`, { method: "POST", ...(body === undefined ? {} : { body: JSON.stringify(body) }), timeoutMs: 120_000 });
+  return {
+    saveSettings: (settings: Pick<BookkeepingSettings, "autoSend" | "bookingMode" | "inventory">) =>
+      request<ApiResponse<Overview>>(`${base}/settings`, { method: "PUT", body: JSON.stringify(settings) }),
+    /** The day of the sales is in a closed period: book on `entryDate` instead. */
+    resolvePeriod: (id: string, entryDate: string) => post<AccountingSendResult>(`/z-reports/${id}/resolve-period`, { entryDate }),
+    inventoryDays: () => request<ApiResponse<{ enabled: boolean; items: AccountingInventoryDay[] }>>(`${base}/inventory-days`),
+    sendInventoryDay: (date: string, confirmUnknown = false) => post<AccountingSendResult>(`/inventory-days/${date}/send`, confirmUnknown ? { confirmUnknown: true } : undefined),
+    resolveDayPeriod: (date: string, entryDate: string) => post<AccountingSendResult>(`/inventory-days/${date}/resolve-period`, { entryDate }),
+    /** A booked voucher: cancelled by a reversal, after which the source can be sent again. */
+    reverse: (deliveryId: string, reason: string, confirmUnknown = false) =>
+      post<AccountingSendResult>(`/deliveries/${deliveryId}/reverse`, confirmUnknown ? { reason, confirmUnknown: true } : { reason }),
+    /** A draft voucher: deleted in the bookkeeping system and sent again with today's accounts. */
+    deleteDraft: (deliveryId: string, reason: string) =>
+      post<{ deleted: boolean; resent: AccountingSendResult | null; error: string | null }>(`/deliveries/${deliveryId}/delete-draft`, { reason }),
+    /** The Bilag PDF: as attached to the voucher, or a preview before sending. */
+    downloadZReportBilag: (id: string, zNumber: number) => downloadFileFromApi(`${base}/z-reports/${id}/bilag`, `bilag-z${zNumber}.pdf`),
+    downloadDayBilag: (date: string) => downloadFileFromApi(`${base}/inventory-days/${date}/bilag`, `bilag-lager-${date}.pdf`),
+    downloadDeliveryBilag: (deliveryId: string, reference: string) => downloadFileFromApi(`${base}/deliveries/${deliveryId}/bilag`, `${reference}.pdf`),
+  };
 }
 
 export const api = {
@@ -1200,10 +1233,11 @@ export const api = {
     zReports: (params: { page?: number; limit?: number } = {}) =>
       request<ApiResponse<AccountingZReportList>>(`/api/v1/accounting/e-conomic/z-reports${buildQueryString(params)}`),
     send: (id: string) =>
-      request<ApiResponse<{ status: string; voucherNumber: number | null; journalNumber: number }>>(`/api/v1/accounting/e-conomic/z-reports/${id}/send`, {
+      request<ApiResponse<AccountingSendResult>>(`/api/v1/accounting/e-conomic/z-reports/${id}/send`, {
         method: "POST",
         timeoutMs: 120_000,
       }),
+    ...bookkeeping<EconomicOverview>("e-conomic"),
   },
 
   // 16c. Accounting: Z-reports to Dinero. Same shape as e-conomic, plus choosing the company and confirming by hand.
@@ -1230,6 +1264,10 @@ export const api = {
     /** The person found an uncertain Z-report in Dinero: mark it sent. Nothing is sent. */
     confirmSent: (id: string) =>
       request<ApiResponse<{ status: string }>>(`/api/v1/accounting/dinero/z-reports/${id}/confirm`, { method: "POST" }),
+    /** The same for any voucher (a day of stock adjustments, a reversal), by its own id. */
+    confirmDelivery: (deliveryId: string) =>
+      request<ApiResponse<{ status: string }>>(`/api/v1/accounting/dinero/deliveries/${deliveryId}/confirm`, { method: "POST" }),
+    ...bookkeeping<DineroOverview>("dinero"),
   },
 
   // 17. SKAT records signed on the tills (read-only: only a paired register can create them)

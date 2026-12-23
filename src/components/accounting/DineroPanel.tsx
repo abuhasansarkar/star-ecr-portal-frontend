@@ -9,14 +9,20 @@ import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import Pagination from "@/components/ui/Pagination";
 import type { ToastMessage } from "@/components/ui/ToastBanner";
 import { Badge, Button, CardSkeleton, EmptyState, Section } from "@/components/ui/primitives";
-import type { AccountingZReport, AccountingZReportList, DineroOverview } from "@/types/api";
+import type { AccountingDelivery, AccountingInventoryDay, AccountingZReport, AccountingZReportList, DineroOverview } from "@/types/api";
+import BookkeepingSettingsCard from "./BookkeepingSettingsCard";
+import DeliveryActions from "./DeliveryActions";
 import DineroMappingDrawer from "./DineroMappingDrawer";
 import SendZReportDialog from "./SendZReportDialog";
-import { DeliveryStatus } from "./shared";
+import { DeliveryBadge, DeliveryNotes, DeliveryStatus, problemText } from "./shared";
+
+/** A voucher whose arrival in Dinero is uncertain, waiting for a person: marked as found, or sent again after a look. */
+type Unsure = { kind: "z"; report: AccountingZReport } | { kind: "day"; day: AccountingInventoryDay; resend: boolean };
 
 /**
- * Connection to Dinero: sign in at Visma, pick the company, choose accounts, and send Z-reports as draft vouchers.
- * Dinero cannot be searched for drafts, so a report whose arrival is uncertain waits for a person to look in Dinero.
+ * Connection to Dinero: sign in at Visma, pick the company, choose accounts and how vouchers are sent, and send
+ * Z-reports with their Bilag, as drafts or booked. Dinero drafts cannot be searched; StarPay finds a voucher whose
+ * arrival is uncertain by its Bilag file, and when that does not settle it, a person looks in Dinero.
  */
 export default function DineroPanel({ onToast }: { onToast: (toast: ToastMessage) => void }) {
   const { t } = useT();
@@ -30,10 +36,13 @@ export default function DineroPanel({ onToast }: { onToast: (toast: ToastMessage
   const [mappingOpen, setMappingOpen] = useState(false);
   const [confirmDisconnect, setConfirmDisconnect] = useState(false);
   const [sending, setSending] = useState<AccountingZReport | null>(null);
-  const [marking, setMarking] = useState<AccountingZReport | null>(null);
+  const [unsure, setUnsure] = useState<Unsure | null>(null);
+  const [days, setDays] = useState<{ enabled: boolean; items: AccountingInventoryDay[] } | null>(null);
+  const [sendingDay, setSendingDay] = useState<string | null>(null);
 
   const status = overview?.connection?.status;
   const connected = status === "active" || status === "revoked";
+  const stockOn = Boolean(overview?.settings?.inventory);
 
   const loadOverview = useCallback(
     () =>
@@ -54,6 +63,14 @@ export default function DineroPanel({ onToast }: { onToast: (toast: ToastMessage
         .catch((err: unknown) => setLoadError(getErrorMessage(err, t("Z-reports could not be loaded.")))),
     [page, t]
   );
+  const loadDays = useCallback(
+    () =>
+      api.dinero
+        .inventoryDays()
+        .then((res) => setDays(res.data))
+        .catch((err: unknown) => setLoadError(getErrorMessage(err, t("Stock adjustments could not be loaded.")))),
+    [t]
+  );
 
   useEffect(() => {
     void loadOverview();
@@ -61,6 +78,19 @@ export default function DineroPanel({ onToast }: { onToast: (toast: ToastMessage
   useEffect(() => {
     if (connected) void loadReports();
   }, [connected, loadReports]);
+  useEffect(() => {
+    if (connected && stockOn) void loadDays();
+  }, [connected, stockOn, loadDays]);
+
+  const refresh = () => {
+    void loadReports();
+    if (stockOn) void loadDays();
+    void loadOverview(); // a refusal may mean that the connection stopped working
+  };
+  const done = (message: string) => {
+    onToast({ type: "success", message });
+    refresh();
+  };
 
   // Back from Visma: say how it went, once, and take the result out of the address.
   useEffect(() => {
@@ -116,22 +146,67 @@ export default function DineroPanel({ onToast }: { onToast: (toast: ToastMessage
     }
   };
 
-  const markSent = async (report: AccountingZReport) => {
-    setBusy("confirm");
-    const name = t("Z-report {number}", { number: report.zNumber });
+  const saveSettings = async (values: { autoSend: boolean; bookingMode: "draft" | "book"; inventory: boolean }) => {
     try {
-      await api.dinero.confirmSent(report.id);
-      onToast({ type: "success", message: t("{name} is marked as sent.", { name }) });
+      const res = await api.dinero.saveSettings(values);
+      setOverview(res.data);
+      onToast({ type: "success", message: t("The settings are saved.") });
+      void loadReports();
+    } catch (err: unknown) {
+      onToast({ type: "error", message: getErrorMessage(err, t("The settings could not be saved.")) });
+    }
+  };
+
+  const reverse = async (name: string, deliveryId: string, reason: string, confirmUnknown: boolean) => {
+    await api.dinero.reverse(deliveryId, reason, confirmUnknown);
+    done(t("{name}: the voucher was reversed. Send it again with the right accounts.", { name }));
+  };
+  const deleteDraft = async (name: string, deliveryId: string, reason: string) => {
+    const { data } = await api.dinero.deleteDraft(deliveryId, reason);
+    if (data.resent) done(t("{name}: the draft was deleted in Dinero and sent again.", { name }));
+    else {
+      onToast({ type: "error", message: t("{name}: the draft was deleted, but sending it again failed: {reason}", { name, reason: data.error ?? "" }) });
+      refresh();
+    }
+  };
+  const confirmFound = async (deliveryId: string) => {
+    await api.dinero.confirmDelivery(deliveryId);
+    done(t("The voucher is marked as sent."));
+  };
+
+  const sendDay = async (date: string, confirmUnknown = false) => {
+    setSendingDay(date);
+    const name = t("Stock adjustments of {date}", { date: formatDate(date) });
+    try {
+      const { data } = await api.dinero.sendInventoryDay(date, confirmUnknown);
+      done(data.bookedAt ? t("{name} was booked in Dinero as voucher {number}.", { name, number: data.voucherNumber ?? "" }) : t("{name} was sent to Dinero as a draft.", { name }));
+    } catch (err: unknown) {
+      onToast({ type: "error", message: `${name}: ${getErrorMessage(err, t("It could not be sent to Dinero."))}` });
+      refresh();
+    } finally {
+      setSendingDay(null);
+    }
+  };
+
+  /** "It is in Dinero" (or, for a day, "I looked and it is not there: send again"). */
+  const settleUnsure = async (item: Unsure) => {
+    setBusy("confirm");
+    const name = item.kind === "z" ? t("Z-report {number}", { number: item.report.zNumber }) : t("Stock adjustments of {date}", { date: formatDate(item.day.date) });
+    try {
+      if (item.kind === "z") await api.dinero.confirmSent(item.report.id);
+      else if (item.resend) await sendDay(item.day.date, true);
+      else if (item.day.delivery?.id) await api.dinero.confirmDelivery(item.day.delivery.id);
+      if (item.kind === "z" || !item.resend) onToast({ type: "success", message: t("{name} is marked as sent.", { name }) });
     } catch (err: unknown) {
       onToast({ type: "error", message: `${name}: ${getErrorMessage(err, t("The change could not be saved."))}` });
     } finally {
       setBusy(null);
-      setMarking(null);
-      void loadReports();
+      setUnsure(null);
+      refresh();
     }
   };
 
-  const description = t("Send each Z-report to Dinero as a draft voucher. Your accountant checks and books it there.");
+  const description = t("Send each Z-report to Dinero as a voucher with its Bilag. Your accountant checks and books it there, or StarPay books it for you.");
 
   if (!overview) {
     return (
@@ -157,6 +232,8 @@ export default function DineroPanel({ onToast }: { onToast: (toast: ToastMessage
 
   const { connection } = overview;
   const choosing = !connected && can.accountingConnect && overview.organizations?.length ? overview.organizations : null;
+  const unsureNote = (d: AccountingDelivery | null) =>
+    d?.status === "unknown" && d.reference ? <p className="text-foreground-muted">{t("Look in Dinero for a voucher with the reference {reference}.", { reference: d.reference })}</p> : null;
 
   return (
     <Section
@@ -240,6 +317,18 @@ export default function DineroPanel({ onToast }: { onToast: (toast: ToastMessage
               <p className="rounded-xl border border-accent/30 bg-accent-subtle px-3 py-2 text-foreground">{t("Choose accounts before you send the first Z-report. Ask your accountant if you are in doubt.")}</p>
             ) : null}
           </div>
+          {overview.settings && can.accounting ? (
+            <BookkeepingSettingsCard
+              // Starts again from what is saved whenever that changes.
+              key={JSON.stringify(overview.settings)}
+              settings={overview.settings}
+              providerLabel="Dinero"
+              stockTracked={Boolean(overview.needed.stock)}
+              canEdit={can.accounting}
+              disabled={status !== "active"}
+              onSave={saveSettings}
+            />
+          ) : null}
 
           {loadError ? (
             <p role="alert" className="border-t border-border px-5 py-3 text-xs text-error">
@@ -261,9 +350,8 @@ export default function DineroPanel({ onToast }: { onToast: (toast: ToastMessage
               {reports.items.map((r) => {
                 const name = t("Z-report {number}", { number: r.zNumber });
                 const d = r.delivery;
-                // While sending, nothing to press: a send that never finishes becomes "unknown" after a few minutes.
-                const done = d?.status === "sent" || d?.status === "sending";
-                const unsure = d?.status === "unknown";
+                // While sending, nothing to press: a send that never finishes is looked into after a few minutes.
+                const finished = d?.status === "sent" || d?.status === "sending" || d?.status === "blocked";
                 const empty = r.problems.some((p) => p.code === "empty");
                 return (
                   <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 text-xs">
@@ -273,22 +361,45 @@ export default function DineroPanel({ onToast }: { onToast: (toast: ToastMessage
                         <span className="text-foreground-muted">
                           {formatDate(r.date)} · {r.registerName || t("Portal")}
                         </span>
-                        <DeliveryStatus report={r} />
+                        <DeliveryStatus report={r} provider="dinero" />
                       </p>
-                      {d?.error && d.status !== "sent" ? <p className="break-words text-error">{d.error}</p> : null}
-                      {unsure && d.reference ? <p className="text-foreground-muted">{t("Look in Dinero for a voucher with the reference {reference}.", { reference: d.reference })}</p> : null}
-                      {d?.status === "retry" && d.nextAttemptAt ? (
-                        <p className="text-foreground-muted">{t("Next attempt after {time}", { time: formatDateTime(d.nextAttemptAt) })}</p>
+                      {d?.error && d.status !== "sent" && d.status !== "blocked" ? <p className="break-words text-error">{d.error}</p> : null}
+                      {unsureNote(d)}
+                      {(d?.status === "retry" || d?.status === "unknown") && d.nextAttemptAt ? (
+                        <p className="text-foreground-muted">
+                          {d.status === "unknown"
+                            ? t("StarPay looks for it in Dinero again after {time}.", { time: formatDateTime(d.nextAttemptAt) })
+                            : t("Next attempt after {time}", { time: formatDateTime(d.nextAttemptAt) })}
+                        </p>
                       ) : null}
+                      <DeliveryNotes delivery={d} history={r.history} provider="dinero" canEdit={can.accounting} onConfirmFound={confirmFound} />
                     </div>
-                    <div className="flex items-center gap-3">
-                      <span className="font-mono font-semibold text-foreground">{formatDkk(r.total)}</span>
-                      {can.accounting && unsure ? (
-                        <Button size="sm" variant="secondary" onClick={() => setMarking(r)} aria-label={t("{name} is in Dinero", { name })}>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="mr-1 font-mono font-semibold text-foreground">{formatDkk(r.total)}</span>
+                      {can.accounting && !empty ? (
+                        <DeliveryActions
+                          name={name}
+                          date={r.date}
+                          delivery={d}
+                          provider="dinero"
+                          canEdit={can.accounting}
+                          disabled={status !== "active"}
+                          onToast={onToast}
+                          onBilag={() => (d?.id && d.reference && d.stage ? api.dinero.downloadDeliveryBilag(d.id, d.reference) : api.dinero.downloadZReportBilag(r.id, r.zNumber))}
+                          onResolve={async (entryDate) => {
+                            const { data } = await api.dinero.resolvePeriod(r.id, entryDate);
+                            done(data.bookedAt ? t("{name} was booked in Dinero as voucher {number}.", { name, number: data.voucherNumber ?? "" }) : t("{name} was sent to Dinero as a draft.", { name }));
+                          }}
+                          onReverse={(id, reason, confirmUnknown) => reverse(name, id, reason, confirmUnknown)}
+                          onDeleteDraft={(id, reason) => deleteDraft(name, id, reason)}
+                        />
+                      ) : null}
+                      {can.accounting && d?.status === "unknown" ? (
+                        <Button size="sm" variant="secondary" onClick={() => setUnsure({ kind: "z", report: r })} aria-label={t("{name} is in Dinero", { name })}>
                           {t("It is in Dinero")}
                         </Button>
                       ) : null}
-                      {can.accounting && !done && !empty ? (
+                      {can.accounting && !finished && !empty ? (
                         <Button
                           size="sm"
                           variant={d ? "secondary" : "primary"}
@@ -308,6 +419,80 @@ export default function DineroPanel({ onToast }: { onToast: (toast: ToastMessage
           {reports && reports.pagination.totalPages > 1 ? (
             <div className="border-t border-border px-5 py-3">
               <Pagination {...reports.pagination} onPageChange={setPage} />
+            </div>
+          ) : null}
+          {stockOn && days?.enabled ? (
+            <div className="border-t border-border">
+              <p className="px-5 pt-3.5 text-sm font-bold text-foreground">{t("Stock adjustments")}</p>
+              <p className="px-5 pb-2 text-xs text-foreground-muted">{t("Waste, counts and corrections, one voucher per day once the day is over. Goods received are booked from the supplier's invoice.")}</p>
+              {days.items.length === 0 ? (
+                <p className="px-5 pb-3.5 text-xs text-foreground-muted">{t("No stock adjustments since stock bookkeeping was turned on.")}</p>
+              ) : (
+                <ul className="divide-y divide-border">
+                  {days.items.map((day) => {
+                    const name = t("Stock adjustments of {date}", { date: formatDate(day.date) });
+                    const d = day.delivery;
+                    const open = !d || ["retry", "failed"].includes(d.status);
+                    return (
+                      <li key={day.date} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 text-xs">
+                        <div className="min-w-0 space-y-1">
+                          <p className="flex flex-wrap items-center gap-2">
+                            <span className="font-bold text-foreground">{name}</span>
+                            <span className="text-foreground-muted">{t("{count} movements", { count: day.movements })}</span>
+                            {d ? <DeliveryBadge delivery={d} provider="dinero" /> : <span className="text-foreground-muted">{t("Not sent")}</span>}
+                          </p>
+                          {day.problems.length && open ? <p className="text-error">{day.problems.map((p) => problemText(p, t, "dinero")).join(" ")}</p> : null}
+                          {d?.error && d.status !== "sent" && d.status !== "blocked" ? <p className="break-words text-error">{d.error}</p> : null}
+                          {unsureNote(d)}
+                          <DeliveryNotes delivery={d} history={day.history} provider="dinero" canEdit={can.accounting} onConfirmFound={confirmFound} />
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          {can.accounting ? (
+                            <DeliveryActions
+                              name={name}
+                              date={day.date}
+                              delivery={d}
+                              provider="dinero"
+                              canEdit={can.accounting}
+                              disabled={status !== "active"}
+                              onToast={onToast}
+                              onBilag={() => (d?.id && d.reference ? api.dinero.downloadDeliveryBilag(d.id, d.reference) : api.dinero.downloadDayBilag(day.date))}
+                              onResolve={async (entryDate) => {
+                                await api.dinero.resolveDayPeriod(day.date, entryDate);
+                                done(t("{name} was sent to Dinero.", { name }));
+                              }}
+                              onReverse={(id, reason, confirmUnknown) => reverse(name, id, reason, confirmUnknown)}
+                              onDeleteDraft={(id, reason) => deleteDraft(name, id, reason)}
+                            />
+                          ) : null}
+                          {can.accounting && d?.status === "unknown" ? (
+                            <>
+                              <Button size="sm" variant="secondary" onClick={() => setUnsure({ kind: "day", day, resend: false })} aria-label={t("{name} is in Dinero", { name })}>
+                                {t("It is in Dinero")}
+                              </Button>
+                              <Button size="sm" variant="secondary" disabled={status !== "active"} onClick={() => setUnsure({ kind: "day", day, resend: true })} aria-label={t("Send {name} to Dinero", { name })}>
+                                {t("Send again")}
+                              </Button>
+                            </>
+                          ) : null}
+                          {can.accounting && open ? (
+                            <Button
+                              size="sm"
+                              variant={d ? "secondary" : "primary"}
+                              disabled={status !== "active" || day.problems.length > 0}
+                              busy={sendingDay === day.date}
+                              aria-label={t("Send {name} to Dinero", { name })}
+                              onClick={() => void sendDay(day.date)}
+                            >
+                              {d ? t("Send again") : t("Send")}
+                            </Button>
+                          ) : null}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
             </div>
           ) : null}
         </>
@@ -330,25 +515,35 @@ export default function DineroPanel({ onToast }: { onToast: (toast: ToastMessage
           report={sending}
           companyName={connection?.companyName || ""}
           provider="dinero"
+          bookingMode={overview.settings?.bookingMode ?? "draft"}
           onClose={() => setSending(null)}
           onDone={(toast) => {
             setSending(null);
             onToast(toast);
-            void loadReports();
-            void loadOverview(); // a refusal may mean that the connection stopped working
+            refresh();
           }}
         />
       ) : null}
       <ConfirmDialog
-        open={Boolean(marking)}
-        onClose={() => setMarking(null)}
-        onConfirm={() => marking && void markSent(marking)}
-        isBusy={busy === "confirm"}
-        title={t("Mark {name} as sent?", { name: t("Z-report {number}", { number: marking?.zNumber ?? "" }) })}
-        description={t("Only do this if you found the voucher with the reference {reference} in Dinero. StarPay will then not send it again.", {
-          reference: marking?.delivery?.reference ?? "",
-        })}
-        confirmLabel="Mark as sent"
+        open={Boolean(unsure)}
+        onClose={() => setUnsure(null)}
+        onConfirm={() => unsure && void settleUnsure(unsure)}
+        isBusy={busy === "confirm" || Boolean(sendingDay)}
+        title={
+          unsure?.kind === "day" && unsure.resend
+            ? t("Send {name} again?", { name: t("Stock adjustments of {date}", { date: formatDate(unsure.day.date) }) })
+            : t("Mark {name} as sent?", {
+                name: unsure?.kind === "z" ? t("Z-report {number}", { number: unsure.report.zNumber }) : t("Stock adjustments of {date}", { date: formatDate(unsure?.day.date ?? "") }),
+              })
+        }
+        description={
+          unsure?.kind === "day" && unsure.resend
+            ? t("Only do this if there is no voucher with the reference {reference} in Dinero. StarPay then makes it again.", { reference: unsure.day.delivery?.reference ?? "" })
+            : t("Only do this if you found the voucher with the reference {reference} in Dinero. StarPay will then not send it again.", {
+                reference: (unsure?.kind === "z" ? unsure.report.delivery?.reference : unsure?.day.delivery?.reference) ?? "",
+              })
+        }
+        confirmLabel={unsure?.kind === "day" && unsure.resend ? "Send again" : "Mark as sent"}
       />
       <ConfirmDialog
         open={confirmDisconnect}

@@ -777,17 +777,46 @@ export interface ZReportListResponse {
 /** The bookkeeping systems Z-reports can be sent to. A merchant connects one at a time. */
 export type AccountingProvider = "economic" | "dinero";
 
-/** e-conomic accounts the Z-reports are booked on. VAT rates are keys in basis points ("2500" = 25%). */
+/** An account and VAT code per VAT rate; keys in basis points ("2500" = 25%). */
+export type AccountsByRate = Record<string, { accountNumber: number; vatCode: string | null }>;
+
+/** e-conomic accounts the Z-reports are booked on. Only journal, sales, payments and rounding are required. */
 export interface EconomicMapping {
   journalNumber: number;
-  vat: Record<string, { accountNumber: number; vatCode: string | null }>;
+  vat: AccountsByRate;
   payments: Record<string, number>;
   roundingAccount: number | null;
+  /** Sales of a portal revenue account (by its code) on their own accounts. */
+  revenueAccounts?: Record<string, AccountsByRate>;
+  /** Set: discounts on their own account, and sales before discount. */
+  discounts?: AccountsByRate | null;
+  /** Set: refunds on their own account instead of netted into sales. */
+  refunds?: AccountsByRate | null;
+  cash?: { drawerAccount: number; cashInAccount?: number | null; cashOutAccount?: number | null; differenceAccount?: number | null } | null;
+  /** VAT rounding differences between the till and e-conomic are booked on the output VAT account. */
+  vatAdjustment?: { outputVatAccount: number } | null;
+  inventory?: { cogsAccount: number; inventoryAccount: number; adjustmentAccount: number } | null;
 }
 
 export interface AccountingNeeded {
   vatRates: number[];
   paymentMethods: { code: string; description: string }[];
+  /** The portal's revenue accounts, for sales split by them. */
+  revenueAccounts?: { code: string; name: string }[];
+  /** Cash is put in or taken out, or a shift ended with a difference. */
+  cash?: boolean;
+  /** Some products have stock tracking. */
+  stock?: boolean;
+}
+
+/** How vouchers are sent. Turning on automatic sending or stock bookkeeping starts from that moment. */
+export interface BookkeepingSettings {
+  autoSend: boolean;
+  autoSendFrom: string | null;
+  /** draft: the accountant books in the bookkeeping system. book: StarPay books and checks the booking. */
+  bookingMode: "draft" | "book";
+  inventory: boolean;
+  inventoryFrom: string | null;
 }
 
 export interface EconomicOverview {
@@ -804,6 +833,8 @@ export interface EconomicOverview {
   /** The other bookkeeping system while it is connected; this one can then not be connected. */
   otherProvider?: AccountingProvider | null;
   mapping: EconomicMapping | null;
+  /** null while not connected. */
+  settings?: BookkeepingSettings | null;
   needed: AccountingNeeded;
 }
 
@@ -837,6 +868,8 @@ export interface DineroOverview {
   } | null;
   otherProvider: AccountingProvider | null;
   mapping: DineroMapping | null;
+  /** null while not connected. */
+  settings?: BookkeepingSettings | null;
   needed: AccountingNeeded;
   /** The Visma login opened several companies and this person has not chosen one yet. */
   organizations: DineroOrganization[] | null;
@@ -849,10 +882,102 @@ export interface DineroOptions {
 }
 
 export interface AccountingProblem {
-  code: "journal" | "vat" | "payment" | "rounding" | "empty" | "unbalanced";
+  code:
+    | "journal"
+    | "vat"
+    | "payment"
+    | "rounding"
+    | "empty"
+    | "unbalanced"
+    | "discount"
+    | "refund"
+    | "cash"
+    | "currency"
+    | "inventory"
+    | "cost_missing"
+    | "vat_difference"
+    | "facts_mismatch";
   rateBps?: number;
   paymentCode?: string;
   name?: string;
+  /** cash: which account is missing (drawerAccount, cashInAccount ...). */
+  field?: string;
+  /** cost_missing: products without a buy price, and how many more. */
+  products?: string[];
+  more?: number;
+  /** vat_difference: øre between the receipts and the bookkeeping system. */
+  diffOre?: number;
+}
+
+export type AccountingLineKind =
+  | "payment"
+  | "sales"
+  | "discount"
+  | "refund"
+  | "rounding"
+  | "vat_adjustment"
+  | "cash_in"
+  | "cash_out"
+  | "cash_difference"
+  | "cogs"
+  | "inventory_adjustment";
+
+/** Debit is positive, credit negative. */
+export interface AccountingLine {
+  kind: AccountingLineKind;
+  text: string;
+  rateBps: number | null;
+  accountNumber: number | null;
+  vatCode: string | null;
+  amount: number;
+}
+
+/** Where a voucher stands in the bookkeeping system. */
+export interface AccountingDelivery {
+  id?: string;
+  /** unknown (Dinero): an attempt may have arrived; a person must look in Dinero before sending again. blocked: the period is closed. */
+  status: "sending" | "sent" | "retry" | "failed" | "unknown" | "blocked";
+  /** e-conomic: create, attach (Bilag), book, verify, done. Dinero: attach (the Bilag goes first), create, book, verify, done. */
+  stage?: "create" | "attach" | "book" | "verify" | "done";
+  /** The voucher exists in the bookkeeping system. */
+  created?: boolean;
+  /** Sent, in force, and StarPay knows the voucher: it can be reversed (booked) or deleted (draft). */
+  correctable?: boolean;
+  bookingMode?: "draft" | "book";
+  kind?: "original" | "reversal" | "correction";
+  revision?: number;
+  voucherNumber: number | null;
+  /** e-conomic only. */
+  journalNumber: number | null;
+  /** StarPay's reference on the voucher, e.g. SP-0123456789abcdef: what to search for in the bookkeeping. */
+  reference?: string;
+  error: string | null;
+  sentAt: string | null;
+  nextAttemptAt: string | null;
+  entryDate?: string | null;
+  /** Set when booked on another day than the sales (closed period). */
+  originalDate?: string | null;
+  attachedAt?: string | null;
+  /** Sent without StarPay attaching the Bilag: attach it in the bookkeeping system by hand. */
+  bilagMissing?: boolean;
+  bookedAt?: string | null;
+  verifiedAt?: string | null;
+  blocked?: { reason?: "no_year" | "year_closed" | "period_barred"; date?: string; suggestedDate?: string | null } | null;
+  /** The booking differs from the voucher. */
+  verification?: { problems: string[]; rows: { accountNumber: number | string; expectedOre: number; bookedOre: number; diffOre: number }[] } | null;
+}
+
+/** An earlier voucher of the same source: replaced, or a reversal. */
+export interface AccountingDeliveryHistory {
+  id: string;
+  kind: "original" | "reversal" | "correction";
+  revision: number;
+  status: AccountingDelivery["status"];
+  voucherNumber: number | null;
+  reference: string;
+  sentAt: string | null;
+  supersededAt: string | null;
+  reason: string | null;
 }
 
 export interface AccountingZReport {
@@ -864,21 +989,30 @@ export interface AccountingZReport {
   periodFrom: string;
   date: string;
   total: number;
-  /** Debit is positive, credit negative. */
-  lines: { kind: "payment" | "sales" | "rounding"; text: string; rateBps: number | null; accountNumber: number | null; vatCode: string | null; amount: number }[];
+  lines: AccountingLine[];
   problems: AccountingProblem[];
-  delivery: {
-    /** unknown (Dinero): an attempt may have arrived; a person must look in Dinero before sending again. */
-    status: "sending" | "sent" | "retry" | "failed" | "unknown";
-    voucherNumber: number | null;
-    /** e-conomic only. */
-    journalNumber: number | null;
-    /** StarPay's reference on the voucher, e.g. SP-0123456789abcdef: what to search for in the bookkeeping. */
-    reference?: string;
-    error: string | null;
-    sentAt: string | null;
-    nextAttemptAt: string | null;
-  } | null;
+  /** The VAT comparison per rate (as the bookkeeping system will compute it), and the totals. */
+  checks?: { vat: { rateBps: number; receiptsVatOre: number; systemVatOre: number; diffOre: number; adjusted: boolean }[]; debitOre: number; creditOre: number } | null;
+  delivery: AccountingDelivery | null;
+  history?: AccountingDeliveryHistory[];
+}
+
+/** One day of stock adjustments (waste, counts, corrections), booked as its own voucher. */
+export interface AccountingInventoryDay {
+  date: string;
+  movements: number;
+  lines: AccountingLine[];
+  problems: AccountingProblem[];
+  delivery: AccountingDelivery | null;
+  history: AccountingDeliveryHistory[];
+}
+
+export interface AccountingSendResult {
+  status: string;
+  stage?: string;
+  voucherNumber: number | null;
+  journalNumber: number | null;
+  bookedAt?: string | null;
 }
 
 export interface AccountingZReportList {
