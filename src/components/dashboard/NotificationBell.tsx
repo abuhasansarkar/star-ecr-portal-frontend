@@ -43,7 +43,12 @@ export function notificationText(n: AppNotification, t: Translate): string {
     case "device_inactive":
       return t("The device on {name} has not been used for 30 days", { name: s("name") });
     case "accounting_failed":
-      if (s("provider") !== "dinero") return t("Z-report {number} was not sent to e-conomic", { number: s("zNumber") });
+      if (s("provider") !== "dinero") {
+        if (d.day) return d.blocked ? t("Stock adjustments of {day} were not booked: the period is closed in e-conomic", { day: s("day") }) : t("Stock adjustments of {day} were not sent to e-conomic", { day: s("day") });
+        if (d.blocked) return t("Z-report {number} was not booked: the period is closed in e-conomic", { number: s("zNumber") });
+        if (d.needsAccounts) return t("Choose e-conomic accounts for Z-report {number}", { number: s("zNumber") });
+        return t("Z-report {number} was not sent to e-conomic", { number: s("zNumber") });
+      }
       return d.unknown ? t("Check in Dinero whether Z-report {number} arrived", { number: s("zNumber") }) : t("Z-report {number} was not sent to Dinero", { number: s("zNumber") });
     case "accounting_disconnected":
       return s("provider") === "dinero" ? t("The connection to Dinero has stopped working") : t("The connection to e-conomic has stopped working");

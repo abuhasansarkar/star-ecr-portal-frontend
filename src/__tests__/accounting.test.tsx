@@ -9,7 +9,27 @@ vi.mock("@/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api")>();
   return {
     ...actual,
-    api: { accounting: { overview: vi.fn(), connect: vi.fn(), disconnect: vi.fn(), options: vi.fn(), saveMapping: vi.fn(), zReports: vi.fn(), send: vi.fn() } },
+    api: {
+      accounting: {
+        overview: vi.fn(),
+        connect: vi.fn(),
+        disconnect: vi.fn(),
+        options: vi.fn(),
+        saveMapping: vi.fn(),
+        zReports: vi.fn(),
+        send: vi.fn(),
+        saveSettings: vi.fn(),
+        resolvePeriod: vi.fn(),
+        inventoryDays: vi.fn(),
+        sendInventoryDay: vi.fn(),
+        resolveDayPeriod: vi.fn(),
+        reverse: vi.fn(),
+        deleteDraft: vi.fn(),
+        downloadZReportBilag: vi.fn(),
+        downloadDayBilag: vi.fn(),
+        downloadDeliveryBilag: vi.fn(),
+      },
+    },
   };
 });
 const permissions = vi.hoisted(() => ({ value: { accounting: true, accountingConnect: true } }));
@@ -19,7 +39,9 @@ import { api, ApiError } from "@/lib/api";
 import EconomicPanel from "@/components/accounting/EconomicPanel";
 import { permissionsFor } from "@/utils/permissions";
 import { da } from "@/i18n/da";
-import type { AccountingZReport, EconomicOverview } from "@/types/api";
+import type { AccountingDelivery, AccountingZReport, AppNotification, BookkeepingSettings, EconomicOverview } from "@/types/api";
+import { notificationText } from "@/components/dashboard/NotificationBell";
+import type { Translate } from "@/i18n";
 import type { ToastMessage } from "@/components/ui/ToastBanner";
 
 const m = (api as unknown as { accounting: Record<string, ReturnType<typeof vi.fn>> }).accounting;
@@ -214,6 +236,183 @@ describe("choosing accounts", () => {
         roundingAccount: null,
       })
     );
+  });
+});
+
+const settings = (over: Partial<BookkeepingSettings> = {}): BookkeepingSettings => ({ autoSend: false, autoSendFrom: null, bookingMode: "draft", inventory: false, inventoryFrom: null, ...over });
+const delivery = (over: Partial<AccountingDelivery> = {}): AccountingDelivery => ({
+  id: "d1",
+  status: "sent",
+  stage: "done",
+  bookingMode: "draft",
+  kind: "original",
+  revision: 0,
+  voucherNumber: 501,
+  journalNumber: 1,
+  reference: "SP-0123456789abcdef",
+  error: null,
+  sentAt: "2026-12-16T21:00:00Z",
+  nextAttemptAt: null,
+  attachedAt: "2026-12-16T21:00:01Z",
+  ...over,
+});
+
+describe("bookkeeping settings", () => {
+  it("lets the merchant send automatically and let StarPay book", async () => {
+    m.overview.mockReturnValue(ok(overview({ settings: settings() })));
+    m.saveSettings.mockReturnValue(ok(overview({ settings: settings({ autoSend: true, autoSendFrom: "2026-12-17T08:00:00Z", bookingMode: "book" }) })));
+    show();
+    fireEvent.click(await screen.findByLabelText(/Send new Z-reports automatically/));
+    fireEvent.click(screen.getByLabelText(/Book and check/));
+    fireEvent.click(screen.getByRole("button", { name: "Save settings" }));
+    await waitFor(() => expect(m.saveSettings).toHaveBeenCalledWith({ autoSend: true, bookingMode: "book", inventory: false }));
+    expect(toast).toHaveBeenCalledWith({ type: "success", message: "The settings are saved." });
+    expect(await screen.findByText(/On since/)).toBeInTheDocument();
+  });
+
+  it("offers stock bookkeeping only when products track stock", async () => {
+    m.overview.mockReturnValue(ok(overview({ settings: settings() })));
+    show();
+    await screen.findByText("How vouchers are sent");
+    expect(screen.queryByLabelText(/Book stock/)).not.toBeInTheDocument();
+  });
+
+  it("sends and books in booking mode", async () => {
+    m.overview.mockReturnValue(ok(overview({ settings: settings({ bookingMode: "book" }) })));
+    m.send.mockReturnValue(ok({ status: "sent", voucherNumber: 502, journalNumber: 1, bookedAt: "2026-12-17T08:00:00Z" }));
+    show();
+    fireEvent.click(await screen.findByRole("button", { name: "Send Z-report 12 to e-conomic" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Send and book" }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith({ type: "success", message: "Z-report 12 was booked in e-conomic as voucher 502, and the booking checked." }));
+  });
+});
+
+describe("closed periods and corrections", () => {
+  it("offers the first open day when the period is closed, and books on it", async () => {
+    m.send.mockRejectedValue(
+      new ApiError(409, "e-conomic has locked the accounting period of 2026-12-16. Choose an open date to book it on.", [
+        { code: "PERIOD_CLOSED", reason: "period_barred", date: "2026-12-16", suggestedDate: "2027-01-01" },
+      ])
+    );
+    m.resolvePeriod.mockReturnValue(ok({ status: "sent", voucherNumber: 503, journalNumber: 1 }));
+    show();
+    fireEvent.click(await screen.findByRole("button", { name: "Send Z-report 12 to e-conomic" }));
+    const dialog = screen.getByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Send as draft" }));
+    expect(await within(dialog).findByLabelText(/Book on/)).toHaveValue("2027-01-01");
+    expect(toast).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Book on this day" }));
+    await waitFor(() => expect(m.resolvePeriod).toHaveBeenCalledWith("z1", "2027-01-01"));
+    expect(toast).toHaveBeenCalledWith({ type: "success", message: "Z-report 12 was sent to e-conomic as draft voucher 503." });
+  });
+
+  it("asks for a day for a report held back by a closed period", async () => {
+    m.zReports.mockReturnValue(
+      list([report({ delivery: delivery({ status: "blocked", stage: "create", voucherNumber: null, attachedAt: null, blocked: { reason: "year_closed", date: "2026-12-16", suggestedDate: "2027-01-01" } }) })])
+    );
+    m.resolvePeriod.mockReturnValue(ok({ status: "sent", voucherNumber: 504, journalNumber: 1 }));
+    show();
+    expect(await screen.findByText("Period closed")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Send Z-report 12 to e-conomic" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Choose a day" }));
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText(/accounting year of this date is closed/)).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Book on this day" }));
+    await waitFor(() => expect(m.resolvePeriod).toHaveBeenCalledWith("z1", "2027-01-01"));
+  });
+
+  it("reverses a booked voucher with a reason", async () => {
+    m.zReports.mockReturnValue(list([report({ delivery: delivery({ bookingMode: "book", bookedAt: "2026-12-16T21:00:02Z", verifiedAt: "2026-12-16T21:00:03Z" }) })]));
+    m.reverse.mockReturnValue(ok({ status: "sent", voucherNumber: 505, journalNumber: 1 }));
+    show();
+    expect(await screen.findByText("Checked")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Correct" }));
+    const dialog = screen.getByRole("dialog");
+    const button = within(dialog).getByRole("button", { name: "Reverse voucher" });
+    expect(button).toBeDisabled();
+    fireEvent.change(within(dialog).getByLabelText(/Reason/), { target: { value: "Forkert konto" } });
+    fireEvent.click(button);
+    await waitFor(() => expect(m.reverse).toHaveBeenCalledWith("d1", "Forkert konto"));
+    expect(toast).toHaveBeenCalledWith({ type: "success", message: "Z-report 12: the voucher was reversed. Send it again with the right accounts." });
+  });
+
+  it("deletes a draft, or offers to reverse it when the accountant booked it meanwhile", async () => {
+    m.zReports.mockReturnValue(list([report({ delivery: delivery() })]));
+    m.deleteDraft.mockRejectedValue(new ApiError(409, "The voucher has been booked in e-conomic meanwhile. Reverse it instead.", [{ code: "ALREADY_BOOKED" }]));
+    show();
+    expect(await screen.findByText("Draft in e-conomic")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Correct" }));
+    const dialog = screen.getByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText(/Reason/), { target: { value: "Forkert konto" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete draft and send again" }));
+    await waitFor(() => expect(m.deleteDraft).toHaveBeenCalledWith("d1", "Forkert konto"));
+    expect(await within(dialog).findByText("The voucher has been booked in e-conomic meanwhile. Reverse it instead.")).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Reverse voucher" })).toBeEnabled();
+  });
+
+  it("downloads the Bilag that was attached, and asks for it by hand when e-conomic was faster", async () => {
+    m.zReports.mockReturnValue(list([report({ delivery: delivery({ attachedAt: null, bilagMissing: true, bookedAt: "2026-12-16T22:00:00Z" }) })]));
+    m.downloadDeliveryBilag.mockResolvedValue(undefined);
+    show();
+    expect(await screen.findByText(/attach it to voucher 501 in e-conomic/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Download the Bilag of Z-report 12" }));
+    await waitFor(() => expect(m.downloadDeliveryBilag).toHaveBeenCalledWith("d1", "SP-0123456789abcdef"));
+  });
+
+  it("shows what was replaced", async () => {
+    m.zReports.mockReturnValue(
+      list([
+        report({
+          delivery: delivery({ id: "d3", kind: "correction", revision: 1, voucherNumber: 507 }),
+          history: [
+            { id: "d1", kind: "original", revision: 0, status: "sent", voucherNumber: 501, reference: "SP-1", sentAt: null, supersededAt: "2026-12-17T08:00:00Z", reason: null },
+            { id: "d2", kind: "reversal", revision: 0, status: "sent", voucherNumber: 506, reference: "SPX0-1", sentAt: null, supersededAt: null, reason: "Forkert konto" },
+          ],
+        }),
+      ])
+    );
+    show();
+    expect(await screen.findByText("Replaced: voucher 501")).toBeInTheDocument();
+    expect(screen.getByText("Reversal: voucher 506 · Forkert konto")).toBeInTheDocument();
+    expect(screen.getByText("Correction")).toBeInTheDocument();
+  });
+});
+
+describe("more accounts", () => {
+  it("asks for cash accounts when cash is moved, and saves only what is chosen", async () => {
+    m.overview.mockReturnValue(ok(overview({ needed: { ...overview().needed, cash: true } })));
+    m.options.mockReturnValue(ok({ ...options, accounts: [...options.accounts, { accountNumber: 5830, name: "Bank", type: "status" }, { accountNumber: 7250, name: "Salgsmoms", type: "status" }] }));
+    m.saveMapping.mockReturnValue(ok(overview()));
+    show();
+    fireEvent.click(await screen.findByRole("button", { name: "Choose accounts" }));
+    const choose = (label: RegExp | string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    await screen.findByLabelText(/^Cash drawer/);
+    choose("Sales with 0% VAT", "1020");
+    choose(/^Cash drawer/, "5810");
+    choose("Cash taken out goes to", "5830");
+    choose("VAT rounding differences", "7250");
+    fireEvent.click(screen.getByRole("button", { name: "Save accounts" }));
+    await waitFor(() =>
+      expect(m.saveMapping).toHaveBeenCalledWith({
+        journalNumber: 1,
+        vat: { "2500": { accountNumber: 1010, vatCode: "U25" }, "0": { accountNumber: 1020, vatCode: null } },
+        payments: { CASH: 5810 },
+        roundingAccount: 3990,
+        cash: { drawerAccount: 5810, cashInAccount: null, cashOutAccount: 5830, differenceAccount: null },
+        vatAdjustment: { outputVatAccount: 7250 },
+      })
+    );
+  });
+});
+
+describe("alerts", () => {
+  const note = (data: Record<string, unknown>) => ({ type: "accounting_failed", title: "x", data }) as unknown as AppNotification;
+  const t: Translate = (key, vars) => key.replace(/\{(\w+)\}/g, (_, k: string) => String((vars as Record<string, unknown> | undefined)?.[k] ?? ""));
+  it("says why a voucher was not sent", () => {
+    expect(notificationText(note({ provider: "economic", zNumber: 4, blocked: true }), t)).toBe("Z-report 4 was not booked: the period is closed in e-conomic");
+    expect(notificationText(note({ provider: "economic", zNumber: 4, needsAccounts: true }), t)).toBe("Choose e-conomic accounts for Z-report 4");
+    expect(notificationText(note({ provider: "economic", day: "2026-12-16" }), t)).toBe("Stock adjustments of 2026-12-16 were not sent to e-conomic");
+    expect(notificationText(note({ provider: "economic", zNumber: 4 }), t)).toBe("Z-report 4 was not sent to e-conomic");
   });
 });
 

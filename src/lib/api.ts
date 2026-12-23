@@ -83,7 +83,10 @@ import {
   EconomicMapping,
   EconomicOptions,
   EconomicOverview,
+  AccountingInventoryDay,
+  AccountingSendResult,
   AccountingZReportList,
+  BookkeepingSettings,
   DineroMapping,
   DineroOptions,
   DineroOverview,
@@ -1200,10 +1203,46 @@ export const api = {
     zReports: (params: { page?: number; limit?: number } = {}) =>
       request<ApiResponse<AccountingZReportList>>(`/api/v1/accounting/e-conomic/z-reports${buildQueryString(params)}`),
     send: (id: string) =>
-      request<ApiResponse<{ status: string; voucherNumber: number | null; journalNumber: number }>>(`/api/v1/accounting/e-conomic/z-reports/${id}/send`, {
+      request<ApiResponse<AccountingSendResult>>(`/api/v1/accounting/e-conomic/z-reports/${id}/send`, {
         method: "POST",
         timeoutMs: 120_000,
       }),
+    saveSettings: (settings: Pick<BookkeepingSettings, "autoSend" | "bookingMode" | "inventory">) =>
+      request<ApiResponse<EconomicOverview>>("/api/v1/accounting/e-conomic/settings", { method: "PUT", body: JSON.stringify(settings) }),
+    /** The day of the sales is in a closed period: book on `entryDate` instead. */
+    resolvePeriod: (id: string, entryDate: string) =>
+      request<ApiResponse<AccountingSendResult>>(`/api/v1/accounting/e-conomic/z-reports/${id}/resolve-period`, {
+        method: "POST",
+        body: JSON.stringify({ entryDate }),
+        timeoutMs: 120_000,
+      }),
+    inventoryDays: () => request<ApiResponse<{ enabled: boolean; items: AccountingInventoryDay[] }>>("/api/v1/accounting/e-conomic/inventory-days"),
+    sendInventoryDay: (date: string) =>
+      request<ApiResponse<AccountingSendResult>>(`/api/v1/accounting/e-conomic/inventory-days/${date}/send`, { method: "POST", timeoutMs: 120_000 }),
+    resolveDayPeriod: (date: string, entryDate: string) =>
+      request<ApiResponse<AccountingSendResult>>(`/api/v1/accounting/e-conomic/inventory-days/${date}/resolve-period`, {
+        method: "POST",
+        body: JSON.stringify({ entryDate }),
+        timeoutMs: 120_000,
+      }),
+    /** A booked voucher: cancelled by a reversal, after which the source can be sent again. */
+    reverse: (deliveryId: string, reason: string) =>
+      request<ApiResponse<AccountingSendResult>>(`/api/v1/accounting/e-conomic/deliveries/${deliveryId}/reverse`, {
+        method: "POST",
+        body: JSON.stringify({ reason }),
+        timeoutMs: 120_000,
+      }),
+    /** A draft voucher: deleted in e-conomic and sent again with today's accounts. */
+    deleteDraft: (deliveryId: string, reason: string) =>
+      request<ApiResponse<{ deleted: boolean; resent: AccountingSendResult | null; error: string | null }>>(`/api/v1/accounting/e-conomic/deliveries/${deliveryId}/delete-draft`, {
+        method: "POST",
+        body: JSON.stringify({ reason }),
+        timeoutMs: 120_000,
+      }),
+    /** The Bilag PDF: as attached in e-conomic, or a preview before sending. */
+    downloadZReportBilag: (id: string, zNumber: number) => downloadFileFromApi(`/api/v1/accounting/e-conomic/z-reports/${id}/bilag`, `bilag-z${zNumber}.pdf`),
+    downloadDayBilag: (date: string) => downloadFileFromApi(`/api/v1/accounting/e-conomic/inventory-days/${date}/bilag`, `bilag-lager-${date}.pdf`),
+    downloadDeliveryBilag: (deliveryId: string, reference: string) => downloadFileFromApi(`/api/v1/accounting/e-conomic/deliveries/${deliveryId}/bilag`, `${reference}.pdf`),
   },
 
   // 16c. Accounting: Z-reports to Dinero. Same shape as e-conomic, plus choosing the company and confirming by hand.
