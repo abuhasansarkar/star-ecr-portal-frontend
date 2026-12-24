@@ -86,7 +86,8 @@ import {
   AccountingInventoryDay,
   AccountingSendResult,
   AccountingZReportList,
-  BookkeepingSettings,
+  AccountingZReportTab,
+  BookkeepingSettingsInput,
   DineroMapping,
   DineroOptions,
   DineroOverview,
@@ -323,7 +324,7 @@ function bookkeeping<Overview>(slug: "e-conomic" | "dinero") {
   const post = <T>(path: string, body?: unknown) =>
     request<ApiResponse<T>>(`${base}${path}`, { method: "POST", ...(body === undefined ? {} : { body: JSON.stringify(body) }), timeoutMs: 120_000 });
   return {
-    saveSettings: (settings: Pick<BookkeepingSettings, "autoSend" | "bookingMode" | "inventory">) =>
+    saveSettings: (settings: BookkeepingSettingsInput) =>
       request<ApiResponse<Overview>>(`${base}/settings`, { method: "PUT", body: JSON.stringify(settings) }),
     /** The day of the sales is in a closed period: book on `entryDate` instead. */
     resolvePeriod: (id: string, entryDate: string) => post<AccountingSendResult>(`/z-reports/${id}/resolve-period`, { entryDate }),
@@ -1230,7 +1231,7 @@ export const api = {
     options: () => request<ApiResponse<EconomicOptions>>("/api/v1/accounting/e-conomic/options", { timeoutMs: 90_000 }),
     saveMapping: (mapping: EconomicMapping) =>
       request<ApiResponse<EconomicOverview>>("/api/v1/accounting/e-conomic/mapping", { method: "PUT", body: JSON.stringify(mapping), timeoutMs: 90_000 }),
-    zReports: (params: { page?: number; limit?: number } = {}) =>
+    zReports: (params: { page?: number; limit?: number; status?: AccountingZReportTab } = {}) =>
       request<ApiResponse<AccountingZReportList>>(`/api/v1/accounting/e-conomic/z-reports${buildQueryString(params)}`),
     send: (id: string) =>
       request<ApiResponse<AccountingSendResult>>(`/api/v1/accounting/e-conomic/z-reports/${id}/send`, {
@@ -1252,7 +1253,7 @@ export const api = {
     options: () => request<ApiResponse<DineroOptions>>("/api/v1/accounting/dinero/options", { timeoutMs: 90_000 }),
     saveMapping: (mapping: DineroMapping) =>
       request<ApiResponse<DineroOverview>>("/api/v1/accounting/dinero/mapping", { method: "PUT", body: JSON.stringify(mapping), timeoutMs: 90_000 }),
-    zReports: (params: { page?: number; limit?: number } = {}) =>
+    zReports: (params: { page?: number; limit?: number; status?: AccountingZReportTab } = {}) =>
       request<ApiResponse<AccountingZReportList>>(`/api/v1/accounting/dinero/z-reports${buildQueryString(params)}`),
     /** `confirmUnknown`: the person has looked in Dinero and an earlier attempt is not there. */
     send: (id: string, confirmUnknown = false) =>

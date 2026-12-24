@@ -39,6 +39,7 @@ import { api, ApiError } from "@/lib/api";
 import EconomicPanel from "@/components/accounting/EconomicPanel";
 import { permissionsFor } from "@/utils/permissions";
 import { da } from "@/i18n/da";
+import { danishDay } from "@/utils/danishDate";
 import type { AccountingDelivery, AccountingZReport, AppNotification, BookkeepingSettings, EconomicOverview } from "@/types/api";
 import { notificationText } from "@/components/dashboard/NotificationBell";
 import type { Translate } from "@/i18n";
@@ -265,9 +266,38 @@ describe("bookkeeping settings", () => {
     fireEvent.click(await screen.findByLabelText(/Send new Z-reports automatically/));
     fireEvent.click(screen.getByLabelText(/Book and check/));
     fireEvent.click(screen.getByRole("button", { name: "Save settings" }));
-    await waitFor(() => expect(m.saveSettings).toHaveBeenCalledWith({ autoSend: true, bookingMode: "book", inventory: false }));
+    await waitFor(() => expect(m.saveSettings).toHaveBeenCalledWith({ autoSend: true, autoSendFrom: danishDay(), bookingMode: "book", inventory: false }));
     expect(toast).toHaveBeenCalledWith({ type: "success", message: "The settings are saved." });
     expect(await screen.findByText(/On since/)).toBeInTheDocument();
+  });
+
+  it("sends from a chosen day, and says that waiting Z-reports go along", async () => {
+    m.overview.mockReturnValue(ok(overview({ settings: settings() })));
+    m.saveSettings.mockReturnValue(ok(overview({ settings: settings() })));
+    show();
+    const box = await screen.findByLabelText(/Send new Z-reports automatically/);
+    expect(screen.queryByLabelText(/Send Z-reports made from/)).not.toBeInTheDocument();
+    fireEvent.click(box);
+    const day = screen.getByLabelText(/Send Z-reports made from/);
+    expect(day).toHaveValue(danishDay());
+    fireEvent.change(day, { target: { value: "" } });
+    expect(screen.getByRole("button", { name: "Save settings" })).toBeDisabled();
+    fireEvent.change(day, { target: { value: "2026-12-01" } });
+    expect(screen.getByText(/that are not sent yet are sent to e-conomic/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Save settings" }));
+    await waitFor(() => expect(m.saveSettings).toHaveBeenCalledWith({ autoSend: true, autoSendFrom: "2026-12-01", bookingMode: "draft", inventory: false }));
+  });
+
+  it("shows the saved start day and can move it", async () => {
+    m.overview.mockReturnValue(ok(overview({ settings: settings({ autoSend: true, autoSendFrom: "2026-12-16T23:00:00Z" }) })));
+    show();
+    const day = await screen.findByLabelText(/Send Z-reports made from/);
+    expect(day).toHaveValue("2026-12-17"); // midnight in Denmark
+    expect(screen.queryByRole("button", { name: "Save settings" })).not.toBeInTheDocument();
+    fireEvent.change(day, { target: { value: "2026-12-10" } });
+    expect(screen.getByRole("button", { name: "Save settings" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(day).toHaveValue("2026-12-17");
   });
 
   it("offers stock bookkeeping only when products track stock", async () => {
@@ -284,6 +314,42 @@ describe("bookkeeping settings", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Send Z-report 12 to e-conomic" }));
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Send and book" }));
     await waitFor(() => expect(toast).toHaveBeenCalledWith({ type: "success", message: "Z-report 12 was booked in e-conomic as voucher 502, and the booking checked." }));
+  });
+});
+
+describe("Z-reports by status", () => {
+  const counts = { all: 3, unsent: 1, draft: 1, booked: 0, attention: 0, empty: 1 };
+  const page = (items: AccountingZReport[], total = items.length) => ok({ items, counts, pagination: { page: 1, limit: 10, total, totalPages: 1 } });
+
+  it("shows the count of each tab and asks the server for the chosen one", async () => {
+    m.zReports.mockImplementation(({ status }: { status?: string }) =>
+      status === "draft" ? page([report({ id: "z2", zNumber: 13, delivery: delivery() })]) : status === "booked" ? page([]) : page([report(), report({ id: "z2", zNumber: 13, delivery: delivery() })], 3)
+    );
+    show();
+    expect(await screen.findByText("Z-report 12")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "All 3" })).toHaveAttribute("aria-selected", "true");
+    fireEvent.click(screen.getByRole("tab", { name: "Drafts 1" }));
+    expect(await screen.findByText("Z-report 13")).toBeInTheDocument();
+    expect(screen.queryByText("Z-report 12")).not.toBeInTheDocument();
+    expect(m.zReports).toHaveBeenLastCalledWith({ page: 1, status: "draft" });
+    fireEvent.keyDown(screen.getByRole("tab", { name: "Drafts 1" }), { key: "ArrowRight" });
+    expect(await screen.findByText("StarPay has not booked any Z-reports yet.")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Booked 0" })).toHaveFocus();
+  });
+
+  it("ignores a slow answer for a tab that is no longer open", async () => {
+    let slow: (value: unknown) => void = () => undefined;
+    m.zReports.mockImplementation(({ status }: { status?: string }) =>
+      status === "draft" ? new Promise((resolve) => (slow = resolve)) : page([report()])
+    );
+    show();
+    await screen.findByText("Z-report 12");
+    fireEvent.click(screen.getByRole("tab", { name: /Drafts/ }));
+    fireEvent.click(screen.getByRole("tab", { name: /Not sent/ }));
+    await screen.findByText("Z-report 12");
+    slow(await page([report({ id: "z9", zNumber: 99 })]));
+    await waitFor(() => expect(screen.queryByText("Z-report 99")).not.toBeInTheDocument());
+    expect(screen.getByText("Z-report 12")).toBeInTheDocument();
   });
 });
 

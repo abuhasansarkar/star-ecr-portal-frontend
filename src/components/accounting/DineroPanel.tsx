@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import { usePermissions } from "@/context/AuthContext";
 import { useT } from "@/i18n";
@@ -9,11 +9,12 @@ import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import Pagination from "@/components/ui/Pagination";
 import type { ToastMessage } from "@/components/ui/ToastBanner";
 import { Badge, Button, CardSkeleton, EmptyState, Section } from "@/components/ui/primitives";
-import type { AccountingDelivery, AccountingInventoryDay, AccountingZReport, AccountingZReportList, DineroOverview } from "@/types/api";
+import type { AccountingDelivery, AccountingInventoryDay, AccountingZReport, AccountingZReportList, BookkeepingSettingsInput, DineroOverview } from "@/types/api";
 import BookkeepingSettingsCard from "./BookkeepingSettingsCard";
 import DeliveryActions from "./DeliveryActions";
 import DineroMappingDrawer from "./DineroMappingDrawer";
 import SendZReportDialog from "./SendZReportDialog";
+import ZReportTabs, { EMPTY_TAB, type ZReportTab } from "./ZReportTabs";
 import { DeliveryBadge, DeliveryNotes, DeliveryStatus, problemText } from "./shared";
 
 /** A voucher whose arrival in Dinero is uncertain, waiting for a person: marked as found, or sent again after a look. */
@@ -31,6 +32,9 @@ export default function DineroPanel({ onToast }: { onToast: (toast: ToastMessage
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reports, setReports] = useState<AccountingZReportList | null>(null);
   const [page, setPage] = useState(1);
+  const [tab, setTab] = useState<ZReportTab>("all");
+  /** Only the latest request may fill the list: answers can arrive in another order than the tabs were pressed. */
+  const latestRequest = useRef(0);
   /** "connect" | "disconnect" | "confirm" | the id of the company being chosen. */
   const [busy, setBusy] = useState<string | number | null>(null);
   const [mappingOpen, setMappingOpen] = useState(false);
@@ -55,14 +59,26 @@ export default function DineroPanel({ onToast }: { onToast: (toast: ToastMessage
         .catch((err: unknown) => setLoadError(getErrorMessage(err, t("The Dinero connection could not be loaded.")))),
     [t]
   );
-  const loadReports = useCallback(
-    () =>
-      api.dinero
-        .zReports({ page })
-        .then((res) => setReports(res.data))
-        .catch((err: unknown) => setLoadError(getErrorMessage(err, t("Z-reports could not be loaded.")))),
-    [page, t]
-  );
+  const loadReports = useCallback(() => {
+    const request = ++latestRequest.current;
+    return api.dinero
+      .zReports({ page, ...(tab === "all" ? {} : { status: tab }) })
+      .then((res) => {
+        if (request !== latestRequest.current) return;
+        setReports(res.data);
+        // The last report on the last page moved to another tab.
+        if (page > res.data.pagination.totalPages) setPage(res.data.pagination.totalPages);
+      })
+      .catch((err: unknown) => {
+        if (request === latestRequest.current) setLoadError(getErrorMessage(err, t("Z-reports could not be loaded.")));
+      });
+  }, [page, tab, t]);
+  const chooseTab = (next: ZReportTab) => {
+    if (next === tab) return;
+    setTab(next);
+    setPage(1);
+    setReports((r) => r && { ...r, items: [], pagination: { ...r.pagination, total: -1, totalPages: 1 } }); // loading, with the counts kept
+  };
   const loadDays = useCallback(
     () =>
       api.dinero
@@ -146,7 +162,7 @@ export default function DineroPanel({ onToast }: { onToast: (toast: ToastMessage
     }
   };
 
-  const saveSettings = async (values: { autoSend: boolean; bookingMode: "draft" | "book"; inventory: boolean }) => {
+  const saveSettings = async (values: BookkeepingSettingsInput) => {
     try {
       const res = await api.dinero.saveSettings(values);
       setOverview(res.data);
@@ -335,92 +351,97 @@ export default function DineroPanel({ onToast }: { onToast: (toast: ToastMessage
               {loadError}
             </p>
           ) : null}
-          {!reports ? (
-            loadError ? null : (
-              <div className="border-t border-border p-5">
-                <CardSkeleton count={2} className="h-12" />
-              </div>
-            )
-          ) : reports.items.length === 0 ? (
-            <div className="border-t border-border">
-              <EmptyState title={t("No Z-reports yet")} description={t("Close the day under Reports. The Z-report then appears here.")} />
-            </div>
-          ) : (
-            <ul className="divide-y divide-border border-t border-border">
-              {reports.items.map((r) => {
-                const name = t("Z-report {number}", { number: r.zNumber });
-                const d = r.delivery;
-                // While sending, nothing to press: a send that never finishes is looked into after a few minutes.
-                const finished = d?.status === "sent" || d?.status === "sending" || d?.status === "blocked";
-                const empty = r.problems.some((p) => p.code === "empty");
-                return (
-                  <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 text-xs">
-                    <div className="min-w-0 space-y-1">
-                      <p className="flex flex-wrap items-center gap-2">
-                        <span className="font-bold text-foreground">{name}</span>
-                        <span className="text-foreground-muted">
-                          {formatDate(r.date)} · {r.registerName || t("Portal")}
-                        </span>
-                        <DeliveryStatus report={r} provider="dinero" />
-                      </p>
-                      {d?.error && d.status !== "sent" && d.status !== "blocked" ? <p className="break-words text-error">{d.error}</p> : null}
-                      {unsureNote(d)}
-                      {(d?.status === "retry" || d?.status === "unknown") && d.nextAttemptAt ? (
-                        <p className="text-foreground-muted">
-                          {d.status === "unknown"
-                            ? t("StarPay looks for it in Dinero again after {time}.", { time: formatDateTime(d.nextAttemptAt) })
-                            : t("Next attempt after {time}", { time: formatDateTime(d.nextAttemptAt) })}
+          <ZReportTabs idPrefix="dinero-reports" value={tab} counts={reports?.counts} onChange={chooseTab} />
+          <div id="dinero-reports-panel" role="tabpanel" aria-labelledby={`dinero-reports-tab-${tab}`} key={tab}>
+            {!reports || reports.pagination.total < 0 ? (
+              loadError ? null : (
+                <div className="p-5">
+                  <CardSkeleton count={2} className="h-12" />
+                </div>
+              )
+            ) : reports.items.length === 0 ? (
+              tab === "all" ? (
+                <EmptyState title={t("No Z-reports yet")} description={t("Close the day under Reports. The Z-report then appears here.")} />
+              ) : (
+                <EmptyState title={t(EMPTY_TAB[tab])} />
+              )
+            ) : (
+              <ul className="divide-y divide-border">
+                {reports.items.map((r) => {
+                  const name = t("Z-report {number}", { number: r.zNumber });
+                  const d = r.delivery;
+                  // While sending, nothing to press: a send that never finishes is looked into after a few minutes.
+                  const finished = d?.status === "sent" || d?.status === "sending" || d?.status === "blocked";
+                  const empty = r.problems.some((p) => p.code === "empty");
+                  return (
+                    <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 text-xs">
+                      <div className="min-w-0 space-y-1">
+                        <p className="flex flex-wrap items-center gap-2">
+                          <span className="font-bold text-foreground">{name}</span>
+                          <span className="text-foreground-muted">
+                            {formatDate(r.date)} · {r.registerName || t("Portal")}
+                          </span>
+                          <DeliveryStatus report={r} provider="dinero" />
                         </p>
-                      ) : null}
-                      <DeliveryNotes delivery={d} history={r.history} provider="dinero" canEdit={can.accounting} onConfirmFound={confirmFound} />
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="mr-1 font-mono font-semibold text-foreground">{formatDkk(r.total)}</span>
-                      {can.accounting && !empty ? (
-                        <DeliveryActions
-                          name={name}
-                          date={r.date}
-                          delivery={d}
-                          provider="dinero"
-                          canEdit={can.accounting}
-                          disabled={status !== "active"}
-                          onToast={onToast}
-                          onBilag={() => (d?.id && d.reference && d.stage ? api.dinero.downloadDeliveryBilag(d.id, d.reference) : api.dinero.downloadZReportBilag(r.id, r.zNumber))}
-                          onResolve={async (entryDate) => {
-                            const { data } = await api.dinero.resolvePeriod(r.id, entryDate);
-                            done(data.bookedAt ? t("{name} was booked in Dinero as voucher {number}.", { name, number: data.voucherNumber ?? "" }) : t("{name} was sent to Dinero as a draft.", { name }));
-                          }}
-                          onReverse={(id, reason, confirmUnknown) => reverse(name, id, reason, confirmUnknown)}
-                          onDeleteDraft={(id, reason) => deleteDraft(name, id, reason)}
-                        />
-                      ) : null}
-                      {can.accounting && d?.status === "unknown" ? (
-                        <Button size="sm" variant="secondary" onClick={() => setUnsure({ kind: "z", report: r })} aria-label={t("{name} is in Dinero", { name })}>
-                          {t("It is in Dinero")}
-                        </Button>
-                      ) : null}
-                      {can.accounting && !finished && !empty ? (
-                        <Button
-                          size="sm"
-                          variant={d ? "secondary" : "primary"}
-                          disabled={status !== "active" || !overview.mapping}
-                          aria-label={t("Send {name} to Dinero", { name })}
-                          onClick={() => setSending(r)}
-                        >
-                          {d ? t("Send again") : t("Send")}
-                        </Button>
-                      ) : null}
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-          {reports && reports.pagination.totalPages > 1 ? (
-            <div className="border-t border-border px-5 py-3">
-              <Pagination {...reports.pagination} onPageChange={setPage} />
-            </div>
-          ) : null}
+                        {d?.error && d.status !== "sent" && d.status !== "blocked" ? <p className="break-words text-error">{d.error}</p> : null}
+                        {unsureNote(d)}
+                        {(d?.status === "retry" || d?.status === "unknown") && d.nextAttemptAt ? (
+                          <p className="text-foreground-muted">
+                            {d.status === "unknown"
+                              ? t("StarPay looks for it in Dinero again after {time}.", { time: formatDateTime(d.nextAttemptAt) })
+                              : t("Next attempt after {time}", { time: formatDateTime(d.nextAttemptAt) })}
+                          </p>
+                        ) : null}
+                        <DeliveryNotes delivery={d} history={r.history} provider="dinero" canEdit={can.accounting} onConfirmFound={confirmFound} />
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="mr-1 font-mono font-semibold text-foreground">{formatDkk(r.total)}</span>
+                        {can.accounting && !empty ? (
+                          <DeliveryActions
+                            name={name}
+                            date={r.date}
+                            delivery={d}
+                            provider="dinero"
+                            canEdit={can.accounting}
+                            disabled={status !== "active"}
+                            onToast={onToast}
+                            onBilag={() => (d?.id && d.reference && d.stage ? api.dinero.downloadDeliveryBilag(d.id, d.reference) : api.dinero.downloadZReportBilag(r.id, r.zNumber))}
+                            onResolve={async (entryDate) => {
+                              const { data } = await api.dinero.resolvePeriod(r.id, entryDate);
+                              done(data.bookedAt ? t("{name} was booked in Dinero as voucher {number}.", { name, number: data.voucherNumber ?? "" }) : t("{name} was sent to Dinero as a draft.", { name }));
+                            }}
+                            onReverse={(id, reason, confirmUnknown) => reverse(name, id, reason, confirmUnknown)}
+                            onDeleteDraft={(id, reason) => deleteDraft(name, id, reason)}
+                          />
+                        ) : null}
+                        {can.accounting && d?.status === "unknown" ? (
+                          <Button size="sm" variant="secondary" onClick={() => setUnsure({ kind: "z", report: r })} aria-label={t("{name} is in Dinero", { name })}>
+                            {t("It is in Dinero")}
+                          </Button>
+                        ) : null}
+                        {can.accounting && !finished && !empty ? (
+                          <Button
+                            size="sm"
+                            variant={d ? "secondary" : "primary"}
+                            disabled={status !== "active" || !overview.mapping}
+                            aria-label={t("Send {name} to Dinero", { name })}
+                            onClick={() => setSending(r)}
+                          >
+                            {d ? t("Send again") : t("Send")}
+                          </Button>
+                        ) : null}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+            {reports && reports.pagination.totalPages > 1 ? (
+              <div className="border-t border-border px-5 py-3">
+                <Pagination {...reports.pagination} onPageChange={setPage} />
+              </div>
+            ) : null}
+          </div>
           {stockOn && days?.enabled ? (
             <div className="border-t border-border">
               <p className="px-5 pt-3.5 text-sm font-bold text-foreground">{t("Stock adjustments")}</p>

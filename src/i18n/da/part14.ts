@@ -15,7 +15,26 @@ export const part14: Record<string, string> = {
   "How vouchers are sent": "Sådan sendes bilag",
   "Send new Z-reports automatically": "Send nye Z-rapporter automatisk",
   "On since {time}. Z-reports made before are sent by hand.": "Slået til siden {time}. Z-rapporter fra før sendes manuelt.",
-  "From the moment you turn it on. Z-reports made before are sent by hand.": "Fra det øjeblik du slår det til. Z-rapporter fra før sendes manuelt.",
+  "Off: you send each Z-report by hand.": "Slået fra: du sender hver Z-rapport manuelt.",
+  "Choose the day it starts. Z-reports made before are sent by hand.": "Vælg den dag, det starter. Z-rapporter fra før sendes manuelt.",
+  "Send Z-reports made from": "Send Z-rapporter lavet fra",
+  "Choose a day.": "Vælg en dag.",
+  "Z-reports made since {date} that are not sent yet are sent to {provider} shortly after you save.":
+    "Z-rapporter lavet siden {date}, som ikke er sendt endnu, sendes til {provider}, kort efter du gemmer.",
+  "Z-reports made since {date} that are not sent yet are sent and booked in {provider} shortly after you save.":
+    "Z-rapporter lavet siden {date}, som ikke er sendt endnu, sendes og bogføres i {provider}, kort efter du gemmer.",
+
+  // Z-reports by status
+  "Z-reports by status": "Z-rapporter efter status",
+  Drafts: "Kladder",
+  "Needs attention": "Kræver handling",
+  "No sales": "Intet salg",
+  "Every Z-report with sales has been sent.": "Alle Z-rapporter med salg er sendt.",
+  "No drafts are waiting for your accountant.": "Ingen kladder venter på din bogholder.",
+  "StarPay has not booked any Z-reports yet.": "StarPay har ikke bogført nogen Z-rapporter endnu.",
+  "Nothing needs your attention.": "Intet kræver din handling.",
+  "No Z-reports without sales.": "Ingen Z-rapporter uden salg.",
+
   Booking: "Bogføring",
   "As a draft": "Som kladde",
   "Your accountant checks and books the voucher in {provider}.": "Din bogholder kontrollerer og bogfører bilaget i {provider}.",

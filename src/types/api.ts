@@ -819,6 +819,9 @@ export interface BookkeepingSettings {
   inventoryFrom: string | null;
 }
 
+/** What is saved. autoSendFrom: a day (YYYY-MM-DD); Z-reports made on it or later are sent automatically. */
+export type BookkeepingSettingsInput = Pick<BookkeepingSettings, "autoSend" | "bookingMode" | "inventory"> & { autoSendFrom?: string };
+
 export interface EconomicOverview {
   /** False while the StarPay server has no e-conomic app token. */
   configured: boolean;
@@ -1015,8 +1018,14 @@ export interface AccountingSendResult {
   bookedAt?: string | null;
 }
 
+/** attention: failed, waiting for another attempt, in a closed period, or uncertain. empty: no sales to book. */
+export type AccountingZReportTab = "unsent" | "draft" | "booked" | "attention" | "empty";
+export type AccountingZReportCounts = Record<"all" | AccountingZReportTab, number>;
+
 export interface AccountingZReportList {
   items: AccountingZReport[];
+  /** Z-reports per tab, whichever tab was asked for. Missing from an older server. */
+  counts?: AccountingZReportCounts;
   pagination: { page: number; limit: number; total: number; totalPages: number };
 }
 
