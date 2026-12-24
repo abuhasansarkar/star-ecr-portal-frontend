@@ -2,6 +2,8 @@ import { describe, it, expect } from "vitest";
 import {
   formatDkk,
   parseMoneyInput,
+  formatDate,
+  formatDateTime,
   getErrorMessage,
   computeProductPreviewMetrics,
   roundToCash,
@@ -16,6 +18,18 @@ describe("format utilities", () => {
     expect(parseMoneyInput("42.00")).toBe(42);
     expect(parseMoneyInput("invalid")).toBeNull();
     expect(parseMoneyInput("")).toBeNull();
+  });
+
+  it("refuses English thousands separators instead of reading 1,234.5 as 1.23", () => {
+    expect(parseMoneyInput("1,234.5")).toBeNull();
+    expect(parseMoneyInput("12,345.50")).toBeNull();
+  });
+
+  it("shows Danish time and days wherever the browser is", () => {
+    expect(formatDateTime("2026-12-31T23:30:00Z")).toContain("01.01.2027");
+    expect(formatDateTime("2026-12-31T23:30:00Z")).toMatch(/00[.:]30/);
+    expect(formatDate("2026-12-31T23:30:00Z")).toBe("01.01.2027");
+    expect(formatDate("2026-07-01")).toBe("01.07.2026");
   });
 
   it("formats DKK amounts with Danish locale", () => {

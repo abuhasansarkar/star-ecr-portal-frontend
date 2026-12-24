@@ -350,6 +350,22 @@ describe("closed periods and corrections", () => {
     expect(within(dialog).getByRole("button", { name: "Reverse voucher" })).toBeEnabled();
   });
 
+  it("offers a way on for a voucher that failed after it was created", async () => {
+    m.zReports.mockReturnValue(
+      list([report({ delivery: delivery({ status: "failed", stage: "book", bookingMode: "book", correctable: true, error: "The voucher is no longer among the drafts in the e-conomic journal." }) })])
+    );
+    m.deleteDraft.mockReturnValue(ok({ deleted: true, resent: { status: "sent", voucherNumber: 508, journalNumber: 1 }, error: null }));
+    show();
+    expect(await screen.findByText("Failed")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Send Z-report 12 to e-conomic" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Correct" }));
+    const dialog = screen.getByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText(/Reason/), { target: { value: "Slettet i e-conomic" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete draft and send again" }));
+    await waitFor(() => expect(m.deleteDraft).toHaveBeenCalledWith("d1", "Slettet i e-conomic"));
+    expect(toast).toHaveBeenCalledWith({ type: "success", message: "Z-report 12: the draft was deleted and sent again as voucher 508." });
+  });
+
   it("downloads the Bilag that was attached, and asks for it by hand when e-conomic was faster", async () => {
     m.zReports.mockReturnValue(list([report({ delivery: delivery({ attachedAt: null, bilagMissing: true, bookedAt: "2026-12-16T22:00:00Z" }) })]));
     m.downloadDeliveryBilag.mockResolvedValue(undefined);

@@ -252,4 +252,12 @@ describe("Notification bell", () => {
     await waitFor(() => expect(m.notifications.list).toHaveBeenCalled());
     await waitFor(() => expect(container).toBeEmptyDOMElement());
   });
+
+  it("stays visible when the server cannot be reached for a moment", async () => {
+    m.notifications.list.mockRejectedValue(new ApiError(503, "Unavailable"));
+    render(<NotificationBell />);
+    await waitFor(() => expect(m.notifications.list).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.getByRole("button", { name: "Notifications" })).toBeInTheDocument();
+  });
 });

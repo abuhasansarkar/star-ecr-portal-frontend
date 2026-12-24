@@ -11,7 +11,7 @@ import type { InvitationLookup } from "@/types/api";
 
 import { useT } from "@/i18n";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
-const ROLE_LABEL = { administrator: "administrator", manager: "manager", supervisor: "supervisor", accountant: "accountant" } as const;
+const ROLE_LABEL = { administrator: "Administrator", manager: "Manager", supervisor: "Supervisor", accountant: "Accountant" } as const;
 
 function AcceptInvite() {
   const { t } = useT();
@@ -79,9 +79,9 @@ function AcceptInvite() {
   return (
     <form onSubmit={submit} className="space-y-4">
       <div className="space-y-1.5">
-        <h1 className="text-2xl font-extrabold tracking-tight text-foreground">{t("Join")} {invite.companyName ?? "the team"}</h1>
+        <h1 className="text-2xl font-extrabold tracking-tight text-foreground">{t("Join")} {invite.companyName ?? t("the team")}</h1>
         <p className="text-sm text-foreground-muted">
-          {t("You are invited as")} <strong>{ROLE_LABEL[invite.role]}</strong>{t(". Create your own login for")} <strong>{invite.email}</strong>.
+          {t("You are invited as")} <strong>{t(ROLE_LABEL[invite.role])}</strong>{t(". Create your own login for")} <strong>{invite.email}</strong>.
         </p>
       </div>
       {error ? (

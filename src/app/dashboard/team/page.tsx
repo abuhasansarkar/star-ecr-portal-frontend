@@ -127,7 +127,7 @@ export default function TeamPage() {
   }
 
   const roleLabel = (r: TeamRole) => t(ROLE_INFO[r]?.label ?? r);
-  const lastDay = (iso: string | null) => (iso ? formatDate(`${expiryDayInput(iso)}T12:00:00`) : null);
+  const lastDay = (iso: string | null) => (iso ? formatDate(expiryDayInput(iso)) : null);
 
   /** Step 1: check the form, then ask for confirmation. */
   const reviewInvite = (e: React.FormEvent) => {
@@ -396,7 +396,7 @@ export default function TeamPage() {
           <dt className="font-semibold text-foreground-muted">{t("Role")}</dt>
           <dd className="text-foreground">{roleLabel(draft.role)}</dd>
           <dt className="font-semibold text-foreground-muted">{t("Access")}</dt>
-          <dd className="text-foreground">{draft.until ? t("Until {date}", { date: formatDate(`${draft.until}T12:00:00`) }) : t("No end date")}</dd>
+          <dd className="text-foreground">{draft.until ? t("Until {date}", { date: formatDate(draft.until) }) : t("No end date")}</dd>
         </dl>
       </ConfirmDialog>
 
