@@ -58,6 +58,7 @@ export default function EconomicPanel({ onToast }: { onToast: (toast: ToastMessa
       .then((res) => {
         if (request !== latestRequest.current) return;
         setReports(res.data);
+        setLoadError(null);
         // The last report on the last page moved to another tab.
         if (page > res.data.pagination.totalPages) setPage(res.data.pagination.totalPages);
       })

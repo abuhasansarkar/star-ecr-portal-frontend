@@ -19,6 +19,7 @@ export const part14: Record<string, string> = {
   "Choose the day it starts. Z-reports made before are sent by hand.": "Vælg den dag, det starter. Z-rapporter fra før sendes manuelt.",
   "Send Z-reports made from": "Send Z-rapporter lavet fra",
   "Choose a day.": "Vælg en dag.",
+  "Choose a day from 2020 to a year from now.": "Vælg en dag fra 2020 til et år frem.",
   "Z-reports made since {date} that are not sent yet are sent to {provider} shortly after you save.":
     "Z-rapporter lavet siden {date}, som ikke er sendt endnu, sendes til {provider}, kort efter du gemmer.",
   "Z-reports made since {date} that are not sent yet are sent and booked in {provider} shortly after you save.":

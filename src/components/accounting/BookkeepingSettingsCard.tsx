@@ -2,12 +2,15 @@
 
 import React, { useState } from "react";
 import { useT } from "@/i18n";
-import { danishDay } from "@/utils/danishDate";
+import { addDays, danishDay } from "@/utils/danishDate";
 import { formatDate, formatDateTime } from "@/utils/format";
 import { Button, Field, Input } from "@/components/ui/primitives";
 import type { BookkeepingSettings, BookkeepingSettingsInput } from "@/types/api";
 
 type Values = Required<BookkeepingSettingsInput>;
+
+/** A mistyped year must not send everything, or nothing. The server has the same limits. */
+const FIRST_DAY = "2020-01-01";
 
 const savedValues = (s: BookkeepingSettings): Values => ({
   autoSend: s.autoSend,
@@ -46,7 +49,8 @@ export default function BookkeepingSettingsCard({
 
   const dayChanged = values.autoSend && (!saved.autoSend || values.autoSendFrom !== saved.autoSendFrom);
   const changed = values.autoSend !== saved.autoSend || dayChanged || values.bookingMode !== saved.bookingMode || values.inventory !== saved.inventory;
-  const dayMissing = values.autoSend && !values.autoSendFrom;
+  const lastDay = addDays(danishDay(), 365);
+  const dayInvalid = values.autoSend && !(values.autoSendFrom >= FIRST_DAY && values.autoSendFrom <= lastDay);
   const save = async () => {
     setSaving(true);
     try {
@@ -77,10 +81,10 @@ export default function BookkeepingSettingsCard({
         </label>
         {values.autoSend ? (
           <div className="mt-3 space-y-2 border-t border-border pt-3 sm:pl-6">
-            <Field label={t("Send Z-reports made from")} required className="max-w-52" error={dayMissing ? t("Choose a day.") : undefined}>
-              <Input type="date" required value={values.autoSendFrom} disabled={off} onChange={(e) => setValues({ ...values, autoSendFrom: e.target.value })} />
+            <Field label={t("Send Z-reports made from")} required className="max-w-52" error={!dayInvalid ? undefined : values.autoSendFrom ? t("Choose a day from 2020 to a year from now.") : t("Choose a day.")}>
+              <Input type="date" required min={FIRST_DAY} max={lastDay} value={values.autoSendFrom} disabled={off} onChange={(e) => setValues({ ...values, autoSendFrom: e.target.value })} />
             </Field>
-            {dayChanged && !dayMissing && values.autoSendFrom <= danishDay() ? (
+            {dayChanged && !dayInvalid && values.autoSendFrom <= danishDay() ? (
               <p role="status" className="rounded-xl border border-warning/40 bg-warning-subtle px-3 py-2 text-warning-foreground">
                 {values.bookingMode === "book"
                   ? t("Z-reports made since {date} that are not sent yet are sent and booked in {provider} shortly after you save.", { date: formatDate(values.autoSendFrom), provider: providerLabel })
@@ -126,7 +130,7 @@ export default function BookkeepingSettingsCard({
           <Button size="sm" variant="secondary" disabled={saving} onClick={() => setValues(saved)}>
             {t("Cancel")}
           </Button>
-          <Button size="sm" busy={saving} busyLabel={t("Saving...")} disabled={disabled || dayMissing} onClick={() => void save()}>
+          <Button size="sm" busy={saving} busyLabel={t("Saving...")} disabled={disabled || dayInvalid} onClick={() => void save()}>
             {t("Save settings")}
           </Button>
         </div>

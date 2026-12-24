@@ -66,6 +66,7 @@ export default function DineroPanel({ onToast }: { onToast: (toast: ToastMessage
       .then((res) => {
         if (request !== latestRequest.current) return;
         setReports(res.data);
+        setLoadError(null);
         // The last report on the last page moved to another tab.
         if (page > res.data.pagination.totalPages) setPage(res.data.pagination.totalPages);
       })

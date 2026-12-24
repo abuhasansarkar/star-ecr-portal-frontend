@@ -282,6 +282,8 @@ describe("bookkeeping settings", () => {
     expect(day).toHaveValue(danishDay());
     fireEvent.change(day, { target: { value: "" } });
     expect(screen.getByRole("button", { name: "Save settings" })).toBeDisabled();
+    fireEvent.change(day, { target: { value: "0026-12-01" } }); // while the year is being typed
+    expect(screen.getByRole("button", { name: "Save settings" })).toBeDisabled();
     fireEvent.change(day, { target: { value: "2026-12-01" } });
     expect(screen.getByText(/that are not sent yet are sent to e-conomic/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Save settings" }));
@@ -335,6 +337,17 @@ describe("Z-reports by status", () => {
     fireEvent.keyDown(screen.getByRole("tab", { name: "Drafts 1" }), { key: "ArrowRight" });
     expect(await screen.findByText("StarPay has not booked any Z-reports yet.")).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Booked 0" })).toHaveFocus();
+  });
+
+  it("clears the error when another tab loads", async () => {
+    m.zReports.mockImplementation(({ status }: { status?: string }) => (status === "draft" ? Promise.reject(new ApiError(500, "Broken.")) : page([report()])));
+    show();
+    await screen.findByText("Z-report 12");
+    fireEvent.click(screen.getByRole("tab", { name: /Drafts/ }));
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: /Not sent/ }));
+    await screen.findByText("Z-report 12");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("ignores a slow answer for a tab that is no longer open", async () => {
