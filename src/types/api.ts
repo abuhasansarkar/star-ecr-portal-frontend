@@ -941,7 +941,7 @@ export interface AccountingDelivery {
   stage?: "create" | "attach" | "book" | "verify" | "done";
   /** The voucher exists in the bookkeeping system. */
   created?: boolean;
-  /** Sent, in force, and StarPay knows the voucher: it can be reversed (booked) or deleted (draft). */
+  /** In force, and StarPay knows the voucher: sent, so it can be reversed (booked) or deleted (draft); or failed after it was created, so its draft can be deleted. */
   correctable?: boolean;
   bookingMode?: "draft" | "book";
   kind?: "original" | "reversal" | "correction";

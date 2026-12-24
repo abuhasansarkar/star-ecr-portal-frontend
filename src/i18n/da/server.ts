@@ -161,6 +161,10 @@ export const serverPatternsDa: [RegExp, (...groups: string[]) => string][] = [
   [/^(e-conomic|Dinero) has locked the accounting period of (\S+)\. Choose an open date to book it on\.$/, (who, date) => `${who} har låst regnskabsperioden for ${date}. Vælg en åben dato at bogføre på.`],
   [/^Choose a date on or after (\S+), the day of the sales\.$/, (date) => `Vælg en dato den ${date} eller senere, dagen for salget.`],
   [/^What (e-conomic|Dinero) booked differs from the voucher: (.+)\.$/, (who, what) => `Det, ${who} bogførte, afviger fra bilaget: ${what}.`],
+  [
+    /^Voucher (\d+) was changed in e-conomic, so StarPay cannot tell whether it is the one it sent\. Check it in e-conomic\.$/,
+    (n) => `Bilag ${n} er ændret i e-conomic, så StarPay kan ikke se, om det er det bilag, der blev sendt. Kontrollér det i e-conomic.`,
+  ],
   [/^Accounting year (.+) (?:has no address|was not found) in e-conomic\.$/, (y) => `Regnskabsåret ${y} blev ikke fundet i e-conomic.`],
   [/^e-conomic has no open accounting year for (.+)\.$/, (date) => `e-conomic har intet åbent regnskabsår for ${date}.`],
   [/^Account (\d+) cannot be used in e-conomic\.$/, (n) => `Konto ${n} kan ikke bruges i e-conomic.`],
