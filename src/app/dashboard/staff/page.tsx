@@ -242,7 +242,7 @@ export default function StaffPage() {
         return {
           title: t("The account has expired"),
           detail: t("The PIN is right, but the account only worked until {date}. Edit the account to extend or remove the end date.", {
-            date: formatDate(`${expiryDayInput(String(info.expiresAt ?? ""))}T12:00:00`),
+            date: formatDate(expiryDayInput(String(info.expiresAt ?? ""))),
           }),
         };
       case "STAFF_OUTSIDE_HOURS": {

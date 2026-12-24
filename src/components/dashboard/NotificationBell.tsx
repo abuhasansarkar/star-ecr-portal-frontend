@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, getApiBaseUrl } from "@/lib/api";
 import { BrowserAlerts } from "./PushControls";
-import { formatDateTime, formatDkk } from "@/utils/format";
+import { formatDateTime, formatDkk, getErrorStatus } from "@/utils/format";
 import { useT } from "@/i18n";
 import type { AppNotification } from "@/types/api";
 import { usePresence } from "@/components/ui/presence";
@@ -91,9 +91,10 @@ export default function NotificationBell() {
       setItems(res.data.items);
       setUnread(res.data.unreadCount);
       setAvailable(true);
-    } catch {
+    } catch (err: unknown) {
       // Accounts without a merchant profile (e.g. admins) have no notifications: hide the bell.
-      setAvailable(false);
+      // After a lost connection or a server error it stays, with what it showed.
+      if ([401, 403, 404].includes(getErrorStatus(err))) setAvailable(false);
     }
   }, []);
 

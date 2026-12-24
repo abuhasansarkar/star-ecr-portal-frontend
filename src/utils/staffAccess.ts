@@ -1,4 +1,5 @@
 import type { PosStaffAccount } from "@/types/api";
+import { formatDate } from "./format";
 
 /** Weekday bits used by the backend: 1 = Monday … 64 = Sunday. */
 export const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const;
@@ -61,5 +62,5 @@ export function timeAgo(value: string | null | undefined, t: (s: string, v?: Rec
   if (hours < 24) return t("{count} h ago", { count: hours });
   const days = Math.round(hours / 24);
   if (days < 30) return days === 1 ? t("Yesterday") : t("{count} days ago", { count: days });
-  return new Date(value).toLocaleDateString("da-DK", { day: "2-digit", month: "2-digit", year: "numeric" });
+  return formatDate(value);
 }

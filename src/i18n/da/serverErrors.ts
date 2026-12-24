@@ -282,7 +282,10 @@ export const serverErrorsDa: Record<string, string> = {
   "Enter the person's name": "Indtast personens navn",
   "Role must be administrator, manager, supervisor or accountant": "Rollen skal være administrator, leder, supervisor eller bogholder",
 
+  "A text in the request is too long.": "En tekst i anmodningen er for lang.",
+
   // Platform console, support and notifications
+  "This ticket is already open.": "Sagen er allerede åben.",
   "This register has no active pairing.": "Kassen har ingen aktiv parring.",
   "Enter a valid price in øre.": "Angiv en gyldig pris.",
   "A plan can list up to 20 features.": "En plan kan vise højst 20 funktioner.",

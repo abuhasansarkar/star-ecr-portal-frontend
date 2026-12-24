@@ -47,6 +47,8 @@ export function parseMoneyInput(value: string | number | null | undefined): numb
   if (!trimmed) return null;
 
   if (trimmed.includes(",") && trimmed.includes(".")) {
+    // English "1,234.5" is refused (mirrors the backend): read as Danish it would become 1.23.
+    if (trimmed.lastIndexOf(",") < trimmed.lastIndexOf(".")) return null;
     trimmed = trimmed.replace(/\./g, "").replace(",", ".");
   } else if (trimmed.includes(",")) {
     trimmed = trimmed.replace(",", ".");
@@ -76,6 +78,9 @@ export function formatDkk(amount: number | null | undefined, showCurrency = true
   return showCurrency ? `${formatted} DKK` : formatted;
 }
 
+/** Danish time wherever the browser is, like receipts, reports and the server's own days. */
+const TIME_ZONE = "Europe/Copenhagen";
+
 export function formatDateTime(value: string | Date | null | undefined): string {
   if (!value) return "—";
   const d = value instanceof Date ? value : new Date(value);
@@ -86,15 +91,16 @@ export function formatDateTime(value: string | Date | null | undefined): string 
     year: "numeric",
     hour: "2-digit",
     minute: "2-digit",
+    timeZone: TIME_ZONE,
   });
 }
 
-/** Date only, Danish format (05.12.2026). */
+/** Date only, Danish format (05.12.2026). Takes a time or a plain day ("2026-12-05"). */
 export function formatDate(value: string | Date | null | undefined): string {
   if (!value) return "—";
   const d = value instanceof Date ? value : new Date(value);
   if (Number.isNaN(d.getTime())) return "—";
-  return d.toLocaleDateString("da-DK", { day: "2-digit", month: "2-digit", year: "numeric" });
+  return d.toLocaleDateString("da-DK", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: TIME_ZONE });
 }
 
 export function computeProductPreviewMetrics(params: {

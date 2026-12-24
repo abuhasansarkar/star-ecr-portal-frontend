@@ -10,6 +10,7 @@ export const part1: Record<string, string> = {
   "Go to sign in": "Gå til log ind",
   "Checking your invitation…": "Tjekker din invitation…",
   "Join": "Bliv en del af",
+  "the team": "teamet",
   "You are invited as": "Du er inviteret som",
   ". Create your own login for": ". Opret dit eget login til",
   "Your name": "Dit navn",
