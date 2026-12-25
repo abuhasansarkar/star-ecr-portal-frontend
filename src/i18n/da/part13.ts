@@ -14,6 +14,18 @@ export const part13: Record<string, string> = {
     "Dit Visma-login giver adgang til flere virksomheder. Vælg den, StarPay skal sende Z-rapporter til.",
   "Access was not given in Visma, so Dinero was not connected.": "Der blev ikke givet adgang hos Visma, så Dinero blev ikke forbundet.",
   "Dinero was not connected: the company needs Dinero Pro or Total.": "Dinero blev ikke forbundet: virksomheden skal have Dinero Pro eller Total.",
+  "The connection to Dinero took too long or was already used. Press Connect Dinero again.":
+    "Forbindelsen til Dinero tog for lang tid eller var allerede brugt. Tryk på Forbind Dinero igen.",
+  "Visma refused the connection to Dinero. Contact StarPay support.":
+    "Visma afviste forbindelsen til Dinero. Kontakt StarPay support.",
+  "Visma did not accept StarPay's request for access to Dinero. Try again, and contact StarPay support if it continues.":
+    "Visma accepterede ikke StarPays anmodning om adgang til Dinero. Prøv igen, og kontakt StarPay support, hvis det fortsætter.",
+  "Visma did not give StarPay lasting access to Dinero. Contact StarPay support.":
+    "Visma gav ikke StarPay varig adgang til Dinero. Kontakt StarPay support.",
+  "You signed in, but Dinero did not show StarPay your companies. Try again, and contact StarPay support if it continues.":
+    "Du loggede ind, men Dinero viste ikke StarPay dine virksomheder. Prøv igen, og kontakt StarPay support, hvis det fortsætter.",
+  "This Visma login has no Dinero company. Sign in with the login you use for Dinero.":
+    "Dette Visma-login har ingen Dinero-virksomhed. Log ind med det login, du bruger til Dinero.",
   "You were signed out while connecting Dinero. Try again.": "Du blev logget ud, mens Dinero blev forbundet. Prøv igen.",
   "Dinero was not connected. Try again.": "Dinero blev ikke forbundet. Prøv igen.",
   "Dinero is disconnected.": "Forbindelsen til Dinero er afbrudt.",

@@ -121,6 +121,12 @@ export default function DineroPanel({ onToast }: { onToast: (toast: ToastMessage
     else if (outcome === "cancelled") onToast({ type: "error", message: t("Access was not given in Visma, so Dinero was not connected.") });
     else if (outcome === "nopro") onToast({ type: "error", message: t("Dinero was not connected: the company needs Dinero Pro or Total.") });
     else if (outcome === "signin") onToast({ type: "error", message: t("You were signed out while connecting Dinero. Try again.") });
+    else if (outcome === "expired") onToast({ type: "error", message: t("The connection to Dinero took too long or was already used. Press Connect Dinero again.") });
+    else if (outcome === "refused") onToast({ type: "error", message: t("Visma refused the connection to Dinero. Contact StarPay support.") });
+    else if (outcome === "token") onToast({ type: "error", message: t("Visma did not accept StarPay's request for access to Dinero. Try again, and contact StarPay support if it continues.") });
+    else if (outcome === "norefresh") onToast({ type: "error", message: t("Visma did not give StarPay lasting access to Dinero. Contact StarPay support.") });
+    else if (outcome === "companies") onToast({ type: "error", message: t("You signed in, but Dinero did not show StarPay your companies. Try again, and contact StarPay support if it continues.") });
+    else if (outcome === "nocompany") onToast({ type: "error", message: t("This Visma login has no Dinero company. Sign in with the login you use for Dinero.") });
     else onToast({ type: "error", message: t("Dinero was not connected. Try again.") });
   }, [onToast, t]);
 
